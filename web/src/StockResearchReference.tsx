@@ -49,7 +49,7 @@ export default function StockResearchReference({code,day,signals,features,provis
  <small>과거 연구와 당시 관측의 요약 · 현재가 예측이나 매수 추천 아님 · 실시간 시세·시장 국면 미연동</small>
  </div>
  <details className="sr-reference" open={open} onToggle={e=>setOpen(e.currentTarget.open)} onClick={e=>e.stopPropagation()}>
- <summary><span>연구 종합 해석</span><small>{brief.title} · {open?'접기':'상세 근거'}</small></summary>
+ <summary><span>연구 종합 해석</span><small>{brief.title} · {open?'접기':'요약 보기'}</small></summary>
  {open&&<>
  <div className="sr-brief" aria-label="연구 핵심 요약">
   <strong>{brief.title}</strong>
