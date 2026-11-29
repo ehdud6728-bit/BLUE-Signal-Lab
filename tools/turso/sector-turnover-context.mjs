@@ -1,6 +1,7 @@
 // Read-only gross trading turnover, not net inflow. All amounts in KRW.
 import {createHash} from 'node:crypto';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
 const DAYS=['2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13','2026-11-16','2026-11-17','2026-11-18','2026-11-19','2026-11-20','2026-11-23','2026-11-24','2026-11-25','2026-11-26'],MARKETS=['KOSPI','KOSDAQ'];
 const sha=x=>createHash('sha256').update(x).digest('hex'),need=(x,m)=>{if(!x)throw Error(m)},key=(...x)=>JSON.stringify(x),pct=(a,b)=>b>0n?100*Number(a)/Number(b):null;
 const canonical=x=>Array.isArray(x)?'['+x.map(canonical).join(',')+']':x!==null&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}':JSON.stringify(x);
@@ -134,5 +135,9 @@ async function main(){
  console.log('BLUE_SECTOR_CONCENTRATION_RESULT',JSON.stringify({rows:concentration.rows.length,usable:concentration.rows.filter(x=>x.concentration_status==='DESCRIPTIVE_ONLY').length,breadth:concentration.rows.filter(x=>x.breadth_status==='DESCRIPTIVE_ONLY').length,writes:0}));
  console.log('BLUE_SECTOR_TURNOVER_RESULT',JSON.stringify({days:proof.length,markets:daily.length,usable:daily.filter(x=>x.status==='USABLE').length,context:result.context.length,usable_context:result.context.filter(x=>x.status==='DESCRIPTIVE_ONLY').length,writes:0}));
 }
+export {DAYS, classifications, aggregateDay, concentrationDay, concentrationContext, context};
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
 if(process.argv.includes('--test'))console.log('BLUE_SECTOR_TURNOVER_TESTS',selfTest());
 else main().catch(e=>{console.error('BLUE_SECTOR_TURNOVER_FAILED',/^[A-Z_]+$/.test(e.message)?e.message:'SANITIZED');process.exitCode=1});
+
+}
