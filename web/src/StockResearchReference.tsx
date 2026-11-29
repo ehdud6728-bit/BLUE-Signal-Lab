@@ -5,6 +5,7 @@ import {PROFITABILITY_DATA} from './research-profitability-data';
 import {HIGH_RETURN_PROFILES} from './high-return-profiles-data';
 import {selectStockResearch} from './stock-research-reference';
 import {synthesizeStockResearch} from './stock-research-synthesis';
+import {compactResearchSummary} from './compact-research-summary';
 import {stockObservationContext} from './stock-observation-context';
 import {CombinedStockEvidence,selectCombinedRows} from './CombinedPatternResearch';
 import {patternLabel} from './research-pattern-label';
@@ -27,6 +28,7 @@ export default function StockResearchReference({code,day,signals,features,provis
   mean:x.joint.all.mean_pct,median:x.joint.all.median_pct,profitFactor:x.joint.all.profile?.profit_factor??null
  }]:[]));
  const context=stockObservationContext(extras,referencePrice);
+ const brief=compactResearchSummary(synthesis,profits,high,retrospective,!!provisional);
  return <div className="sr-context-wrap">
  <div className="sr-context" aria-label="신호일 관측 요약">
  <strong>신호일 종합 관찰 · {provisional?'잠정':'확정'}</strong>
@@ -47,8 +49,18 @@ export default function StockResearchReference({code,day,signals,features,provis
  <small>과거 연구와 당시 관측의 요약 · 현재가 예측이나 매수 추천 아님 · 실시간 시세·시장 국면 미연동</small>
  </div>
  <details className="sr-reference" open={open} onToggle={e=>setOpen(e.currentTarget.open)} onClick={e=>e.stopPropagation()}>
- <summary><span>연구 종합 해석</span><small>{synthesis.label} · 상세 보기</small></summary>
+ <summary><span>연구 종합 해석</span><small>{brief.title} · {open?'접기':'요약 보기'}</small></summary>
  {open&&<>
+ <div className="sr-brief" aria-label="연구 핵심 요약">
+  <strong>{brief.title}</strong>
+  {brief.pattern&&<small>{brief.pattern} · {brief.scope}</small>}
+  {brief.scope&&<div className="sr-brief-metrics"><span>과거 상승 비율 <b>{brief.up}</b></span><span>중앙 수익률 <b>{brief.median}</b></span></div>}
+  {brief.risk&&<p><b className="sr-risk">손실 위험</b> · {brief.risk}<small>{brief.riskScope} · 종가 수익률</small></p>}
+  {brief.caution&&<p>{brief.caution}</p>}
+  <small>{brief.limits} · 매수 추천 아님</small>
+ </div>
+ <details className="sr-full-evidence" onClick={e=>e.stopPropagation()}>
+ <summary>전체 연구 근거 및 수치 펼치기</summary>
  <div className="sr-synthesis"><strong>{synthesis.label}</strong><small>{retrospective?'최신 시장 연구로 과거 신호 비교':provisional?'장중 잠정 조건':'확정 신호'} · 수익성 {profits.length}건 · 고수익 특징 {high.length}건</small>
  {synthesis.positive.length>0&&<div><strong className="sr-positive">긍정적 관측 근거</strong>{synthesis.positive.map(t=><p key={t}>{t}</p>)}</div>}
  {synthesis.risk.length>0&&<div><strong className="sr-risk">손실 위험</strong>{synthesis.risk.map(t=><p key={t}>{t}</p>)}</div>}
@@ -72,6 +84,7 @@ export default function StockResearchReference({code,day,signals,features,provis
  {!high.length?<small>게시된 28일·3일·+10% 종가 연구에서 확인 가능한 캔들 특징 일치 없음 또는 정보 부족</small>:high.map(r=><section key={r.pattern+'|'+r.feature+'|'+r.value}><strong>{patternLabel(r.pattern)}</strong><small>추가 특징: {patternLabel(r.value)} · {status[r.status]}</small><div className="sr-metrics"><div><span>충족군 +10%</span><b>{pct(r.train.hit_pct)}</b></div><div><span>미충족군 +10%</span><b>{pct(r.train_control.hit_pct)}</b></div><div><span>발굴 차이</span><b>{r.train_lift_pp>0?'+':''}{r.train_lift_pp.toFixed(1)}%p</b></div></div><small>발굴 {r.train.hits}/{r.train.n} vs {r.train_control.hits}/{r.train_control.n}건 · 후속 {r.holdout.hits}/{r.holdout.n} vs {r.holdout_control.hits}/{r.holdout_control.n}건 · 후속 차이 {r.holdout_lift_pp==null?'미확인':r.holdout_lift_pp.toFixed(1)+'%p'}</small></section>)}
  <button type="button" onClick={onHigh}>고수익 특성 연구 상세 ›</button>
  <p className="sr-note">표시 가능한 캔들 형태·몸통·종가 위치만 비교합니다. 기타 특징은 미확인입니다. 패턴별 대표 조건은 세부 일치·표본 수 기준이며, 일치 건수는 확률이나 점수가 아닙니다. 거래비용·실제 체결·기업행동 검증 전.</p>
+ </details>
  </>}
  </details>
  {!provisional&&<ForwardSymbolResearch key={code+':'+day} code={code} day={day}/>}
