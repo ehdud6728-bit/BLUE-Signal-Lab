@@ -25,7 +25,7 @@ const groups=Object.freeze({
 });
 const extraGroups=Object.freeze({stored_upper_supply_absent:"STORED_ESTIMATE",stored_upper_supply_distance:"STORED_ESTIMATE",stored_upper_supply_grade:"STORED_ESTIMATE"});
 function validBar(b){return b&&typeof b.t==="string"&&[b.o,b.h,b.l,b.c].every(x=>numeric(x)&&x>0)&&b.l<=Math.min(b.o,b.c)&&b.h>=Math.max(b.o,b.c)}
-function classifyHistory(chart,day,calendar,code,barAt,n){
+function classifyHistory(chart,day,calendar,code,barAt,n,auditStart="2026-10-12"){
  const days=calendar.filter(d=>d<=day).slice(-n);
  const bs=chart?.bars;
  if(!Array.isArray(bs)||days.length!==n||days.at(-1)!==day||chart.asof!==day||bs.length<n)return {status:"INSUFFICIENT"};
@@ -34,7 +34,7 @@ function classifyHistory(chart,day,calendar,code,barAt,n){
  if(a.some((b,i)=>!validBar(b)||b.t!==days[i]||(i>0&&Math.abs(b.o/a[i-1].c-1)>=.4)))return {status:"GAP_OR_INVALID"};
  let checked=0;
  for(const b of a){
-  if(b.t<"2026-10-12")continue;
+  if(b.t<auditStart)continue;
   const q=barAt(b.t,code);
   if(!q)return {status:"MISSING_AUDITED_BAR"};
   if(b.o!==q.open||b.h!==q.high||b.l!==q.low||b.c!==q.close)return {status:"OHLC_MISMATCH"};
