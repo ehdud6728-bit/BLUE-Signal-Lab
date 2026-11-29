@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - 'tools/turso/target-market-context.mjs'
+      - 'tools/turso/post-target-dynamic-exit.mjs'
       - 'tools/turso/sector-turnover-context.mjs'
       - 'tools/turso/early-nov-stoch-gc.mjs'
       - 'tools/turso/early-nov-stoch-gc.test.mjs'
@@ -183,5 +184,12 @@ jobs:
         with:
           name: BLUE_TARGET_MARKET_CONTEXT
           path: output/early-nov-gc/market-public/report.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        with:
+          name: BLUE_POST_TARGET_DYNAMIC_EXIT
+          path: output/early-nov-gc/market-public/dynamic.json
           if-no-files-found: error
           retention-days: 7
