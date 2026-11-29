@@ -3,13 +3,27 @@ on:
   workflow_dispatch:
     inputs:
       study_kind:
-        description: 'gc = existing replication; market_context = separate target-hit study'
+        description: 'gc = existing replication; market_context = build and study; market_cached = reuse encrypted inputs'
         type: choice
-        options: [gc, market_context]
+        options: [gc, market_context, market_cached]
         default: gc
+      scan_parallel:
+        description: 'Concurrent discovery dates (2 = one scan worker per date)'
+        type: choice
+        options: ['1', '2']
+        default: '2'
+      cache_run_id:
+        description: 'Successful main run that produced encrypted research bundle (market_cached only)'
+        type: string
+        required: false
+      cache_digest:
+        description: 'BLUE_RESEARCH_CACHE_DIGEST from that run (market_cached only)'
+        type: string
+        required: false
   pull_request:
     paths:
       - 'tools/turso/target-market-context.mjs'
+      - 'tools/turso/target-research-reuse.mjs'
       - 'tools/turso/post-target-dynamic-exit.mjs'
       - 'tools/turso/sector-turnover-context.mjs'
       - 'tools/turso/early-nov-stoch-gc.mjs'
@@ -21,10 +35,11 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: blue-early-nov-stoch-gc
+  group: ${{ inputs.study_kind == 'market_cached' && 'blue-target-cache' || 'blue-early-nov-stoch-gc' }}
   cancel-in-progress: false
 jobs:
   study:
+    if: github.event_name != 'workflow_dispatch' || inputs.study_kind != 'market_cached'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -36,6 +51,7 @@ jobs:
       - name: Test fixed rule and existing replay regression
         run: |
           node tools/turso/target-market-context.mjs --test
+          node tools/turso/target-research-reuse.mjs --test
           node tools/turso/sector-turnover-context.mjs --test
           node --test tools/turso/early-nov-stoch-gc.test.mjs
           node tools/turso/global-corrected-high15-replay.mjs --test
@@ -131,16 +147,23 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
         env:
           STUDY_KIND: ${{ inputs.study_kind }}
+          SCAN_PARALLEL: ${{ inputs.scan_parallel }}
         run: |
           set -euo pipefail
           DAYS='2026-11-02 2026-11-03 2026-11-04 2026-11-05 2026-11-06 2026-11-09 2026-11-10 2026-11-11 2026-11-12 2026-11-13'
           if [ "$STUDY_KIND" = market_context ]; then DAYS="$DAYS 2026-11-16 2026-11-17 2026-11-18 2026-11-19 2026-11-20 2026-11-23 2026-11-24 2026-11-25 2026-11-26"; fi
-          for DAY in $DAYS; do
+          case "$SCAN_PARALLEL" in 1|2) ;; *) exit 1 ;; esac
+          export SCAN_WORKERS="$((2 / SCAN_PARALLEL))"
+          scan_day() {
+            set -euo pipefail
+            DAY="$1"
             ROOT="output/early-nov-gc/$DAY"
-            python scripts/market_scan_r11.py --date "$DAY" --years 2025,2026 --local-data-dir output/early-nov-gc/marcap --reuse-target-eod-dir "output/global-preflight/private-eod/$DAY" --daily-global-scope --scan-workers 2 --scan-chunk-size 500 --out "$ROOT/source"
+            python scripts/market_scan_r11.py --date "$DAY" --years 2025,2026 --local-data-dir output/early-nov-gc/marcap --reuse-target-eod-dir "output/global-preflight/private-eod/$DAY" --daily-global-scope --scan-workers "$SCAN_WORKERS" --scan-chunk-size 500 --out "$ROOT/source"
             python scripts/export_turso_signal_snapshot.py --input-dir "$ROOT/source" --out "$ROOT/snapshot"
             node tools/turso/signal-snapshot-import.mjs --mode=dry_run --input-dir="$ROOT/snapshot"
-          done
+          }
+          export -f scan_day
+          printf '%s\n' $DAYS | xargs -n 1 -P "$SCAN_PARALLEL" bash -c 'scan_day "$1"' _
       - name: Evaluate predeclared GC against independent audited high-low paths
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind != 'market_context'
         run: node tools/turso/early-nov-stoch-gc.mjs
@@ -178,6 +201,8 @@ jobs:
           github-token: ${{ github.token }}
       - name: Evaluate target-hit market context (separate benchmark)
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
         run: node tools/turso/target-market-context.mjs
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
@@ -193,3 +218,57 @@ jobs:
           path: output/early-nov-gc/market-public/dynamic.json
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        with:
+          name: BLUE_TARGET_REGIME_EXIT
+          path: output/early-nov-gc/market-public/regime.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context' && hashFiles('output/early-nov-gc/research-cache/bundle.json') != ''
+        with:
+          name: BLUE_TARGET_RESEARCH_CACHE_ENCRYPTED
+          path: output/early-nov-gc/research-cache/bundle.json
+          if-no-files-found: error
+          retention-days: 30
+  cached:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_cached'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test cache authentication and existing policy
+        run: |
+          node tools/turso/target-research-reuse.mjs --test
+          node --input-type=module -e "import {dynamicSelfTest} from './tools/turso/post-target-dynamic-exit.mjs'; console.log('BLUE_DYNAMIC_EXIT_TESTS',dynamicSelfTest())"
+      - name: Verify successful trusted cache producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.cache_run_id }}
+          EXPECTED_DIGEST: ${{ inputs.cache_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$EXPECTED_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e '.status=="completed" and .conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and .path==".github/workflows/blue_early_nov_stoch_gc.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" | jq -e '[.artifacts[] | select(.name=="BLUE_TARGET_RESEARCH_CACHE_ENCRYPTED" and .expired==false)]|length==1' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_TARGET_RESEARCH_CACHE_ENCRYPTED
+          path: output/early-nov-gc/research-cache
+          run-id: ${{ inputs.cache_run_id }}
+          github-token: ${{ github.token }}
+      - name: Authenticate bundle and compare market regimes in parallel
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+          BLUE_CACHE_EXPECTED_DIGEST: ${{ inputs.cache_digest }}
+        run: node tools/turso/target-research-reuse.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_TARGET_REGIME_EXIT
+          path: output/early-nov-gc/market-public/regime.json
+          if-no-files-found: error
+          retention-days: 14
