@@ -1,0 +1,133 @@
+name: BLUE Early November Stoch GC Replication (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/turso/early-nov-stoch-gc.mjs'
+      - 'tools/turso/early-nov-stoch-gc.test.mjs'
+      - 'tools/turso/price-structure-10-20.mjs'
+      - 'tools/turso/global-corrected-high15-replay.mjs'
+      - '.github/workflows/blue_early_nov_stoch_gc.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-early-nov-stoch-gc
+  cancel-in-progress: false
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Test fixed rule and existing replay regression
+        run: |
+          node --test tools/turso/early-nov-stoch-gc.test.mjs
+          node tools/turso/global-corrected-high15-replay.mjs --test
+          node tools/turso/run-price-structure-10-20.mjs --test
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        with:
+          python-version: '3.11'
+      - name: Install exact-date source and scanner dependencies
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: python -m pip install pandas numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+      - name: Recover existing immutable KRX days to runner only
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/daily-global-preflight-export.mjs
+      - name: Pin identical MARCAP bytes and verify official index calendars
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, requests, json, sys
+          from datetime import date, timedelta
+          from pykrx import stock
+          sys.path.insert(0,'scripts')
+          from market_scan import load_marcap, normalise
+          ref='ad832658580379c20b8f605797afb10ecfcc690f'
+          expected={2025:'2bfd93c217eb74263bc5020b23fa6debb6b02531c11eaccc2826639bc191559e',2026:'9d5fb93ca4d9d5527e5b15a10b0289e7b15be65353636cb62fd1a01d442536d8'}
+          root=Path('output/early-nov-gc')
+          local=root/'marcap';local.mkdir(parents=True,exist_ok=True)
+          for year, digest in expected.items():
+              res=requests.get(f'https://raw.githubusercontent.com/FinanceData/marcap/{ref}/data/marcap-{year}.parquet',timeout=120)
+              res.raise_for_status()
+              assert hashlib.sha256(res.content).hexdigest()==digest, 'EARLY_GC_PINNED_SOURCE_MISMATCH'
+              (local/f'marcap-{year}.parquet').write_bytes(res.content)
+          raw,_=load_marcap([2025,2026],str(local))
+          source=sorted(set(normalise(raw).date.dt.strftime('%Y-%m-%d')))
+          # Official index calendar, two index families and positive closes.
+          calendars=[]
+          for code in ('1001','2001'):
+              df=stock.get_index_ohlcv('20260901','20261127',code)
+              assert '종가' in df and len(df)>40 and (df['종가']>0).all(), 'EARLY_GC_INDEX_CALENDAR'
+              ds=[d.strftime('%Y-%m-%d') for d in df.index]
+              assert ds==sorted(set(ds)) and ds[0]=='2026-09-01' and ds[-1]=='2026-11-27'
+              calendars.append(ds)
+          assert calendars[0]==calendars[1], 'EARLY_GC_INDEX_CALENDAR_CONFLICT'
+          recent=calendars[0]
+          assert not set(d for d in source if '2026-09-01'<=d<='2026-11-27')-set(recent), 'EARLY_GC_SOURCE_ONLY_DATE'
+          actual=sorted(p.name for p in Path('output/global-preflight/private-eod').iterdir() if p.is_dir())
+          assert actual==[d for d in recent if d>='2026-10-12'], 'EARLY_GC_AUDIT_DATE_CONFLICT'
+          calendar=[d for d in source if d<'2026-09-01']+recent
+          idx=calendar.index('2026-11-02')
+          assert idx>=60
+          proof=calendar[idx-20:]
+          extra=[d for d in proof if d<'2026-10-12']
+          assert len(extra)<=10
+          (root/'calendar.json').write_text(json.dumps({'calendar':calendar,'proof_days':proof,'cutoff':'2026-11-27'}),encoding='utf8')
+          (root/'extra-days.txt').write_text(''.join(d+'\n' for d in extra),encoding='utf8')
+          print('BLUE_EARLY_GC_CALENDAR',proof[0],proof[-1],len(proof),'extra',extra)
+          PY
+      - name: Retrieve missing October overlap as exact-day KRX evidence, no writes
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r DAY; do
+            python scripts/turso_verified_eod_range.py --start "$DAY" --end "$DAY" --provider auto --out "output/early-nov-gc/extra-eod/$DAY"
+            node tools/turso/eod-range-import.mjs --mode=dry_run --input-dir="output/early-nov-gc/extra-eod/$DAY"
+          done < output/early-nov-gc/extra-days.txt
+      - name: Reconstruct ten discovery days with the same corrected scanner scope
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: |
+          set -euo pipefail
+          for DAY in 2026-11-02 2026-11-03 2026-11-04 2026-11-05 2026-11-06 2026-11-09 2026-11-10 2026-11-11 2026-11-12 2026-11-13; do
+            ROOT="output/early-nov-gc/$DAY"
+            python scripts/market_scan_r11.py --date "$DAY" --years 2025,2026 --local-data-dir output/early-nov-gc/marcap --reuse-target-eod-dir "output/global-preflight/private-eod/$DAY" --daily-global-scope --scan-workers 2 --scan-chunk-size 500 --out "$ROOT/source"
+            python scripts/export_turso_signal_snapshot.py --input-dir "$ROOT/source" --out "$ROOT/snapshot"
+            node tools/turso/signal-snapshot-import.mjs --mode=dry_run --input-dir="$ROOT/snapshot"
+          done
+      - name: Evaluate predeclared GC against independent audited high-low paths
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: node tools/turso/early-nov-stoch-gc.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        with:
+          name: BLUE_EARLY_NOV_GC_AGGREGATE
+          path: output/early-nov-gc/public/report.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        with:
+          name: BLUE_EARLY_NOV_GC_PRIVATE_SEALED
+          path: output/early-nov-gc/public/cases.sealed.json
+          if-no-files-found: error
+          retention-days: 3

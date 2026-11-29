@@ -43,9 +43,9 @@ function membership(oldCases,newCases){
     added_outcomes:stat(added),removed_outcomes:stat(removed),retained_outcomes:stat(retained)};
  });
 }
-async function loadSnapshots(root){
+async function loadSnapshots(root,days=DAYS){
  const snapshots=new Map();let yearHashes;
- for(const day of DAYS){
+ for(const day of days){
   const dir=join(root,day),audit=await readJSON(join(dir,'source','AUDIT.json'));
   const manifest=await readJSON(join(dir,'snapshot','manifest.json'));
   const payload=await readFile(join(dir,'snapshot','records.jsonl'));
