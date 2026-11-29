@@ -28,14 +28,15 @@ function targetCase(e,path,target){
  const p=path[0].open;need(Number.isSafeInteger(p)&&p>0,'BAD_ENTRY');
  const j=path.findIndex(b=>BigInt(b.high)*100n>=BigInt(p)*BigInt(100+target));
  if(j<0||j===path.length-1)return null;
- const exit=path[j+1].open,last=path.at(-1).close,post=path.slice(j+1);
- return {day:e.day,code:e.code,market:e.base.market,signalNames:e.signalNames,hit_day:path[j].day,benchmark_day:path[j+1].day,hit_offset:j+1,benchmark_pct:100*(exit/p-1),hold_pct:100*(last/p-1),delta:(last-exit)*100/p,after_low_pct:100*(Math.min(...post.map(b=>b.low))/exit-1),new_high:Math.max(...post.map(b=>b.high))>path[j].high};
+ const exit=path[j+1].open,last=path.at(-1).close,post=path.slice(j+1),afterLow=Math.min(...post.map(b=>b.low));
+ need(Number.isSafeInteger(exit)&&exit>0&&Number.isSafeInteger(afterLow)&&afterLow>0,'BAD_EXIT_RISK_PRICE');
+ return {day:e.day,code:e.code,market:e.base.market,signalNames:e.signalNames,hit_day:path[j].day,benchmark_day:path[j+1].day,hit_offset:j+1,benchmark_pct:100*(exit/p-1),hold_pct:100*(last/p-1),delta:(last-exit)*100/p,after_low_pct:100*(afterLow/exit-1),after_down10:10n*BigInt(afterLow)<=9n*BigInt(exit),new_high:Math.max(...post.map(b=>b.high))>path[j].high};
 }
 function summarize(a){
  const dates=new Map(),stocks=new Map();
  for(const r of a){for(const [map,k] of [[dates,r.hit_day],[stocks,r.code]]){if(!map.has(k))map.set(k,[]);map.get(k).push(r.delta)}}
  const n=a.length,delta=a.map(r=>r.delta);
- return {n,hit_dates:dates.size,stocks:stocks.size,small_sample:dates.size<3||stocks.size<30,exit_mean:mean(a.map(r=>r.benchmark_pct)),hold_mean:mean(a.map(r=>r.hold_pct)),delta_mean:mean(delta),delta_median:median(delta),equal_hit_day_delta:mean([...dates.values()].map(mean)),equal_stock_delta:mean([...stocks.values()].map(mean)),hold_better:a.filter(r=>r.delta>0).length,exit_better:a.filter(r=>r.delta<0).length,equal:a.filter(r=>r.delta===0).length,hold_loss:a.filter(r=>r.hold_pct<0).length,after_exit_down10:a.filter(r=>r.after_low_pct<=-10).length,new_high:a.filter(r=>r.new_high).length};
+ return {n,hit_dates:dates.size,stocks:stocks.size,small_sample:dates.size<3||stocks.size<30,exit_mean:mean(a.map(r=>r.benchmark_pct)),hold_mean:mean(a.map(r=>r.hold_pct)),delta_mean:mean(delta),delta_median:median(delta),equal_hit_day_delta:mean([...dates.values()].map(mean)),equal_stock_delta:mean([...stocks.values()].map(mean)),hold_better:a.filter(r=>r.delta>0).length,exit_better:a.filter(r=>r.delta<0).length,equal:a.filter(r=>r.delta===0).length,hold_loss:a.filter(r=>r.hold_pct<0).length,after_exit_down10:a.filter(r=>r.after_down10===true).length,new_high:a.filter(r=>r.new_high).length};
 }
 function partitions(rows,contexts,sectorAt=()=>null){
  const get=(d,m)=>contexts.get(d+'|'+m);
@@ -54,7 +55,7 @@ function selfTest(){
  const ind={KOSPI:Object.fromEntries(c.map((d,i)=>[d,100+i]))},q=marketDay(c,a,ind,'d20','KOSPI');
  t(q.trend==='UP'&&q.breadth_pct===100&&q.turnover_ratio5===1);t(Math.abs(q.index_ret20-20)<1e-9);const f=new Map(a);f.set('d21',new Map());t(JSON.stringify(marketDay(c,f,ind,'d20','KOSPI'))===JSON.stringify(q));t(marketDay(c,new Map(),ind,'d20','KOSPI').breadth_state==='UNKNOWN');
  const e={day:'d0',code:'A',base:{market:'KOSPI'},signalNames:['BB20_LOWER']},p=[{day:'d1',open:100,high:115,low:95,close:114},{day:'d2',open:110,high:120,low:98,close:105}],z=targetCase(e,p,15);
- t(z.hit_day==='d1'&&z.benchmark_day==='d2'&&z.delta===-5&&z.new_high);t(targetCase(e,[{...p[0],high:114},p[1]],15)===null);t(targetCase(e,p,20)===null);t(summarize([z]).exit_better===1);t(partitions([z],new Map()).every(x=>x.groups[0].value==='UNKNOWN'&&x.groups[0].n===1));return n;
+ t(z.hit_day==='d1'&&z.benchmark_day==='d2'&&z.delta===-5&&z.new_high);t(targetCase(e,[{...p[0],high:114},p[1]],15)===null);t(targetCase(e,p,20)===null);t(summarize([z]).exit_better===1);t(z.after_down10===true);const edge=targetCase(e,[p[0],{...p[1],low:99}],15),above=targetCase(e,[p[0],{...p[1],low:100}],15);t(edge.after_down10===true&&above.after_down10===false);t(summarize([edge,above]).after_exit_down10===1);t(partitions([z],new Map()).every(x=>x.groups[0].value==='UNKNOWN'&&x.groups[0].n===1));return n;
 }
 const root='output/early-nov-gc',cutoff='2026-11-27';
 const EARLY=['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13'];
