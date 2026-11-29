@@ -964,3 +964,7 @@
 ## 2026-11-29 — 사용자 요청: 연구 중 패턴 검색 필터
 - PR282 표시-only 연구 팁의 조건과 동일한 선택형 필터. 현재 allowlist Stoch 12·5·5 GC 한 개. 기본 OFF, 기존 기술패턴/GC/거래대금/추세/AI/토마토와 AND. 전체 감사 완료 Turso 확정 신호 SQL에서 COUNT/ORDER/LIMIT 이전 적용, 페이지1로 이동. 서버 research_tip echo 확인, 필터 요청시 D1 fallback 금지, KIS 잠정 결과는 명시적 미지원; 체크 해제 후 정상 검색. 기존 추천/점수/수집/DB 쓰기 불변.
 - API JSON boolean true / numeric 1 / text '1','true','True', exact day last_gc, R08_RESEARCH_EOD로 UI와 동일. 알 수 없는/중복 파라미터 거부. 신규 SQLite fixture API 테스트2개(12종 flag/날짜/출처, 전체14개 중5개 일치, 4페이지 및 AND 비교)와 UI 계약 테스트1개 작성. CI 실행/빌드/실제 운영 확인 전. API와 Web 양쪽 배포 필요. 운영 게이트웨이는 기존 Access 설정 보존, 새 인증 변경 금지.
+
+## 2026-11-29 — 사용자 요청: 11월 초~중순 Stoch GC 별도 기간 검증
+- 발견일 11/02~13 10거래일, cutoff 11/27. 기존 11/16~26 GC 연구의 고정 조건만 검증. 5일 직접 비교, 10일 핵심, 20일 보조(미성숙 제외). 기존 보정 GLOBAL scanner scope 및 pinned MARCAP hash 유지. 독립 기간 재현성 탐색이며 과거 다른 연구에서 일부 날짜를 사용했고 후속 관찰구간 겹치므로 완전히 독립적인 블라인드/OOS라고 단정 금지.
+- 기존 audited 10/12~11/27 35일 readback 원본 digest 검증, 2개 공식 지수 calendar 일치 확인 후 11/02 직전 20세션에 필요한 10/12 이전 KRX exact-day 일봉만 runner 수집. 원본과 동일 61일 history/최소21 KRX overlap gate, 기존 기본값 불변. 발견일 종가 및 다음날 시가 각각 기간 고가/저가, +3/5/7/10/15/20 도달, -3/5/7/10/15/20 도달 및 마지막 종가를 별도로 계산. 전체/시장/패턴/발견일별 GC 발생·미발생·미확인 분리. scanner flag parity 별도 집계, 원시 경로와 독립 수식 검산. aggregate + 기존 공개키 봉인 사례만 산출, DB 쓰기0. 실제 연구는 수동 실행 후 확인 필요.
