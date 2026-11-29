@@ -11,7 +11,7 @@ function need(ok,why){if(!ok)throw Error(why)}
 function keyBytes(hex){need(typeof hex==='string'&&/^[0-9a-fA-F]{64}$/.test(hex),'RESEARCH_CACHE_KEY_REQUIRED_64_HEX');return Buffer.from(hex,'hex')}
 function encrypt(data,hex){
  const key=keyBytes(hex),plain=Buffer.from(JSON.stringify(data)),digest=sha(plain),iv=randomBytes(12);
- try{const c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from(SCHEMA+'|'+digest));const encrypted=Buffer.concat([c.update(gzipSync(plain)),c.final()]);return {schema:SCHEMA,digest,iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),ciphertext:encrypted.toString('base64')}}finally{key.fill(0)}
+ try{need(plain.length<=64*1024*1024,'CACHE_PAYLOAD_LIMIT');const c=createCipheriv('aes-256-gcm',key,iv);c.setAAD(Buffer.from(SCHEMA+'|'+digest));const encrypted=Buffer.concat([c.update(gzipSync(plain)),c.final()]);return {schema:SCHEMA,digest,iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),ciphertext:encrypted.toString('base64')}}finally{key.fill(0)}
 }
 function decrypt(x,hex){
  need(x?.schema===SCHEMA&&/^[a-f0-9]{64}$/.test(x.digest)&&typeof x.ciphertext==='string'&&x.ciphertext.length<90*1024*1024,'CACHE_ENVELOPE');
@@ -29,6 +29,7 @@ function packedGroup(period,horizon,sample,cases,calendar,at,sectorAt,baseline){
 function validateBundle(b){
  need(b?.schema===SCHEMA&&b.cutoff===cutoff&&Array.isArray(b.calendar)&&b.calendar.at(-1)===cutoff&&b.calendar.every((d,i)=>!i||d>b.calendar[i-1]),'CACHE_SCHEMA');
  need(sha(JSON.stringify(b.calendar))===b.calendar_sha256&&b.sources?.length===19&&b.coverage?.length===40&&b.market_days?.length===40,'CACHE_PROOF');
+ need(/^[a-f0-9]{64}$/.test(b.index_sha256)&&new Set(b.coverage.map(x=>x.day)).size===40&&b.coverage.every(x=>/^[a-f0-9]{64}$/.test(x.sha256)&&Number.isSafeInteger(x.rows)&&x.rows>0)&&new Set(b.market_days.map(x=>x.day+'|'+x.market)).size===40&&b.sources.every(x=>/^[a-f0-9]{64}$/.test(x.payload_sha256)&&Number.isSafeInteger(x.n)&&x.n>0),'CACHE_PROOF_IDENTITIES');
  need(new Set(b.sources.map(x=>x.day)).size===19&&b.sources.reduce((n,x)=>n+x.n,0)===3775&&b.sources.filter(x=>x.period==='EARLY').reduce((n,x)=>n+x.n,0)===2099,'CACHE_COHORT');
  const expected={'EARLY|5|ALL_COMPARABLE_TARGET_HITS':340,'EARLY|10|ALL_COMPARABLE_TARGET_HITS':522,'LATE|5|ALL_COMPARABLE_TARGET_HITS':66,'LATE|10|ALL_COMPARABLE_TARGET_HITS':0,'EARLY|5|EARLY_COMMON_HIT_D1_D4_MATURE_H10':338,'EARLY|10|EARLY_COMMON_HIT_D1_D4_MATURE_H10':338};
  need(b.groups?.length===6&&new Set(b.groups.map(g=>[g.period,g.horizon,g.sample].join('|'))).size===6,'CACHE_GROUPS');
@@ -79,12 +80,21 @@ async function publishResearchBundle(b){
  else console.log('BLUE_RESEARCH_CACHE_SKIPPED_NO_KEY');
  await runBundle(b);
 }
-function selfTest(){
- let n=0;const t=x=>{need(x,'REUSE_TEST');n++},key='ab'.repeat(32),b={a:1},x=encrypt(b,key);t(JSON.stringify(decrypt(x,key))===JSON.stringify(b));t(x.ciphertext!==encrypt(b,key).ciphertext);let bad=false;try{decrypt({...x,tag:Buffer.alloc(16).toString('base64')},key)}catch{bad=true}t(bad);bad=false;try{decrypt(x,'cd'.repeat(32))}catch{bad=true}t(bad);bad=false;try{encrypt(b,'bad')}catch{bad=true}t(bad);t(sign(0)==='FLAT');const e={day:'d0',code:'A',base:{market:'KOSPI',close:100}},c={e,path:[{day:'d1',close:110}],j:0};const m=d=>({index_close:d==='d0'?100:90,trend:'DOWN',breadth_state:'BROAD_DOWN'});t(strata(c,m,()=>null).stock_market_direction==='UP|DOWN');t(strata(c,()=>null,()=>null).stock_market_direction==='UNKNOWN');t(strata(c,m,()=>null).target_market_industry_breadth==='UNKNOWN');t(strata(c,m,()=>({rest:'BROAD_UP'})).target_market_industry_breadth==='DOWN|BROAD_UP');return n;
+async function selfTest(){
+ let n=0;const t=x=>{need(x,'REUSE_TEST');n++},key='ab'.repeat(32),b={a:1},x=encrypt(b,key);t(JSON.stringify(decrypt(x,key))===JSON.stringify(b));t(x.ciphertext!==encrypt(b,key).ciphertext);let bad=false;try{decrypt({...x,tag:Buffer.alloc(16).toString('base64')},key)}catch{bad=true}t(bad);bad=false;try{decrypt(x,'cd'.repeat(32))}catch{bad=true}t(bad);bad=false;try{encrypt(b,'bad')}catch{bad=true}t(bad);t(sign(0)==='FLAT');const e={day:'d0',code:'A',base:{market:'KOSPI',close:100}},c={e,path:[{day:'d1',close:110}],j:0};const m=d=>({index_close:d==='d0'?100:90,trend:'DOWN',breadth_state:'BROAD_DOWN'});t(strata(c,m,()=>null).stock_market_direction==='UP|DOWN');t(strata(c,()=>null,()=>null).stock_market_direction==='UNKNOWN');t(strata(c,m,()=>null).target_market_industry_breadth==='UNKNOWN');t(strata(c,m,()=>({rest:'BROAD_UP'})).target_market_industry_breadth==='DOWN|BROAD_UP');
+ const cal=Array.from({length:16},(_,i)=>'d'+i),mk='KOSPI',code='A',bars=cal.map(day=>({day,code,market:mk,open:100,high:110,low:90,close:100,amount:100}));
+ Object.assign(bars[10],{high:116,close:110});Object.assign(bars[11],{open:108,high:112,low:95,close:99});
+ const at=(d,c)=>c===code?bars[cal.indexOf(d)]:null,marketDays=cal.map(day=>({day,market:mk,index_close:100,trend:'MIXED',breadth_state:'MIXED',turnover_state:'LT_1_5'})),ma=(d,m)=>marketDays.find(x=>x.day===d&&x.market===m),sa=()=>null;
+ const sample=[{e:{day:cal[9],code,base:bars[9],signalNames:['TEST']},path:bars.slice(10,15),j:0}];
+ const baseline=summarizeDynamic(sample,cal,at,ma,sa).find(x=>x.scope==='ALL').policies,g=packedGroup('EARLY',5,'TEST',sample,cal,at,sa,baseline),direct=computeGroup(g,cal,marketDays);
+ t(direct.n===1&&direct.partitions.every(p=>p.groups.reduce((a,b)=>a+b.n,0)===1));
+ const result=await parallel({groups:[g,g],calendar:cal,market_days:marketDays});t(result.length===2&&result.every(x=>JSON.stringify(x)===JSON.stringify(direct)));
+ bad=false;try{computeGroup({...g,baseline:[]},cal,marketDays)}catch(e){bad=e.message==='CACHE_POLICY_PARITY'}t(bad);
+ return n;
 }
 if(!isMainThread){parentPort.postMessage(computeGroup(workerData.g,workerData.calendar,workerData.marketDays));}
 else if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- if(process.argv.includes('--test'))console.log('BLUE_RESEARCH_REUSE_TESTS',selfTest());
+ if(process.argv.includes('--test'))selfTest().then(n=>console.log('BLUE_RESEARCH_REUSE_TESTS',n)).catch(e=>{console.error('BLUE_REUSE_TEST_FAILED',e.message);process.exitCode=1});
  else (async()=>{const hex=process.env.BLUE_RESEARCH_CACHE_KEY;const envelope=JSON.parse(await readFile(root+'/research-cache/bundle.json','utf8'));need(envelope.digest===process.env.BLUE_CACHE_EXPECTED_DIGEST,'CACHE_EXPECTED_DIGEST');await runBundle(decrypt(envelope,hex))})().catch(e=>{console.error('BLUE_REUSE_FAILED',/^[A-Z_0-9]+$/.test(e.message)?e.message:'SANITIZED');process.exitCode=1});
 }
 export {packedGroup,publishResearchBundle,SCHEMA};
