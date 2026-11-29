@@ -1,8 +1,15 @@
 name: BLUE Early November Stoch GC Replication (READ ONLY)
 on:
   workflow_dispatch:
+    inputs:
+      study_kind:
+        description: 'gc = existing replication; market_context = separate target-hit study'
+        type: choice
+        options: [gc, market_context]
+        default: gc
   pull_request:
     paths:
+      - 'tools/turso/target-market-context.mjs'
       - 'tools/turso/early-nov-stoch-gc.mjs'
       - 'tools/turso/early-nov-stoch-gc.test.mjs'
       - 'tools/turso/price-structure-10-20.mjs'
@@ -10,13 +17,14 @@ on:
       - '.github/workflows/blue_early_nov_stoch_gc.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: blue-early-nov-stoch-gc
   cancel-in-progress: false
 jobs:
   study:
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +33,7 @@ jobs:
       - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Test fixed rule and existing replay regression
         run: |
+          node tools/turso/target-market-context.mjs --test
           node --test tools/turso/early-nov-stoch-gc.test.mjs
           node tools/turso/global-corrected-high15-replay.mjs --test
           node tools/turso/run-price-structure-10-20.mjs --test
@@ -69,12 +78,14 @@ jobs:
           source=sorted(set(normalise(raw).date.dt.strftime('%Y-%m-%d')))
           # Official index calendar, two index families and positive closes.
           calendars=[]
+          index_closes={}
           for code in ('1001','2001'):
               df=stock.get_index_ohlcv('20260901','20261127',code)
               assert '종가' in df and len(df)>40 and (df['종가']>0).all(), 'EARLY_GC_INDEX_CALENDAR'
               ds=[d.strftime('%Y-%m-%d') for d in df.index]
               assert ds==sorted(set(ds)) and ds[0]=='2026-09-01' and ds[-1]=='2026-11-27'
               calendars.append(ds)
+              index_closes['KOSPI' if code=='1001' else 'KOSDAQ']={d:float(v) for d,v in zip(ds,df['종가'])}
           assert calendars[0]==calendars[1], 'EARLY_GC_INDEX_CALENDAR_CONFLICT'
           recent=calendars[0]
           assert not set(d for d in source if '2026-09-01'<=d<='2026-11-27')-set(recent), 'EARLY_GC_SOURCE_ONLY_DATE'
@@ -87,6 +98,7 @@ jobs:
           extra=[d for d in proof if d<'2026-10-12']
           assert len(extra)<=10
           (root/'calendar.json').write_text(json.dumps({'calendar':calendar,'proof_days':proof,'cutoff':'2026-11-27'}),encoding='utf8')
+          (root/'index-closes.json').write_text(json.dumps(index_closes,allow_nan=False),encoding='utf8')
           (root/'extra-days.txt').write_text(''.join(d+'\n' for d in extra),encoding='utf8')
           print('BLUE_EARLY_GC_CALENDAR',proof[0],proof[-1],len(proof),'extra',extra)
           PY
@@ -104,30 +116,52 @@ jobs:
             python scripts/turso_verified_eod_range.py --start "$DAY" --end "$DAY" --provider auto --out "output/early-nov-gc/extra-eod/$DAY"
             node tools/turso/eod-range-import.mjs --mode=dry_run --input-dir="output/early-nov-gc/extra-eod/$DAY"
           done < output/early-nov-gc/extra-days.txt
-      - name: Reconstruct ten discovery days with the same corrected scanner scope
+      - name: Restore original early-period aggregate from pinned successful run
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_EARLY_NOV_GC_AGGREGATE
+          path: output/early-nov-gc/prior-early
+          run-id: 46237070823
+          github-token: ${{ github.token }}
+      - name: Reconstruct discovery days with the same corrected scanner scope
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          STUDY_KIND: ${{ inputs.study_kind }}
         run: |
           set -euo pipefail
-          for DAY in 2026-11-02 2026-11-03 2026-11-04 2026-11-05 2026-11-06 2026-11-09 2026-11-10 2026-11-11 2026-11-12 2026-11-13; do
+          DAYS='2026-11-02 2026-11-03 2026-11-04 2026-11-05 2026-11-06 2026-11-09 2026-11-10 2026-11-11 2026-11-12 2026-11-13'
+          if [ "$STUDY_KIND" = market_context ]; then DAYS="$DAYS 2026-11-16 2026-11-17 2026-11-18 2026-11-19 2026-11-20 2026-11-23 2026-11-24 2026-11-25 2026-11-26"; fi
+          for DAY in $DAYS; do
             ROOT="output/early-nov-gc/$DAY"
             python scripts/market_scan_r11.py --date "$DAY" --years 2025,2026 --local-data-dir output/early-nov-gc/marcap --reuse-target-eod-dir "output/global-preflight/private-eod/$DAY" --daily-global-scope --scan-workers 2 --scan-chunk-size 500 --out "$ROOT/source"
             python scripts/export_turso_signal_snapshot.py --input-dir "$ROOT/source" --out "$ROOT/snapshot"
             node tools/turso/signal-snapshot-import.mjs --mode=dry_run --input-dir="$ROOT/snapshot"
           done
       - name: Evaluate predeclared GC against independent audited high-low paths
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind != 'market_context'
         run: node tools/turso/early-nov-stoch-gc.mjs
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind != 'market_context'
         with:
           name: BLUE_EARLY_NOV_GC_AGGREGATE
           path: output/early-nov-gc/public/report.json
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind != 'market_context'
         with:
           name: BLUE_EARLY_NOV_GC_PRIVATE_SEALED
           path: output/early-nov-gc/public/cases.sealed.json
           if-no-files-found: error
           retention-days: 3
+      - name: Evaluate target-hit market context (separate benchmark)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        run: node tools/turso/target-market-context.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        with:
+          name: BLUE_TARGET_MARKET_CONTEXT
+          path: output/early-nov-gc/market-public/report.json
+          if-no-files-found: error
+          retention-days: 7
