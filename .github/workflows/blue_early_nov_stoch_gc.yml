@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - 'tools/turso/target-market-context.mjs'
+      - 'tools/turso/sector-turnover-context.mjs'
       - 'tools/turso/early-nov-stoch-gc.mjs'
       - 'tools/turso/early-nov-stoch-gc.test.mjs'
       - 'tools/turso/price-structure-10-20.mjs'
@@ -34,6 +35,7 @@ jobs:
       - name: Test fixed rule and existing replay regression
         run: |
           node tools/turso/target-market-context.mjs --test
+          node tools/turso/sector-turnover-context.mjs --test
           node --test tools/turso/early-nov-stoch-gc.test.mjs
           node tools/turso/global-corrected-high15-replay.mjs --test
           node tools/turso/run-price-structure-10-20.mjs --test
@@ -155,6 +157,24 @@ jobs:
           path: output/early-nov-gc/public/cases.sealed.json
           if-no-files-found: error
           retention-days: 3
+      - name: Restore prior exact-date industry classification (optional)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_DATED_CLASSIFICATION_SOURCE
+          path: output/turnover/classification
+          run-id: 46152265700
+          github-token: ${{ github.token }}
+      - name: Restore preceding industry context (optional)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_MARKET_CONTEXT_SOURCE
+          path: output/turnover/context
+          run-id: 46157432878
+          github-token: ${{ github.token }}
       - name: Evaluate target-hit market context (separate benchmark)
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.study_kind == 'market_context'
         run: node tools/turso/target-market-context.mjs
