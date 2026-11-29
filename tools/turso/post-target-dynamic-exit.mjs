@@ -28,16 +28,17 @@ function simulate(e,path,j,calendar,at,marketAt,sectorAt){
   else if(rule){const k=decisions.findIndex(x=>x[rule]===true);if(k>=0){idx=first+k+1;price=path[idx].open;reason='NEXT_OPEN_AFTER_CLOSE_SIGNAL'}}
   // Include the exit session's open only on an open exit; never its later low/high.
   const held=path.slice(first,reason==='HORIZON_CLOSE'?idx+1:idx),lo=Math.min(bench,price,...held.map(b=>b.low));
-  const blended=f*bench+(1-f)*price,blendedLow=f*bench+(1-f)*lo;
+  const blended=f*bench+(1-f)*price;
+  const twiceLow=BigInt(f*2)*BigInt(bench)+BigInt(2-f*2)*BigInt(lo);
   const delta=(blended-bench)*100/p,holdDelta=(blended-path[last].close)*100/p;
-  const down10=10n*BigInt(Math.round(2*blendedLow))<=18n*BigInt(bench);
-  return {id,day:e.day,code:e.code,market:e.base.market,hitDay:hit.day,signalNames:e.signalNames,hitOffset:j+1,decisionDays:decisions.length,unknownDays:decisions.length-observed,fullCoverage:observed===decisions.length,exitReason:reason,returnPct:100*(blended/p-1),delta,holdDelta,down10,loss:blended<p,exitOffset:idx+1};
+  const down10=10n*twiceLow<=18n*BigInt(bench);
+  return {id,day:e.day,code:e.code,market:e.base.market,hitDay:hit.day,signalNames:e.signalNames,hitOffset:j+1,decisionDays:decisions.length,unknownDays:decisions.length-observed,fullCoverage:observed===decisions.length,exitReason:reason,returnPct:100*(blended/p-1),delta,holdDelta,holdWouldBeat: path[last].close>bench,holdDown10:10n*BigInt(Math.min(...path.slice(first).map(b=>b.low)))<=9n*BigInt(bench),down10,loss:blended<p,exitOffset:idx+1};
  });
 }
 function policyStats(rows){
  const dates=new Map(),stocks=new Map();for(const r of rows)for(const [m,k] of [[dates,r.hitDay],[stocks,r.code]]){if(!m.has(k))m.set(k,[]);m.get(k).push(r.delta)}
  const v=rows.map(r=>r.returnPct).sort((a,b)=>a-b),n=rows.length;
- return {n,stocks:stocks.size,hit_dates:dates.size,small_sample:stocks.size<30||dates.size<3,mean:mean(v),median:median(v),p05:n?v[Math.floor(.05*(n-1))]:null,worst:n?v[0]:null,delta_vs_immediate_mean:mean(rows.map(r=>r.delta)),delta_vs_immediate_median:median(rows.map(r=>r.delta)),delta_vs_hold_mean:mean(rows.map(r=>r.holdDelta)),equal_hit_day_delta:mean([...dates.values()].map(mean)),equal_stock_delta:mean([...stocks.values()].map(mean)),better_immediate:rows.filter(r=>r.delta>0).length,worse_immediate:rows.filter(r=>r.delta<0).length,equal_immediate:rows.filter(r=>r.delta===0).length,loss:rows.filter(r=>r.loss).length,down10_while_held:rows.filter(r=>r.down10).length,signal_exits:rows.filter(r=>r.exitReason==='NEXT_OPEN_AFTER_CLOSE_SIGNAL').length,no_decision_days:rows.filter(r=>r.decisionDays===0).length,unknown_cases:rows.filter(r=>!r.fullCoverage).length,mean_exit_offset:mean(rows.map(r=>r.exitOffset))};
+ return {n,stocks:stocks.size,hit_dates:dates.size,small_sample:stocks.size<30||dates.size<3,mean:mean(v),median:median(v),p05:n?v[Math.floor(.05*(n-1))]:null,worst:n?v[0]:null,delta_vs_immediate_mean:mean(rows.map(r=>r.delta)),delta_vs_immediate_median:median(rows.map(r=>r.delta)),delta_vs_hold_mean:mean(rows.map(r=>r.holdDelta)),equal_hit_day_delta:mean([...dates.values()].map(mean)),equal_stock_delta:mean([...stocks.values()].map(mean)),better_immediate:rows.filter(r=>r.delta>0).length,worse_immediate:rows.filter(r=>r.delta<0).length,equal_immediate:rows.filter(r=>r.delta===0).length,hold_would_beat_immediate:rows.filter(r=>r.holdWouldBeat).length,missed_hold_gain:rows.filter(r=>r.holdWouldBeat&&r.holdDelta<0).length,hold_down10_same_sample:rows.filter(r=>r.holdDown10).length,loss:rows.filter(r=>r.loss).length,down10_while_held:rows.filter(r=>r.down10).length,signal_exits:rows.filter(r=>r.exitReason==='NEXT_OPEN_AFTER_CLOSE_SIGNAL').length,no_decision_days:rows.filter(r=>r.decisionDays===0).length,unknown_cases:rows.filter(r=>!r.fullCoverage).length,mean_exit_offset:mean(rows.map(r=>r.exitOffset))};
 }
 function summarizeDynamic(cases,calendar,at,marketAt,sectorAt){
  const a=cases.flatMap(({e,path,j})=>simulate(e,path,j,calendar,at,marketAt,sectorAt)),ids=['IMMEDIATE','HOLD','HALF_HOLD','TARGET_LOW','MA5','MA10','MA5_MARKET_WEAK','MA5_SECTOR_FADE','HALF_MA5'];
