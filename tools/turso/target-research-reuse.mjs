@@ -34,10 +34,10 @@ function validateBundle(b){
  need(b.groups?.length===6&&new Set(b.groups.map(g=>[g.period,g.horizon,g.sample].join('|'))).size===6,'CACHE_GROUPS');
  for(const g of b.groups){need(g.cases.length===expected[[g.period,g.horizon,g.sample].join('|')]&&new Set(g.cases.map(c=>c.e.day+'|'+c.e.code)).size===g.cases.length,'CACHE_GROUP_COUNT');
   for(const c of g.cases){const i=b.calendar.indexOf(c.e.day);need(i>=9&&c.path.length===g.horizon&&c.bars.length===10+g.horizon&&c.sector.length===g.horizon&&c.j>=0&&c.j<g.horizon-1,'CACHE_CASE');
-   const valid=(x,d)=>x&&x.day===d&&x.code===c.e.code&&x.market===c.e.base.market&&['open','high','low','close','amount'].every(k=>Number.isSafeInteger(x[k])&&x[k]>0)&&x.low<=Math.min(x.open,x.close)&&x.high>=Math.max(x.open,x.close);
+   const valid=(x,d)=>x&&x.day===d&&x.code===c.e.code&&['KOSPI','KOSDAQ'].includes(x.market)&&['open','high','low','close','amount'].every(k=>Number.isSafeInteger(x[k])&&x[k]>0)&&x.low<=Math.min(x.open,x.close)&&x.high>=Math.max(x.open,x.close);
    need(valid(c.e.base,c.e.day)&&JSON.stringify(c.bars[9])===JSON.stringify(c.e.base),'CACHE_BASE');
    for(let k=0;k<c.bars.length;k++)need(c.bars[k]===null||valid(c.bars[k],b.calendar[i-9+k]),'CACHE_BAR');
-   for(let k=0;k<c.path.length;k++)need(valid(c.path[k],b.calendar[i+1+k])&&JSON.stringify(c.path[k])===JSON.stringify(c.bars[10+k])&&c.sector[k][0]===c.path[k].day,'CACHE_PATH');
+   for(let k=0;k<c.path.length;k++)need(valid(c.path[k],b.calendar[i+1+k])&&c.path[k].market===c.e.base.market&&JSON.stringify(c.path[k])===JSON.stringify(c.bars[10+k])&&c.sector[k][0]===c.path[k].day,'CACHE_PATH');
    need(c.path.findIndex(x=>100n*BigInt(x.high)>=115n*BigInt(c.path[0].open))===c.j,'CACHE_HIT');
   }
  }
@@ -80,7 +80,7 @@ async function publishResearchBundle(b){
  await runBundle(b);
 }
 function selfTest(){
- let n=0;const t=x=>{need(x,'REUSE_TEST');n++},key='ab'.repeat(32),b={a:1},x=encrypt(b,key);t(JSON.stringify(decrypt(x,key))===JSON.stringify(b));t(x.ciphertext!==encrypt(b,key).ciphertext);let bad=false;try{decrypt({...x,tag:Buffer.alloc(16).toString('base64')},key)}catch{bad=true}t(bad);bad=false;try{decrypt(x,'cd'.repeat(32))}catch{bad=true}t(bad);bad=false;try{encrypt(b,'bad')}catch{bad=true}t(bad);t(sign(0)==='FLAT');const e={day:'d0',code:'A',base:{market:'KOSPI',close:100}},c={e,path:[{day:'d1',close:110}],j:0};const m=d=>({index_close:d==='d0'?100:90,trend:'DOWN',breadth_state:'BROAD_DOWN'});t(strata(c,m,()=>null).stock_market_direction==='UP|DOWN');t(strata(c,()=>null,()=>null).stock_market_direction==='UNKNOWN');t(strata(c,m,()=>null).target_market_industry_breadth==='UNKNOWN');return n;
+ let n=0;const t=x=>{need(x,'REUSE_TEST');n++},key='ab'.repeat(32),b={a:1},x=encrypt(b,key);t(JSON.stringify(decrypt(x,key))===JSON.stringify(b));t(x.ciphertext!==encrypt(b,key).ciphertext);let bad=false;try{decrypt({...x,tag:Buffer.alloc(16).toString('base64')},key)}catch{bad=true}t(bad);bad=false;try{decrypt(x,'cd'.repeat(32))}catch{bad=true}t(bad);bad=false;try{encrypt(b,'bad')}catch{bad=true}t(bad);t(sign(0)==='FLAT');const e={day:'d0',code:'A',base:{market:'KOSPI',close:100}},c={e,path:[{day:'d1',close:110}],j:0};const m=d=>({index_close:d==='d0'?100:90,trend:'DOWN',breadth_state:'BROAD_DOWN'});t(strata(c,m,()=>null).stock_market_direction==='UP|DOWN');t(strata(c,()=>null,()=>null).stock_market_direction==='UNKNOWN');t(strata(c,m,()=>null).target_market_industry_breadth==='UNKNOWN');t(strata(c,m,()=>({rest:'BROAD_UP'})).target_market_industry_breadth==='DOWN|BROAD_UP');return n;
 }
 if(!isMainThread){parentPort.postMessage(computeGroup(workerData.g,workerData.calendar,workerData.marketDays));}
 else if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
