@@ -6,6 +6,7 @@ import {loadSnapshots} from './global-corrected-high15-replay.mjs';
 import {validateEodRange} from './eod-range-import.mjs';
 import {evaluate} from './price-structure-10-20.mjs';
 import {summarizeDynamic,dynamicSelfTest} from './post-target-dynamic-exit.mjs';
+import {packedGroup,publishResearchBundle,SCHEMA as CACHE_SCHEMA} from './target-research-reuse.mjs';
 import {DAYS as sectorDays,classifications,aggregateDay,concentrationDay,concentrationContext,context as sectorContext} from './sector-turnover-context.mjs';
 function need(x,m){if(!x)throw Error(m)}
 function mean(a){return a.length?a.reduce((s,v)=>s+v,0)/a.length:null}
@@ -104,7 +105,7 @@ async function main(){
  const at=(d,c)=>all.get(d)?.get(c),contexts=new Map();
  for(const d of calendar.filter(d=>d>=EARLY[0]))for(const m of ['KOSPI','KOSDAQ'])contexts.set(d+'|'+m,marketDay(calendar,all,index,d,m));
  const sector=await loadSector(all);
- const rows=[],sources=[],dynamicRows=[];
+ const rows=[],sources=[],dynamicRows=[],cacheGroups=[];
  for(const [period,days,expected] of [['EARLY',EARLY,2099],['LATE',LATE,1676]]){
   const snaps=await loadSnapshots(root,days),events=[];
   for(const [day,s] of snaps){
@@ -138,10 +139,13 @@ async function main(){
    need(im.n===base.n&&hold.n===base.n&&im.loss===a.filter(x=>x.benchmark_pct<0).length&&hold.loss===base.hold_loss&&hold.down10_while_held===base.after_exit_down10&&hold.better_immediate===base.hold_better&&hold.worse_immediate===base.exit_better,'DYNAMIC_BASELINE_COUNT');
    if(base.n)need(Math.abs(im.mean-base.exit_mean)<1e-9&&Math.abs(hold.mean-base.hold_mean)<1e-9&&Math.abs(hold.delta_vs_immediate_mean-base.delta_mean)<1e-9,'DYNAMIC_BASELINE_RETURN');
    dynamicRows.push({period,horizon:h,sample:'ALL_COMPARABLE_TARGET_HITS',scopes:dyn});
+   cacheGroups.push(packedGroup(period,h,'ALL_COMPARABLE_TARGET_HITS',cases,calendar,at,sector.lookup,all));
    if(period==='EARLY'){
     const common=cases.filter(x=>x.j<4&&evaluate(x.e,calendar,at,10,'NEXT_OPEN').complete);
     need(common.length===338,'DYNAMIC_COMMON_BASELINE');
-    dynamicRows.push({period,horizon:h,sample:'EARLY_COMMON_HIT_D1_D4_MATURE_H10',scopes:summarizeDynamic(common,calendar,at,marketAt,sector.lookup)});
+    const commonDyn=summarizeDynamic(common,calendar,at,marketAt,sector.lookup);
+    dynamicRows.push({period,horizon:h,sample:'EARLY_COMMON_HIT_D1_D4_MATURE_H10',scopes:commonDyn});
+    cacheGroups.push(packedGroup(period,h,'EARLY_COMMON_HIT_D1_D4_MATURE_H10',common,calendar,at,sector.lookup,commonDyn.find(x=>x.scope==='ALL').policies));
    }
   }
  }
@@ -149,6 +153,7 @@ async function main(){
  await mkdir(join(root,'market-public'),{recursive:true});await writeFile(join(root,'market-public','report.json'),JSON.stringify(report,null,2)+'\n');
  const dynamic={schema:'BLUE_POST_TARGET_DYNAMIC_EXIT_V1',cutoff,entry:'NEXT_OPEN',target:15,benchmark:'FIRST_15PCT_HIGH_HIT_THEN_NEXT_SESSION_OPEN',source:'SAME_FIXED_RECONSTRUCTED_DISCOVERY_COHORTS',calendar_sha256:report.calendar_sha256,index_sha256:report.index_sha256,coverage,sources,sector_proof:sector.proof,rows:dynamicRows,writes:0,limitations:['Fixed exploratory policies; not selected, tuned, or independently validated. H5/H10 are discovery-relative, not days after hit.','Only decisions after hit-day close, beginning next session close; execute subsequent open. Fixed terminal close, no fees or real fills. Unknown decision: continue until known trigger or terminal close. No lookahead: coverage subset is retrospective diagnostic only.','MA5/MA10 use exact verified prior sessions, exclude 40% open gap history; close below MA, not necessarily crossing. Target low strictly broken at close. Market conjunction: below MA5 plus broad-down and relative underperformance since hit close. Sector conjunction: below MA5 plus same industry expansion at hit becoming OTHER.','HALF_HOLD and HALF_MA5: 50% at first post-hit open; remaining exposure held or exited at signal. Risk uses weighted intraday low of still-held shares and realized proceeds relative to first post-hit open; exclude exit-day range after open exit.','No intraday triggers, no assumptions of stop fills, no position-size selection, repeated events and overlapping periods not independent. Industry coverage limited; late H10 immature.']};
  await writeFile(join(root,'market-public','dynamic.json'),JSON.stringify(dynamic,null,2)+'\n');
+ await publishResearchBundle({schema:CACHE_SCHEMA,cutoff,calendar,calendar_sha256:report.calendar_sha256,index_sha256:report.index_sha256,coverage,sources,sector_proof:sector.proof,market_days:report.market_days,groups:cacheGroups});
  console.log('BLUE_DYNAMIC_EXIT_RESULT',JSON.stringify({rows:dynamicRows.map(r=>({period:r.period,h:r.horizon,sample:r.sample,policies:r.scopes.find(s=>s.scope==='ALL').policies.map(p=>({id:p.id,n:p.n,mean:p.mean,delta:p.delta_vs_immediate_mean,median:p.delta_vs_immediate_median,down10:p.down10_while_held,signals:p.signal_exits,unknown:p.unknown_cases}))})),writes:0}));
  console.log('BLUE_TARGET_MARKET_RESULT',JSON.stringify({rows:rows.map(r=>({period:r.period,h:r.horizon,complete:r.complete,hits:r.hit15,excluded:r.hit_on_last_day_excluded,baseline:r.baseline})),market_days:contexts.size,sector:sector.proof,writes:0}));
 }
