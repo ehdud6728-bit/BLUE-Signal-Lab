@@ -18,6 +18,50 @@ export function gcEvidence(row,calendar,barAt,auditStart){
  const s=stochastic(h.bars,12,5,5);
  return {flag:s?s.gc?'YES':'NO':'UNKNOWN',history:h.status,checked:h.checked??0,k:s?.k??null,d:s?.d??null};
 }
+
+/** Predeclared exploratory structure: no post-discovery input and no optimization. */
+export const GC_STRUCTURE_KEYS=Object.freeze(['prior_lower_high_and_low','prior_higher_high_and_low','prior_ma5_10_20_spread_le2','close_break_prior10_high','close_cross_ma20','amount_recovery_prior5_vs_previous5','upper_supply_room_ge8_or_absent']);
+export function gcStructureFeatures(row,calendar,at,start,base){
+ const f=Object.fromEntries(GC_STRUCTURE_KEYS.map(k=>[k,'UNKNOWN']));
+ const set=(k,v)=>{f[k]=v?'YES':'NO'},mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+ const q=classifyHistory(row.chart,row.trade_day,calendar,row.code,at,21,start);
+ if(q.bars){
+  const a=q.bars,p=a.slice(0,-1),recent=p.slice(-5),old=p.slice(-10,-5);
+  const hi=x=>Math.max(...x.map(b=>b.h)),lo=x=>Math.min(...x.map(b=>b.l));
+  set('prior_lower_high_and_low',hi(recent)<hi(old)&&lo(recent)<lo(old));
+  set('prior_higher_high_and_low',hi(recent)>hi(old)&&lo(recent)>lo(old));
+  const ma=[5,10,20].map(n=>mean(p.slice(-n).map(b=>b.c)));
+  set('prior_ma5_10_20_spread_le2',Math.max(...ma)/Math.min(...ma)-1<=.02);
+  set('close_break_prior10_high',a.at(-1).c>hi(p.slice(-10)));
+  set('close_cross_ma20',p.at(-1).c<=ma[2]&&a.at(-1).c>mean(a.slice(-20).map(b=>b.c)));
+  const amounts=p.slice(-10).map(b=>at(b.t,row.code));
+  if(amounts.every(b=>b&&b.market===base.market&&Number.isSafeInteger(b.amount)&&b.amount>0)){
+   set('amount_recovery_prior5_vs_previous5',mean(amounts.slice(-5).map(b=>b.amount))>mean(amounts.slice(0,5).map(b=>b.amount)));
+  }
+ }
+ // Stored daily H/L-uniform estimate; never treated as real traded-volume-at-price.
+ const e=row.extras??{},ref=Number(e.supply_reference_price),rel=Number(e.supply_strength_relative_pct);
+ if(e.supply_strength_method==='DAILY_HL_UNIFORM_120_V2'){
+  if(e.supply_profile_status==='NO_UPPER_CONCENTRATION')set('upper_supply_room_ge8_or_absent',true);
+  else if(e.supply_profile_status==='READY'&&Number.isFinite(ref)&&ref>base.close&&Number.isFinite(rel)&&rel>=25&&rel<=100&&e.supply_strength_grade===(rel>=75?'강':rel>=50?'중':'약'))set('upper_supply_room_ge8_or_absent',ref/base.close-1>=.08);
+ }
+ return f;
+}
+export function gcStructureSummary(events){
+ const groups=[
+  ['ALL_GC',events.filter(e=>e.flag==='YES')],
+  ['BB20_LOWER_GC',events.filter(e=>e.flag==='YES'&&e.signalNames.includes('BB20_LOWER'))],
+  ['BB20_LOWER_NO_GC',events.filter(e=>e.flag==='NO'&&e.signalNames.includes('BB20_LOWER'))],
+  ['BB20_LOWER_UNKNOWN_GC',events.filter(e=>e.flag==='UNKNOWN'&&e.signalNames.includes('BB20_LOWER'))]
+ ];
+ return groups.map(([scope,a])=>({scope,baseline:stats(a),features:GC_STRUCTURE_KEYS.map(key=>{
+  const yes=a.filter(e=>e.gcStructure?.[key]==='YES'),no=a.filter(e=>e.gcStructure?.[key]==='NO'),unknown=a.filter(e=>!['YES','NO'].includes(e.gcStructure?.[key]));
+  const y=stats(yes),n=stats(no),u=stats(unknown),all=stats(a);
+  need(y.n+n.n+u.n===all.n&&y.complete+n.complete+u.complete===all.complete&&y.targets[15].hits+n.targets[15].hits+u.targets[15].hits===all.targets[15].hits&&y.outcome_summary.loss.n+n.outcome_summary.loss.n+u.outcome_summary.loss.n===all.outcome_summary.loss.n,'EARLY_GC_STRUCTURE_RECONCILE');
+  return {key,yes:y,no:n,unknown:u,small_sample:y.stocks<30||n.stocks<30||y.dates<3||n.dates<3,source:key==='upper_supply_room_ge8_or_absent'?'STORED_ESTIMATE_NOT_INDEPENDENT':'AUDITED_KRX_21_BAR'};
+ })}));
+}
+
 function scannerFlag(row){
  const x=row.extras,flag=x.slow_12_5_5_gc;
  if(x.diagnostic_status!=='R08_RESEARCH_EOD')return 'UNKNOWN';
@@ -73,7 +117,7 @@ async function run(){
    const evidence=gcEvidence(row,calendar,at,start),stored=scannerFlag(row);
    if(evidence.flag==='UNKNOWN'||stored==='UNKNOWN')parity.unknown++;
    else{parity.known++;if(evidence.flag===stored)parity.match++;else parity.mismatch++}
-   events.push({day,code:row.code,base,signalNames:row.signal_names.split(','),flag:evidence.flag,evidence,stored,chart:row.chart.bars.slice(-61)});
+   events.push({day,code:row.code,base,signalNames:row.signal_names.split(','),flag:evidence.flag,evidence,stored,gcStructure:gcStructureFeatures(row,calendar,at,start,base),chart:row.chart.bars.slice(-61)});
   }
  }
  need(events.length&&new Set(events.map(e=>e.day+':'+e.code)).size===events.length,'EARLY_GC_EMPTY_OR_DUPLICATE');
@@ -82,7 +126,10 @@ async function run(){
   const list=events.map((e,i)=>{const result=evaluate(e,calendar,at,h,entry);checkPath(e,calendar,at,h,result,entry);privateRows[i].windows[entry]??={};privateRows[i].windows[entry][h]=result;return {...e,result}});
   rows.push({entry,horizon:h,...summarize(list),by_pattern:patterns.map(pattern=>({pattern,...summarize(list.filter(e=>e.signalNames.includes(pattern)))})),by_market:['KOSPI','KOSDAQ'].map(market=>({market,...summarize(list.filter(e=>e.base.market===market))})),by_discovery_day:DAYS.map(day=>({day,...summarize(list.filter(e=>e.day===day))}))});
  }
- const report={schema:'BLUE_EARLY_NOV_STOCH_GC_V1',source:'PINNED_GLOBAL_SCOPE_RECONSTRUCTED_NOT_ACTUAL_DISCOVERIES',discovery_days:DAYS,cutoff:CUTOFF,cohort:events.length,rule:'Stoch 12,5,5 exact discovery day GC; 61 bars, at least 21 audited overlap; fixed before this run',audit_start:start,source_commit:'ad832658580379c20b8f605797afb10ecfcc690f',source_hashes:YEARS,day_sources:daySources,calendar_sha256:sha(JSON.stringify(calendar)),coverage,scanner_parity:parity,rows,writes:0,limitations:['Temporal replication of this rule, not guaranteed blind across all prior BLUE research. Reconstructed signals, not original live discoveries.','61-bar history partially pinned MARCAP, verified overlap at least 21; corporate actions not fully independently certified.','Repeated stock-days and overlapping windows/patterns not independent; no fees or actual execution. Incomplete horizons not counted as failures.','5-day matches initial report; 10-day primary; 20-day extension only where mature. No threshold tuning or automatic promotion.']};
+ const primary=rows.find(r=>r.entry==='NEXT_OPEN'&&r.horizon===10);
+ need(events.length===2099&&primary.overall.complete===2086&&primary.yes.complete===279&&primary.no.complete===1699&&primary.unknown.complete===108&&primary.yes.targets[15].hits===58&&primary.no.targets[15].hits===449,'EARLY_GC_FROZEN_BASELINE_MISMATCH');
+ const structure_study={primary_horizon:10,secondary_horizon:5,entry:'NEXT_OPEN',scope:'EXPLORATORY_SAME_EARLY_PERIOD_NOT_NEW_HOLDOUT',features_fixed:GC_STRUCTURE_KEYS,rows:[5,10].map(h=>({horizon:h,groups:gcStructureSummary(events.map((e,i)=>({...e,result:privateRows[i].windows.NEXT_OPEN[h]})))})),limitations:['Same dates as GC replication; not independent evidence for these new features. No causal adjustment, multiplicity correction, or rule selection.','Prior structure and turnover exclude discovery day except explicitly named close break/cross. Upper supply is stored estimate only. No actual execution, costs or intraday sequence.']};
+ const report={structure_study,schema:'BLUE_EARLY_NOV_STOCH_GC_V1',source:'PINNED_GLOBAL_SCOPE_RECONSTRUCTED_NOT_ACTUAL_DISCOVERIES',discovery_days:DAYS,cutoff:CUTOFF,cohort:events.length,rule:'Stoch 12,5,5 exact discovery day GC; 61 bars, at least 21 audited overlap; fixed before this run',audit_start:start,source_commit:'ad832658580379c20b8f605797afb10ecfcc690f',source_hashes:YEARS,day_sources:daySources,calendar_sha256:sha(JSON.stringify(calendar)),coverage,scanner_parity:parity,rows,writes:0,limitations:['Temporal replication of this rule, not guaranteed blind across all prior BLUE research. Reconstructed signals, not original live discoveries.','61-bar history partially pinned MARCAP, verified overlap at least 21; corporate actions not fully independently certified.','Repeated stock-days and overlapping windows/patterns not independent; no fees or actual execution. Incomplete horizons not counted as failures.','5-day matches initial report; 10-day primary; 20-day extension only where mature. No threshold tuning or automatic promotion.']};
  await mkdir(join(root,'public'),{recursive:true});
  await writeFile(join(root,'public','report.json'),JSON.stringify(report,null,2)+'\n');
  const sealed=seal(JSON.stringify({schema:'BLUE_EARLY_NOV_STOCH_GC_PRIVATE_V1',cutoff:CUTOFF,cases:privateRows,calendar}));
