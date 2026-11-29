@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {loadSnapshots} from './global-corrected-high15-replay.mjs';
 import {validateEodRange} from './eod-range-import.mjs';
 import {evaluate} from './price-structure-10-20.mjs';
+import {DAYS as sectorDays,classifications,aggregateDay,concentrationDay,concentrationContext,context as sectorContext} from './sector-turnover-context.mjs';
 function need(x,m){if(!x)throw Error(m)}
 function mean(a){return a.length?a.reduce((s,v)=>s+v,0)/a.length:null}
 function median(a){const s=[...a].sort((x,y)=>x-y);return s.length?(s[(s.length-1)>>1]+s[s.length>>1])/2:null}
@@ -36,9 +37,15 @@ function summarize(a){
  const n=a.length,delta=a.map(r=>r.delta);
  return {n,hit_dates:dates.size,stocks:stocks.size,small_sample:dates.size<3||stocks.size<30,exit_mean:mean(a.map(r=>r.benchmark_pct)),hold_mean:mean(a.map(r=>r.hold_pct)),delta_mean:mean(delta),delta_median:median(delta),equal_hit_day_delta:mean([...dates.values()].map(mean)),equal_stock_delta:mean([...stocks.values()].map(mean)),hold_better:a.filter(r=>r.delta>0).length,exit_better:a.filter(r=>r.delta<0).length,equal:a.filter(r=>r.delta===0).length,hold_loss:a.filter(r=>r.hold_pct<0).length,after_exit_down10:a.filter(r=>r.after_low_pct<=-10).length,new_high:a.filter(r=>r.new_high).length};
 }
-function partitions(rows,contexts){
+function partitions(rows,contexts,sectorAt=()=>null){
  const get=(d,m)=>contexts.get(d+'|'+m);
  const f={discovery_trend:r=>get(r.day,r.market)?.trend??'UNKNOWN',target_trend:r=>get(r.hit_day,r.market)?.trend??'UNKNOWN',target_breadth:r=>get(r.hit_day,r.market)?.breadth_state??'UNKNOWN',target_turnover:r=>get(r.hit_day,r.market)?.turnover_state??'UNKNOWN',trend_transition:r=>{const a=get(r.day,r.market)?.trend,b=get(r.hit_day,r.market)?.trend;return !a||!b||a==='UNKNOWN'||b==='UNKNOWN'?'UNKNOWN':a+'>'+b},target_trend_breadth:r=>{const a=get(r.hit_day,r.market);return !a||a.trend==='UNKNOWN'||a.breadth_state==='UNKNOWN'?'UNKNOWN':a.trend+'|'+a.breadth_state}};
+ Object.assign(f,{
+ target_industry_turnover:r=>sectorAt(r.hit_day,r.code,r.market)?.expansion??'UNKNOWN',
+ target_industry_top3:r=>sectorAt(r.hit_day,r.code,r.market)?.top3??'UNKNOWN',
+ target_industry_rest_breadth:r=>sectorAt(r.hit_day,r.code,r.market)?.rest??'UNKNOWN',
+ market_industry_cross:r=>{const a=get(r.hit_day,r.market)?.trend,b=sectorAt(r.hit_day,r.code,r.market)?.expansion;return !a||a==='UNKNOWN'||!b||b==='UNKNOWN'?'UNKNOWN':a+'|'+b}
+ });
  return Object.entries(f).map(([feature,fn])=>{const m=new Map();for(const r of rows){const k=fn(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}const groups=[...m].map(([value,a])=>({value,...summarize(a)}));need(groups.reduce((s,g)=>s+g.n,0)===rows.length,'MARKET_PARTITION');return {feature,groups}});
 }
 function selfTest(){
@@ -54,6 +61,27 @@ const EARLY=['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2
 const LATE=['2026-11-16','2026-11-17','2026-11-18','2026-11-19','2026-11-20','2026-11-23','2026-11-24','2026-11-25','2026-11-26'];
 const lateHashes=['07d98a8c245a35bd3a42acf2cfc024cd034c0d04d6cbb4412f44b77208199638','edcdab5a9efea880a6e4a72e5a5a389b623fb6f102fd1e9d019349c61e58fdd5','28c08172bbcb310f78734f9ceadf2d2b14c1caa3a991197e31006c36bea0ea36','701fb7e654b0626837c1fb3e445a3659c4b6ea37fed97725529c761100cb1b6e','a8df91af4f2f417ae6b60341a152e87c5d6e19b8191e15fb6cf804eeeaa81961','c5352fc46018e8902a3a48bcf7a23c70e2c2965754e4b320b595a38eb771338f','8175568df7fc79136552632a14ea3ff656354a7234968c68d5e1014fb8749d02','066d05465da8696371ef166b553457bccd8ef049f9440d7dd268017a690e44be','649374b6d016937b3c791509dc9473f33a1b1501282bcdf0bfd21eff66c81912'];
 const sha=x=>createHash('sha256').update(x).digest('hex'),read=async p=>JSON.parse(await readFile(p,'utf8'));
+async function loadSector(all){
+ const files=[['output/turnover/classification/source.json','aba6c30280ab4f8aa580388ba91efc0073e66ca502438b8d6610ff02e577c170'],['output/turnover/context/market-context.json','cc40c9fb40b08c6831662638dc69f74364e888f94ab6a74210c0478f7771e134']];
+ try{
+  const sources=[];for(const [file,digest] of files){const b=await readFile(file);need(sha(b)===digest,'SECTOR_SOURCE_HASH');sources.push(JSON.parse(b))}
+  const mapping=classifications(sources),daily=[],concentration=[];let prev=[],prevDay=null;
+  for(const day of sectorDays){
+   need(all.has(day),'SECTOR_EOD_MISSING');
+   const records=[...all.get(day).values()].map(b=>({...b,trade_day:day,amount:String(b.amount),close:String(b.close)}));
+   const agg=aggregateDay(day,records,mapping);daily.push(...agg);concentration.push(...concentrationDay(day,records,mapping,prev,prevDay,agg));prev=records;prevDay=day;
+  }
+  const k=(...a)=>JSON.stringify(a),turn=sectorContext(daily),con=concentrationContext(concentration,turn);
+  const dm=new Map(daily.map(a=>[k(a.day,a.market),a])),cm=new Map(concentration.map(a=>[k(a.day,a.market,a.industry),a])),tm=new Map(turn.map(a=>[k(a.day,a.market,a.industry),a]));
+  const lookup=(day,code,market)=>{
+   const c=mapping.get(k(day,code)),b=all.get(day)?.get(code),d=dm.get(k(day,market));
+   if(!c||!b||!c.industry||c.market!==market||b.market!==market||c.close!==b.close||d?.status!=='USABLE')return null;
+   const a=cm.get(k(day,market,c.industry)),t=tm.get(k(day,market,c.industry));
+   return {expansion:t?.status==='DESCRIPTIVE_ONLY'?t.concentration:'UNKNOWN',top3:a?.concentration_status==='DESCRIPTIVE_ONLY'?(a.top3_majority?'GE_50':'LT_50'):'UNKNOWN',rest:a?.rest_broad_up===true?'BROAD_UP':a?.rest_broad_up===false?'OTHER':'UNKNOWN'};
+  };
+  return {lookup,proof:{status:'AVAILABLE_DESCRIPTIVE_ONLY',source_hashes:files.map(x=>x[1]),dates:sectorDays,market_days:daily.length,usable:daily.filter(x=>x.status==='USABLE').length,turnover_context:turn.length,usable_turnover:turn.filter(x=>x.status==='DESCRIPTIVE_ONLY').length,concentration_context:con.length,limits:'Only exact-day classification, 11/09–26; prior5 turnover only 11/16–26; earlier or missing dates UNKNOWN. Historical membership not independently certified.'}};
+ }catch(e){return {lookup:()=>null,proof:{status:'UNAVAILABLE',reason:e?.code==='ENOENT'?'SOURCE_MISSING':'SOURCE_OR_JOIN_VALIDATION_FAILED'}}}
+}
 async function main(){
  const plan=await read(join(root,'calendar.json')),calendar=plan.calendar,proofDays=plan.proof_days;
  need(plan.cutoff===cutoff&&calendar.at(-1)===cutoff&&calendar.every((d,i)=>!i||d>calendar[i-1])&&JSON.stringify(proofDays)===JSON.stringify(calendar.slice(calendar.indexOf(EARLY[0])-20)),'MARKET_CALENDAR');
@@ -73,6 +101,7 @@ async function main(){
  }
  const at=(d,c)=>all.get(d)?.get(c),contexts=new Map();
  for(const d of calendar.filter(d=>d>=EARLY[0]))for(const m of ['KOSPI','KOSDAQ'])contexts.set(d+'|'+m,marketDay(calendar,all,index,d,m));
+ const sector=await loadSector(all);
  const rows=[],sources=[];
  for(const [period,days,expected] of [['EARLY',EARLY,2099],['LATE',LATE,1676]]){
   const snaps=await loadSnapshots(root,days),events=[];
@@ -101,12 +130,12 @@ async function main(){
    need(a.length===hits.filter(x=>x.j<h-1).length,'MARKET_NEXT_OPEN_COUNT');
    const patterns=[...new Set(events.flatMap(x=>x.signalNames))].sort();
    const scopes=[['ALL',a],...['KOSPI','KOSDAQ'].map(m=>[m,a.filter(r=>r.market===m)]),...patterns.map(p=>[p,a.filter(r=>r.signalNames.includes(p))])];
-   rows.push({period,horizon:h,complete:completed.length,incomplete:unavailable,hit15:hits.length,hit_on_last_day_excluded:hits.length-a.length,baseline:summarize(a),scopes:scopes.map(([scope,g])=>({scope,baseline:summarize(g),features:partitions(g,contexts)}))});
+   rows.push({period,horizon:h,complete:completed.length,incomplete:unavailable,hit15:hits.length,hit_on_last_day_excluded:hits.length-a.length,baseline:summarize(a),scopes:scopes.map(([scope,g])=>({scope,baseline:summarize(g),features:partitions(g,contexts,sector.lookup)}))});
   }
  }
- const report={schema:'BLUE_TARGET_MARKET_CONTEXT_V1',cutoff,entry:'NEXT_OPEN',target:15,benchmark:'FIRST_15PCT_HIGH_HIT_THEN_NEXT_SESSION_OPEN',primary_horizon:10,secondary_horizon:5,source:'PINNED_CORRECTED_REPLAY_NOT_ACTUAL_DISCOVERIES',index_source:'KRX_INDEX_1001_2001_VIA_PYKRX',index_sha256:sha(indexBytes),calendar_sha256:sha(JSON.stringify(calendar)),coverage,sources,market_days:[...contexts.values()],rows,writes:0,limitations:['Separate explicit benchmark; prior local observe trigger and exact benchmark are unavailable, so do not pool or claim parity with prior exit CSV.','Market features at discovery or target session close only; next open is hypothetical exit, no execution or intraday ordering. Gross turnover is not net inflow.','Market breadth uses eligible matched EOD universe with >=90% same market continuity. Index close data retrieved once via KRX, not independently verified against another price source.','Trend: both 5d and 10d positive/negative, otherwise mixed. Breadth 55%, turnover 1.5x prior five days exploratory. No threshold tuning, no recommendations. Industry, foreign flows, VIX not included.','Same observed dates and overlapping stocks, not independent holdout. Late 10-day incomplete.']};
+ const report={schema:'BLUE_TARGET_MARKET_CONTEXT_V1',cutoff,entry:'NEXT_OPEN',target:15,benchmark:'FIRST_15PCT_HIGH_HIT_THEN_NEXT_SESSION_OPEN',primary_horizon:10,secondary_horizon:5,source:'PINNED_CORRECTED_REPLAY_NOT_ACTUAL_DISCOVERIES',index_source:'KRX_INDEX_1001_2001_VIA_PYKRX',index_sha256:sha(indexBytes),calendar_sha256:sha(JSON.stringify(calendar)),coverage,sources,market_days:[...contexts.values()],sector_proof:sector.proof,rows,writes:0,limitations:['Separate explicit benchmark; prior local observe trigger and exact benchmark are unavailable, so do not pool or claim parity with prior exit CSV.','Market features at discovery or target session close only; next open is hypothetical exit, no execution or intraday ordering. Gross turnover is not net inflow.','Market breadth uses eligible matched EOD universe with >=90% same market continuity. Index close data retrieved once via KRX, not independently verified against another price source.','Trend: both 5d and 10d positive/negative, otherwise mixed. Breadth 55%, turnover 1.5x prior five days exploratory. No threshold tuning, no recommendations. Industry is exact-date descriptive context only; earlier dates missing; foreign flows and VIX not included.','Same observed dates and overlapping stocks, not independent holdout. Late 10-day incomplete.']};
  await mkdir(join(root,'market-public'),{recursive:true});await writeFile(join(root,'market-public','report.json'),JSON.stringify(report,null,2)+'\n');
- console.log('BLUE_TARGET_MARKET_RESULT',JSON.stringify({rows:rows.map(r=>({period:r.period,h:r.horizon,complete:r.complete,hits:r.hit15,excluded:r.hit_on_last_day_excluded,baseline:r.baseline})),market_days:contexts.size,writes:0}));
+ console.log('BLUE_TARGET_MARKET_RESULT',JSON.stringify({rows:rows.map(r=>({period:r.period,h:r.horizon,complete:r.complete,hits:r.hit15,excluded:r.hit_on_last_day_excluded,baseline:r.baseline})),market_days:contexts.size,sector:sector.proof,writes:0}));
 }
 if(process.argv.includes('--test'))console.log('BLUE_TARGET_MARKET_TESTS',selfTest());
 else main().catch(e=>{console.error('BLUE_TARGET_MARKET_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED');process.exitCode=1});
