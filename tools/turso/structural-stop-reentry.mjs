@@ -81,6 +81,18 @@ function examples(a,h,cal,at,events,observed,universe){
    if(chosen.size===2)break;
   }
  }
+ // Fixed reference policy already in existing UI; include representative stop and reentry benefits/harm.
+ for(const mode of modes){
+  const pool=a.map(r=>({...r,x:replay(r.e,cal,at,events,observed,universe,h,'PRIOR10_LOW',mode)})).filter(r=>r.x.status==='OK'&&r.x.stopped);
+  const predicates={STOP_HELPED:r=>r.x.stop_only>r.x.hold,STOP_HARMED:r=>r.x.stop_only<r.x.hold,REENTRY_HELPED:r=>r.x.reentry_status==='REENTERED'&&r.x.combined>r.x.stop_only,REENTRY_HARMED:r=>r.x.reentry_status==='REENTERED'&&r.x.combined<r.x.stop_only};
+  for(const [category,flag] of Object.entries(predicates)){
+   const delta=r=>category.startsWith('REENTRY')?r.x.combined-r.x.stop_only:r.x.stop_only-r.x.hold;
+   const group=pool.filter(flag).sort((x,y)=>delta(x)-delta(y)||x.e.day.localeCompare(y.e.day)||x.e.code.localeCompare(y.e.code));
+   if(!group.length)continue;const r=group[Math.floor((group.length-1)/2)],e=r.e,i=cal.indexOf(e.day),sig=at(e.day,e.code),days=cal.slice(i+1,i+1+h);
+   const dated=t=>({...t,entry_day:days[t.entry_i],exit_day:days[t.exit_i],trigger_day:t.trigger_i===undefined?null:days[t.trigger_i]});
+   out.push({category,category_n:group.length,selection:'MEDIAN_PAIRED_DELTA',method:'PRIOR10_LOW',mode,period:e.period,horizon:h,day:e.day,code:e.code,name:sig.name||null,market:e.market,market_trend:e.features.CONTEXT_FLOW.market_trend.v,signals:e.signalNames,outcome:r.o,policy:{...r.x,first:dated(r.x.first),reentry:r.x.reentry?{...r.x.reentry,trade:dated(r.x.reentry.trade)}:null},paired_delta_pct:delta(r),price_path:cal.slice(Math.max(0,i-10),i+1+h).map(day=>{const b=at(day,e.code);return b?{day,open:b.open,high:b.high,low:b.low,close:b.close,amount:b.amount}:null})});
+  }
+ }
  return out;
 }
 async function run(){
