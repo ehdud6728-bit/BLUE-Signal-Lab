@@ -2,10 +2,11 @@
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {join} from 'node:path';
 import {bundle} from './direction-research.mjs';
 import {priorFeatures,loadDays} from './pre-discovery-path.mjs';
 import {compare} from './discovery-high15-conditional.mjs';
-const ROOT='output/direction',need=(v,m)=>{if(!v)throw Error(m)},num=v=>typeof v==='number'&&Number.isFinite(v);
+const ROOT='output/direction',flowPath=()=>join(ROOT,'flow-features.json'),reportPath=()=>join(ROOT,'public','JOINT_PATH_FLOW.json'),need=(v,m)=>{if(!v)throw Error(m)},num=v=>typeof v==='number'&&Number.isFinite(v);
 const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
 const median=a=>{const b=[...a].sort((x,y)=>x-y);return b.length?(b[(b.length-1)>>1]+b[b.length>>1])/2:null};
 const rate=(n,d)=>d?100*n/d:null;
@@ -79,7 +80,7 @@ export function analyze(rows,h,parts){
 let stage='START';
 async function run(){
  stage='AUTHENTICATE_AND_READ_FLOW';
- const b=await bundle(),digest=createHash('sha256').update(JSON.stringify(b)).digest('hex'),p=JSON.parse(await readFile(join(ROOT,'flow-features.json'),'utf8'));
+ const b=await bundle(),digest=createHash('sha256').update(JSON.stringify(b)).digest('hex'),p=JSON.parse(await readFile(flowPath(),'utf8'));
  need(p.schema==='BLUE_DIRECTION_FLOW_FEATURES_V1'&&p.source_digest===digest&&Object.keys(p.features).length===b.events.length&&p.proof.verified_days>0,'JOINT_FLOW_SOURCE');
  stage='VERIFY_PRICE_PATH';
  const all=await loadDays(b),at=(d,c)=>all.get(d)?.get(c),events=new Map(b.events.map(e=>[e.day+'|'+e.code,e])),observed=new Set(b.sources.map(s=>s.day)),universe=new Map(Object.entries(b.universe).map(([d,a])=>[d,new Set(a)]));
@@ -95,7 +96,7 @@ async function run(){
  }
  stage='WRITE_REPORT';
  const report={schema:'BLUE_JOINT_PATH_FLOW_V1',source_digest:digest,cutoff:b.cutoff,source_events:b.events.length,flow_proof:p.proof,definitions:rules,rows:out,writes:0,limits:['Exploratory fixed hypotheses based on previous discovery results; no independent holdout.','Prior fields use D-1 or earlier; signal fields use D close; entry next open. All comparisons use same known feature subset; unknown not false.','Single and joint comparisons are descriptive and overlap in stocks/dates; same date-market matched differences not causal.','Positive hit rate and negative downside rate can coexist; terminal mean/median are not actual trading returns.','No promotion, production DB writes, or automated recommendations.']};
- await mkdir(join(ROOT,'public'),{recursive:true});await writeFile(join(ROOT,'public','JOINT_PATH_FLOW.json'),JSON.stringify(report));
+ await mkdir(join(ROOT,'public'),{recursive:true});await writeFile(reportPath(),JSON.stringify(report));
  console.log('BLUE_JOINT_PATH_FLOW',JSON.stringify({events:b.events.length,rows:out.length,rules:rules.length,flow_days:p.proof.verified_days,fill:p.proof.fill,writes:0}));
 }
 function test(){
@@ -109,6 +110,7 @@ function test(){
  need(!JSON.stringify(x).includes('"code"'),'JOINT_PRIVATE');
  const shaped=rows.map((e,i)=>({...e,features:{PRIOR_PATH:e.features.PRIOR_PATH,MA:{ma224_slope_20:{raw:i-2},long_array:{v:i%2?'BEAR':'MIXED'}},PRICE:{prior10_range_position:{raw:i-2}},TECH_AMOUNT:{amount_ratio20:{raw:i},stoch_12_5_5_gc:{v:i%2?'YES':'NO'}},CONTEXT_FLOW:{prior_flow_institution_buy_turn:{v:i%2?'YES':'NO'},prior_flow_foreign_total_5_direction:{v:'UNKNOWN'},prior_flow_individual_5_positive_days:{v:'4'}}}}));
  for(const [id,parts] of rules){need(parts.every(p=>typeof atoms[p]==='function'),'JOINT_RULE_ATOM');const report=analyze(shaped,5,parts);need(report.known+report.unknown===shaped.length&&report.groups.length===2**parts.length&&report.groups.reduce((n,g)=>n+g.n,0)===report.known,'JOINT_RULE_PARTITION');}
- console.log('BLUE_JOINT_PATH_FLOW_TESTS 20');
+ need(flowPath()==='output/direction/flow-features.json'&&reportPath()==='output/direction/public/JOINT_PATH_FLOW.json','JOINT_PATH_TEST');
+ console.log('BLUE_JOINT_PATH_FLOW_TESTS 21');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){(async()=>{if(process.argv.includes('--test'))test();else await run()})().catch(e=>{console.error('BLUE_JOINT_PATH_FLOW_FAILED',JSON.stringify({stage,kind:['Error','TypeError','ReferenceError','RangeError','SyntaxError'].includes(e.name)?e.name:'Other',reason:/^[A-Z_0-9]+$/.test(e.message)?e.message:'SANITIZED',frames:String(e.stack??'').split('\n').slice(1).map(l=>l.match(/(joint-path-flow|pre-discovery-path|direction-research|discovery-high15-conditional|eod-range-import)\.mjs:(\d+):(\d+)/)?.[0]).filter(Boolean).slice(0,8)}));process.exitCode=1})}
