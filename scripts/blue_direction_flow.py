@@ -89,11 +89,11 @@ def fetch_day(stock,day,eligible):
     return rows,{"day":day,"status":"VERIFIED_PARTIAL_SAME_PROVIDER","eligible":len(eligible),"matched":len(common),"per_actor_returned":coverage,"crosscheck_counts":dict(checked),"verified_actor_counts":{a:sum(a in v for v in rows.values()) for a in ("foreign_total","institution","individual")},"digest":hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(",",":")).encode()).hexdigest(),"checks":["buy_minus_sell","five_actor_net_zero_when_complete","exact_date_ticker_series","missing_not_zero"]}
 
 def fill_missing(stock,plan,days,limit=200):
-    calendar=plan["calendar"];needed={}
+    calendar=plan["calendar"];needed={};universe={d:set(codes) for d,codes in plan["universe"].items()}
     for e in plan["events"]:
         i=calendar.index(e["day"]);c=e["code"]
         for d in calendar[max(0,i-19):i+1]:
-            if c not in plan["universe"].get(d,[]):continue
+            if c not in universe.get(d,set()):continue
             v=days.get(d,{}).get(c,{})
             if not all(a in v for a in ("foreign_total","institution","individual")):needed.setdefault(c,set()).add(d)
     candidates=sorted(needed,key=lambda c:(-len(needed[c]),c))
