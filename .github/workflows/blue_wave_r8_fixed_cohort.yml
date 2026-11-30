@@ -1,0 +1,45 @@
+name: BLUE Wave Rhythm R8 - Fixed Cohort Research (READ ONLY)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: blue-wave-rhythm-r8
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Repository guard
+        run: test "$GITHUB_REPOSITORY" = "ehdud6728-bit/BLUE-Signal-Lab"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing provider dependencies
+        run: pip install pandas numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+      - name: Fetch pinned historical index artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_REBOUND_INDEX_HISTORY
+          path: input/r8_index
+          run-id: '46458897948'
+          github-token: ${{ github.token }}
+      - name: Verify and replay fixed historical cohort
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/BLUE_wave_r8_run.py
+      - name: Save research evidence and failure audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_WAVE_R8_FIXED_COHORT
+          path: output/r8/
+          if-no-files-found: warn
+          retention-days: 14
