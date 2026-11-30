@@ -20,9 +20,40 @@ def integer(x):
     v=int(x)
     need(math.isfinite(float(x)) and x==v and abs(v)<=2**53-1,"FLOW_NON_INTEGER")
     return v
+def exact_series(stock,code,start,end,calendar):
+    f=stock.get_market_trading_value_by_date(start.replace("-",""),end.replace("-",""),code,detail=False)
+    need(f is not None and not f.empty and f.index.is_unique and {"기관합계","기타법인","개인","외국인합계"}<=set(f.columns),"FLOW_DATE_COLUMNS")
+    out={}
+    for dt,r in f.iterrows():
+        day=dt.strftime("%Y-%m-%d")
+        need(day in calendar and start<=day<=end and day not in out,"FLOW_DATE_PARITY")
+        v={a:integer(r[b]) for a,b in (("institution","기관합계"),("corporation","기타법인"),("individual","개인"),("foreign_total","외국인합계"))}
+        need(sum(v.values())==0,"FLOW_DATE_BALANCE")
+        out[day]=v
+    return out
+
+def check_overlap(bulk,exact):
+    known=[a for a in ("foreign_total","institution","individual","corporation") if a in bulk]
+    need(all(bulk[a]==exact[a] for a in known),"FLOW_DATE_VALUE_PARITY")
+    return known
+
+def merge_partial(tables,eligible):
+    rows={}
+    coverage={a:len(set(v)&eligible) for a,v in tables.items()}
+    # Original per-market 90% gate retained for core individually verified actors.
+    usable={a for a in ("foreign","institution","individual") if coverage[a]>=.9*len(eligible)}
+    for c in sorted(eligible):
+        raw={a:t[c] for a,t in tables.items() if c in t}
+        if len(raw)==5: need(sum(raw.values())==0,"FLOW_BALANCE")
+        v={a:raw[a] for a in ("institution","individual") if a in raw and a in usable}
+        if "foreign" in usable and "foreign" in raw and "other_foreign" in raw:
+            v["foreign_total"]=raw["foreign"]+raw["other_foreign"]
+        if "corporation" in raw:v["corporation"]=raw["corporation"]
+        if v: rows[c]=v
+    return rows,coverage
+
 def fetch_day(stock,day,eligible):
-    date=day.replace("-",""); tables={}
-    # ALL is the KRX listed-equity market selector. Verify every eligible ticker join.
+    date=day.replace("-","");tables={};eligible=set(eligible)
     for key,actor in ACTORS.items():
         f=stock.get_market_net_purchases_of_equities(date,date,"ALL",actor)
         need(f is not None and not f.empty and f.index.is_unique and {"매도거래대금","매수거래대금","순매수거래대금"}<=set(f.columns),"FLOW_FRAME")
@@ -35,27 +66,71 @@ def fetch_day(stock,day,eligible):
             d[c]=v
         tables[key]=d
         time.sleep(.65)
-    common=set(eligible).intersection(*(set(x) for x in tables.values()))
-    need(len(common)>=.9*len(eligible),"FLOW_COVERAGE")
-    # Total net purchase of the five mutually exclusive KRX investor groups is zero.
-    rows={c:{a:tables[a][c] for a in ACTORS} for c in sorted(common)}
-    need(all(sum(v.values())==0 for v in rows.values()),"FLOW_BALANCE")
-    # Cross-check one deterministic stock using the separate date-series endpoint.
-    # Same KRX source, not independent provider evidence.
-    c=sorted(common)[len(common)//2]
-    f=stock.get_market_trading_value_by_date(date,date,c,detail=False)
-    need(f is not None and len(f)==1 and f.index[0].strftime("%Y-%m-%d")==day,"FLOW_DATE_PARITY")
-    need({"기관합계","기타법인","개인","외국인합계"}<=set(f.columns),"FLOW_DATE_COLUMNS")
-    v=rows[c]; r=f.iloc[0]
-    need(integer(r["기관합계"])==v["institution"] and integer(r["기타법인"])==v["corporation"] and integer(r["개인"])==v["individual"] and integer(r["외국인합계"])==v["foreign"]+v["other_foreign"],"FLOW_DATE_VALUE_PARITY")
-    return rows,{"day":day,"status":"VERIFIED_SAME_PROVIDER","eligible":len(eligible),"matched":len(rows),"digest":hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(",",":")).encode()).hexdigest(),"checks":["buy_minus_sell","five_actor_net_zero","exact_date_ticker_series"]}
+    rows,coverage=merge_partial(tables,eligible)
+    need(bool(rows),"FLOW_NO_USABLE_ACTORS")
+    common=set.intersection(eligible,*(set(x) for x in tables.values()))
+    incomplete=sorted(eligible-common)
+    complete=sorted(common)
+    # Deterministic complete and sparse records, not selected by outcomes.
+    samples=list(dict.fromkeys(([complete[len(complete)//2]] if complete else [])+([incomplete[len(incomplete)//2]] if incomplete else [])))
+    checked=Counter()
+    for c in samples:
+        exact=exact_series(stock,c,day,day,[day])
+        need(day in exact,"FLOW_DATE_PARITY")
+        v=exact[day]
+        for a in check_overlap(rows.get(c,{}),v): checked[a]+=1
+        rows[c]=v
+        time.sleep(.65)
+    for a in ("foreign_total","institution","individual","corporation"):
+        if not checked[a]:
+            # No separate endpoint agreement for this actor: only exact-series rows are retained.
+            for c in list(rows):
+                if c not in samples:rows[c].pop(a,None)
+    return rows,{"day":day,"status":"VERIFIED_PARTIAL_SAME_PROVIDER","eligible":len(eligible),"matched":len(common),"per_actor_returned":coverage,"crosscheck_counts":dict(checked),"verified_actor_counts":{a:sum(a in v for v in rows.values()) for a in ("foreign_total","institution","individual")},"digest":hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(",",":")).encode()).hexdigest(),"checks":["buy_minus_sell","five_actor_net_zero_when_complete","exact_date_ticker_series","missing_not_zero"]}
+
+def fill_missing(stock,plan,days,limit=200):
+    calendar=plan["calendar"];needed={}
+    for e in plan["events"]:
+        i=calendar.index(e["day"]);c=e["code"]
+        for d in calendar[max(0,i-19):i+1]:
+            if c not in plan["universe"].get(d,[]):continue
+            v=days.get(d,{}).get(c,{})
+            if not all(a in v for a in ("foreign_total","institution","individual")):needed.setdefault(c,set()).add(d)
+    candidates=sorted(needed,key=lambda c:(-len(needed[c]),c))
+    proof={"candidates":len(candidates),"attempted":0,"verified_series":0,"added_values":0,"conflicts":0,"failures":0,"limit":limit}
+    failures=0
+    for c in candidates[:limit]:
+        if failures>=3:break
+        proof["attempted"]+=1
+        try:
+            # All requested sessions are exact KRX dates; never pad a missing date.
+            first,last=min(needed[c]),max(needed[c])
+            exact=exact_series(stock,c,first,last,calendar)
+            for d,v in exact.items():check_overlap(days.get(d,{}).get(c,{}),v)
+            for d in needed[c]:
+                if d not in exact:continue
+                v=days.setdefault(d,{}).setdefault(c,{})
+                for a,x in exact[d].items():
+                    if a not in v:proof["added_values"]+=1
+                    v[a]=x
+            proof["verified_series"]+=1;failures=0
+        except Exception as e:
+            proof["failures"]+=1;failures+=1
+            if str(e)=="FLOW_DATE_VALUE_PARITY":
+                proof["conflicts"]+=1
+                # Quarantine the conflicting series, including existing bulk values.
+                for d in calendar:
+                    if first<=d<=last:days.get(d,{}).pop(c,None)
+        time.sleep(.65)
+    return proof
+
 def features(event,calendar,days):
     out={};i=calendar.index(event["day"]); code=event["code"]; amounts=event.get("amounts")
     for actor in ("foreign_total","institution","individual"):
         def get(d):
             r=days.get(d,{}).get(code)
             if r is None: return None
-            return r["foreign"]+r["other_foreign"] if actor=="foreign_total" else r[actor]
+            return r.get(actor) if actor!="foreign_total" or "foreign_total" in r else (r["foreign"]+r["other_foreign"] if "foreign" in r and "other_foreign" in r else None)
         for n in (1,3,5,10,20):
             ds=calendar[max(0,i-n+1):i+1]; vals=[get(d) for d in ds]
             known=len(vals)==n and all(v is not None for v in vals)
@@ -88,10 +163,13 @@ def run():
             proof.append({"day":d,"status":"UNKNOWN","reason":reason});failures+=1
             time.sleep(2)
         print("BLUE_FLOW_DAY",d,proof[-1]["status"],flush=True)
+    fill=fill_missing(stock,plan,days) if days else {"status":"NO_VERIFIED_BULK"}
     out={e["day"]+"|"+e["code"]:features(e,calendar,days) for e in plan["events"]}
-    result={"schema":"BLUE_DIRECTION_FLOW_FEATURES_V1","source_digest":plan["source_digest"],"features":out,"proof":{"provider":"KRX_VIA_PYKRX","version":version("pykrx"),"unit":"KRW","status":"FULL" if len(days)==len(proof) else "PARTIAL" if days else "UNAVAILABLE","days":proof,"verified_days":len(days),"requested_days":len(proof),"bins":EDGES,"note":"Missing rows remain unknown; foreign_total includes other_foreign; validation within same provider, no independent vendor; not real-time pre-close data."}}
+    feature_coverage={k:sum(v[k]["v"]!="UNKNOWN" for v in out.values()) for k in next(iter(out.values()))}
+    verified_days=sum(p["status"]=="VERIFIED_PARTIAL_SAME_PROVIDER" for p in proof)
+    result={"schema":"BLUE_DIRECTION_FLOW_FEATURES_V1","source_digest":plan["source_digest"],"features":out,"proof":{"provider":"KRX_VIA_PYKRX","version":version("pykrx"),"unit":"KRW","status":"PARTIAL" if days else "UNAVAILABLE","days":proof,"verified_days":verified_days,"requested_days":len(proof),"fill":fill,"feature_coverage":feature_coverage,"bins":EDGES,"note":"Missing rows remain unknown; foreign_total includes other_foreign; validation within same provider, no independent vendor; not real-time pre-close data."}}
     (ROOT/"flow-features.json").write_text(json.dumps(result,separators=(",",":"),allow_nan=False),encoding="utf8")
-    print("BLUE_FLOW_COVERAGE",json.dumps({"verified":len(days),"requested":len(proof)}))
+    print("BLUE_FLOW_COVERAGE",json.dumps({"verified":verified_days,"requested":len(proof),"fill":fill,"feature_coverage":feature_coverage}))
 def test():
     cal=[str(i).zfill(2) for i in range(20)]
     rows={d:{"A":{"foreign":3,"other_foreign":1,"institution":2,"individual":-6}} for d in cal}
@@ -101,7 +179,16 @@ def test():
     need(a["flow_foreign_institution_20_joint_buy"]["v"]=="YES","FLOW_TEST")
     rows.pop(cal[0]);a=features(e,cal,rows)
     need(a["flow_foreign_total_20_direction"]["v"]=="UNKNOWN" and a["flow_foreign_total_5_direction"]["v"]=="BUY","FLOW_TEST")
-    print("BLUE_DIRECTION_FLOW_TESTS 3")
+    t={a:{"A":0,"B":0} for a in ACTORS};t["other_foreign"].pop("B")
+    partial,cov=merge_partial(t,{"A","B"})
+    need(partial["A"]["foreign_total"]==0 and "foreign_total" not in partial["B"] and partial["B"]["institution"]==0,"FLOW_TEST")
+    need(cov["other_foreign"]==1,"FLOW_TEST")
+    try:check_overlap({"individual":1},{"individual":2});raise AssertionError("FLOW_TEST")
+    except ValueError as e:need(str(e)=="FLOW_DATE_VALUE_PARITY","FLOW_TEST")
+    rows={d:{"A":{"institution":2,"individual":-2}} for d in cal}
+    a=features(e,cal,rows)
+    need(a["flow_foreign_total_20_direction"]["v"]=="UNKNOWN" and a["flow_institution_20_direction"]["v"]=="BUY","FLOW_TEST")
+    print("BLUE_DIRECTION_FLOW_TESTS 7")
 if __name__=="__main__":
     import sys
     test() if "--test" in sys.argv else run()
