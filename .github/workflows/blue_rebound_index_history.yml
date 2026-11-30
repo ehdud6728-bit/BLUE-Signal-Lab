@@ -1,0 +1,73 @@
+name: BLUE Rebound Index History (READ ONLY)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  index_history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install existing KRX provider
+        run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Export fixed historical index bars without publication
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import contextlib, io, json, hashlib
+          import pandas as pd
+          import numpy as np
+          from pykrx import stock
+          root=Path('output/rebound-index')
+          root.mkdir(parents=True,exist_ok=True)
+          calendars=[]
+          frames=[]
+          fields={'시가':'open','고가':'high','저가':'low','종가':'close'}
+          for market,code in [('KOSPI','1001'),('KOSDAQ','2001')]:
+              parts=[]
+              for start,end in [('20240102','20241231'),('20250101','20251231'),('20260101','20261130')]:
+                  with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                      try:
+                          df=stock.get_index_ohlcv(start,end,code)
+                      except Exception as exc:
+                          raise RuntimeError('KRX_INDEX_FETCH_FAILED '+market+' '+start+' '+type(exc).__name__) from None
+                  assert set(fields)<=set(df.columns) and len(df)>100, 'KRX_INDEX_SCHEMA_OR_COVERAGE'
+                  d=df[list(fields)].rename(columns=fields).copy()
+                  d.insert(0,'date',[x.strftime('%Y-%m-%d') for x in d.index])
+                  assert d.date.between(start[:4]+'-'+start[4:6]+'-'+start[6:],end[:4]+'-'+end[4:6]+'-'+end[6:]).all()
+                  parts.append(d.reset_index(drop=True))
+              d=pd.concat(parts,ignore_index=True)
+              dates=d.date.tolist()
+              assert dates==sorted(set(dates)) and dates[0]=='2024-01-02' and dates[-1]=='2026-11-30'
+              assert np.isfinite(d[list(fields.values())].to_numpy()).all() and (d[list(fields.values())]>0).all().all()
+              assert (d.high>=d[['open','close','low']].max(axis=1)).all() and (d.low<=d[['open','close','high']].min(axis=1)).all()
+              calendars.append(dates)
+              d.insert(0,'market',market)
+              frames.append(d)
+          assert calendars[0]==calendars[1], 'INDEX_CALENDAR_CONFLICT'
+          allbars=pd.concat(frames,ignore_index=True)
+          pinned={('KOSPI','2026-11-05'):5383.80,('KOSPI','2026-11-12'):5342.73,('KOSDAQ','2026-11-05'):678.41,('KOSDAQ','2026-11-12'):696.53}
+          closes=allbars.set_index(['market','date']).close
+          assert all(abs(float(closes.loc[k])-v)<0.005 for k,v in pinned.items()), 'PRIOR_INDEX_OVERLAP_CHANGED'
+          cal=json.dumps(calendars[0],separators=(',',':')).encode()
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          allbars.to_csv(root/'index_ohlc.csv',index=False)
+          (root/'calendar.json').write_bytes(cal)
+          audit={'source':'KRX_INDEX_1001_2001_VIA_PYKRX','first':calendars[0][0],'last':calendars[0][-1],'sessions':len(calendars[0]),'calendar_sha256':sha(cal),'stock_reference_calendar_match':sha(cal)=='86931e03d6fff4ee6b11ad082f67c71c44b7a696b4d6f5829cca2147b1605340','index_csv_sha256':sha((root/'index_ohlc.csv').read_bytes()),'pinned_overlap_checked':len(pinned),'writes_to_db':0,'limits':['same provider; not independent index certification','no historical sector membership or breadth included']}
+          (root/'audit.json').write_text(json.dumps(audit,indent=2))
+          print('BLUE_REBOUND_INDEX_EXPORT',json.dumps(audit))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_REBOUND_INDEX_HISTORY
+          path: output/rebound-index/
+          if-no-files-found: error
