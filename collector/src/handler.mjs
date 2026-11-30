@@ -7,6 +7,7 @@ import {mirrorQuotesToTurso,tursoMirrorEnabled} from './turso-mirror.mjs';
 import {collectTursoDirect,tursoDirectMode} from './turso-direct.mjs';
 import {collectTursoProvisional,tursoProvisionalMode} from './turso-provisional.mjs';
 import {runProvisionalWatchdog} from './provisional-watchdog.mjs';
+import {runTokenWatchdog} from './kis-token-watchdog.mjs';
 
 // The public HTTP surface stays health-only. An on-demand KIS quote is exposed
 // through a named, non-HTTP WorkerEntrypoint in index.mjs, not here.
@@ -15,6 +16,10 @@ export default {
     // A separate waitUntil chain: D1 quota failures in the legacy collector
     // cannot block the independently authenticated Turso-only KIS path.
     const directNow=new Date();
+    if(env.BLUE_KIS_TOKEN_WATCHDOG_ENABLED==='true'){
+      const tick=Number.isFinite(_event?.scheduledTime)?new Date(_event.scheduledTime):directNow;
+      ctx.waitUntil(runTokenWatchdog(env,directNow,{tick}).then(r=>console.log('BLUE_KIS_TOKEN_WATCHDOG '+JSON.stringify(r))).catch(()=>console.warn('BLUE_KIS_TOKEN_WATCHDOG_UNAVAILABLE')));
+    }
     if(env.BLUE_PROVISIONAL_WATCHDOG_ENABLED==='true'){
       const tick=Number.isFinite(_event?.scheduledTime)?new Date(_event.scheduledTime):directNow;
       ctx.waitUntil(runProvisionalWatchdog(env,directNow,{tick}).then(r=>console.log('BLUE_PROVISIONAL_WATCHDOG '+JSON.stringify(r))).catch(()=>console.warn('BLUE_PROVISIONAL_WATCHDOG_UNAVAILABLE')));
