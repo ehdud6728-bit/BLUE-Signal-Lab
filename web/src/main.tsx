@@ -1373,12 +1373,6 @@ function App(){
                 onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(r);}}}
                 aria-label={`${displayName(r)} 상세 분석 보기`}>
               <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras}/></div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
-              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
-              {goldEvidenceBlock(r)}
-              {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
-              {(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
-              {storageMode==="turso"&&searchSource==="patterns"&&(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF:patternBackend==="turso")&&<StockResearchReference key={r.code+":"+r.day} code={r.code} day={r.day} signals={r.signals} features={researchFeatures(r)} provisional={r.provisional} tomato={tomatoResearch(r)} recent={recentMatch(r)?matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional)[0]??null:null} validated={goldSignal(r)} extras={r.extras} referencePrice={r.close_price} onCombined={()=>{setAiResearchTab("combined");nav("ai");}} onProfit={()=>{setAiResearchTab("profit");nav("ai");}} onHigh={()=>{setAiResearchTab("highreturn");nav("ai");}}/>}
-              {patternEvidenceBlock(r)}
               {r.provisional?<div className="r1599-mobile-meta">{observedKst(r.observed_at_utc)} 수신 · 미확정</div>:<PriceCompareMini compact data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
@@ -1386,6 +1380,12 @@ function App(){
               <div className="stock-tags">{r.signals.slice(0,4).map(s=><span className="tag" key={s}>{showSignal(s)}</span>)}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
+              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
+              {goldEvidenceBlock(r)}
+              {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
+              {(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
+              {storageMode==="turso"&&searchSource==="patterns"&&(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF:patternBackend==="turso")&&<StockResearchReference compact key={r.code+":"+r.day} code={r.code} day={r.day} signals={r.signals} features={researchFeatures(r)} provisional={r.provisional} tomato={tomatoResearch(r)} recent={recentMatch(r)?matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional)[0]??null:null} validated={goldSignal(r)} extras={r.extras} referencePrice={r.close_price} onCombined={()=>{setAiResearchTab("combined");nav("ai");}} onProfit={()=>{setAiResearchTab("profit");nav("ai");}} onHigh={()=>{setAiResearchTab("highreturn");nav("ai");}}/>}
+              {patternEvidenceBlock(r)}
               {patternDays(r).length>0&&<div className="r1599-pattern-dates" title={patternDays(r).join(' · ')}>과거 신호일 {patternDays(r).slice(-3).join(' · ')}{patternDays(r).length>3?' 외':''}</div>}
               {techBadges(r).length>0&&<div className="r1591-mobile-tech">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
                <div className="stock-quick"><div><small>RSI</small><strong>{fmt(r,'rsi',1)}</strong></div><div><small>Slow GC</small><strong className={flag(r,'slow_14_3_3_gc')?'positive':''}>{crossed(r,'slow_14_3_3_gc')}</strong></div><div><small>MACD GC</small><strong className={flag(r,'macd_gc')?'positive':''}>{crossed(r,'macd_gc')}</strong></div><div><small>매물대 기준가</small><strong>{supplyGrade(r)==='미확인'?'미확인':money(num(r,'supply_reference_price'))+'원'}</strong></div></div>
