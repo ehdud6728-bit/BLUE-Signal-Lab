@@ -19,7 +19,7 @@ const fmt=(v:number|null)=>v==null||!Number.isFinite(v)?'—':(v>0?'+':'')+v.toF
 const pct=(v:number|null)=>v==null||!Number.isFinite(v)?'—':v.toFixed(1)+'%';
 const ratio=(v:number|null)=>v==null||!Number.isFinite(v)?'—':v.toFixed(2);
 const status:Record<string,string>={HOLDOUT_AGREES_EXPLORATORY:'후속 방향 일치 · 탐색',INSUFFICIENT_HOLDOUT:'후속 표본 부족',HOLDOUT_DISAGREES:'후속 불일치'};
-export default function StockResearchReference({code,day,signals,features,provisional,tomato,recent,validated,extras,referencePrice,onCombined,onProfit,onHigh}:{code:string;day:string;signals:string[];features:unknown;provisional?:boolean;tomato:{label:string;up:number;n:number}|null;recent:{pattern:string;horizon_trading_days:number;positive_return_probability_pct:number;median_return_pct:number;sample_count:number}|null;validated:string|null;extras?:Record<string,unknown>;referencePrice?:number|null;onCombined:()=>void;onProfit:()=>void;onHigh:()=>void}){
+export default function StockResearchReference({compact=false,code,day,signals,features,provisional,tomato,recent,validated,extras,referencePrice,onCombined,onProfit,onHigh}:{compact?:boolean;code:string;day:string;signals:string[];features:unknown;provisional?:boolean;tomato:{label:string;up:number;n:number}|null;recent:{pattern:string;horizon_trading_days:number;positive_return_probability_pct:number;median_return_pct:number;sample_count:number}|null;validated:string|null;extras?:Record<string,unknown>;referencePrice?:number|null;onCombined:()=>void;onProfit:()=>void;onHigh:()=>void}){
  const [open,setOpen]=useState(false);
  const {profits,high,retrospective}=selectStockResearch({day,asof:RECENT_ASOF,signals,features,profit,profiles,allowRetrospective:!provisional});
  const combined=selectCombinedRows(signals,features,extras,provisional);
@@ -29,8 +29,7 @@ export default function StockResearchReference({code,day,signals,features,provis
  }]:[]));
  const context=stockObservationContext(extras,referencePrice);
  const brief=compactResearchSummary(synthesis,profits,high,retrospective,!!provisional);
- return <div className="sr-context-wrap">
- <div className="sr-context" aria-label="신호일 관측 요약">
+ const observation=<div className="sr-context" aria-label="신호일 관측 요약">
  <strong>신호일 종합 관찰 · {provisional?'잠정':'확정'}</strong>
  <small>{day} · {retrospective?'사후 연구 참고 · ':''}신호 시점 자료</small>
  <h4 className="sr-headline">{context.headline}</h4>
@@ -47,7 +46,9 @@ export default function StockResearchReference({code,day,signals,features,provis
  <p>{[...(provisional?['확정 일봉에서 조건 유지 확인']:[]),...context.checks].join(' · ')||'추가 확인: 신호 유지와 손실 위험'}.</p>
  <div className="sr-scenarios"><strong>상황별 확인 관점</strong>{context.scenarios.map(t=><p key={t}>{t}</p>)}</div>
  <small>과거 연구와 당시 관측의 요약 · 현재가 예측이나 매수 추천 아님 · 실시간 시세·시장 국면 미연동</small>
- </div>
+ </div>;
+ return <div className="sr-context-wrap">
+ {compact?<details className="sr-mobile-observation" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary><span>신호일 관찰 · {provisional?'잠정':'확정'}</span><b>{context.headline}</b></summary>{observation}</details>:observation}
  <details className="sr-reference" open={open} onToggle={e=>setOpen(e.currentTarget.open)} onClick={e=>e.stopPropagation()}>
  <summary><span>연구 종합 해석</span><small>{brief.title} · {open?'접기':'요약 보기'}</small></summary>
  {open&&<>
