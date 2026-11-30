@@ -2,6 +2,7 @@
 import {createHash} from 'node:crypto';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {loadSnapshots} from './global-corrected-high15-replay.mjs';
 import {validateEodRange} from './eod-range-import.mjs';
 import {evaluate} from './price-structure-10-20.mjs';
@@ -157,5 +158,9 @@ async function main(){
  console.log('BLUE_DYNAMIC_EXIT_RESULT',JSON.stringify({rows:dynamicRows.map(r=>({period:r.period,h:r.horizon,sample:r.sample,policies:r.scopes.find(s=>s.scope==='ALL').policies.map(p=>({id:p.id,n:p.n,mean:p.mean,delta:p.delta_vs_immediate_mean,median:p.delta_vs_immediate_median,down10:p.down10_while_held,signals:p.signal_exits,unknown:p.unknown_cases}))})),writes:0}));
  console.log('BLUE_TARGET_MARKET_RESULT',JSON.stringify({rows:rows.map(r=>({period:r.period,h:r.horizon,complete:r.complete,hits:r.hit15,excluded:r.hit_on_last_day_excluded,baseline:r.baseline})),market_days:contexts.size,sector:sector.proof,writes:0}));
 }
+export {marketDay,loadSector,EARLY,LATE,lateHashes};
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
 if(process.argv.includes('--test')){console.log('BLUE_TARGET_MARKET_TESTS',selfTest());console.log('BLUE_DYNAMIC_EXIT_TESTS',dynamicSelfTest());}
 else main().catch(e=>{console.error('BLUE_TARGET_MARKET_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED');process.exitCode=1});
+
+}
