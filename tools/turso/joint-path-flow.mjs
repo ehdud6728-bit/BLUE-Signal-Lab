@@ -107,6 +107,8 @@ function test(){
  need(x.all_vs_rest.hit_matched_pp===100&&x.all_vs_rest.small_sample,'JOINT_MATCH');
  need(x.singles[0].a.n===2&&x.singles[0].b.n===1,'JOINT_COMMON_KNOWN');
  need(!JSON.stringify(x).includes('"code"'),'JOINT_PRIVATE');
- console.log('BLUE_JOINT_PATH_FLOW_TESTS 5');
+ const shaped=rows.map((e,i)=>({...e,features:{PRIOR_PATH:e.features.PRIOR_PATH,MA:{ma224_slope_20:{raw:i-2},long_array:{v:i%2?'BEAR':'MIXED'}},PRICE:{prior10_range_position:{raw:i-2}},TECH_AMOUNT:{amount_ratio20:{raw:i},stoch_12_5_5_gc:{v:i%2?'YES':'NO'}},CONTEXT_FLOW:{prior_flow_institution_buy_turn:{v:i%2?'YES':'NO'},prior_flow_foreign_total_5_direction:{v:'UNKNOWN'},prior_flow_individual_5_positive_days:{v:'4'}}}}));
+ for(const [id,parts] of rules){need(parts.every(p=>typeof atoms[p]==='function'),'JOINT_RULE_ATOM');const report=analyze(shaped,5,parts);need(report.known+report.unknown===shaped.length&&report.groups.length===2**parts.length&&report.groups.reduce((n,g)=>n+g.n,0)===report.known,'JOINT_RULE_PARTITION');}
+ console.log('BLUE_JOINT_PATH_FLOW_TESTS 20');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){(async()=>{if(process.argv.includes('--test'))test();else await run()})().catch(e=>{console.error('BLUE_JOINT_PATH_FLOW_FAILED',JSON.stringify({stage,kind:['Error','TypeError','ReferenceError','RangeError','SyntaxError'].includes(e.name)?e.name:'Other',reason:/^[A-Z_0-9]+$/.test(e.message)?e.message:'SANITIZED',frames:String(e.stack??'').split('\n').slice(1).map(l=>l.match(/(joint-path-flow|pre-discovery-path|direction-research|discovery-high15-conditional|eod-range-import)\.mjs:(\d+):(\d+)/)?.[0]).filter(Boolean).slice(0,8)}));process.exitCode=1})}
