@@ -80,7 +80,7 @@ export async function loadDays(b){
   const m=JSON.parse(await readFile(join(path,'manifest.json'),'utf8')),payload=await readFile(join(path,'daily.jsonl'));
   const x=validateEodRange(m,payload);
   need(x.dates.length===1&&x.dates[0]===p.day&&m.data_sha256===p.sha256&&x.total===p.n,'PRIOR_SOURCE_HASH_OR_COUNT');
-  const rows=new Map(x.grouped.get(p.day).map(r=>[r.code,{market:r.market,...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
+  const rows=new Map(x.grouped.get(p.day).map(r=>[r.code,{market:r.market,name:r.name,...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
   need(rows.size===p.n&&rows.size===b.universe[p.day].length&&b.universe[p.day].every(c=>rows.has(c))&&[...rows.values()].every(r=>['open','high','low','close','amount'].every(k=>Number.isSafeInteger(r[k])&&r[k]>0)),'PRIOR_UNIVERSE');
   all.set(p.day,rows);
  }
