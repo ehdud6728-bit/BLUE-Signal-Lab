@@ -29,3 +29,16 @@
  .r151-mobile-row .stock-price b{font-size:14px}
  .r151-basket-content>.blue-basket{padding:13px}
 }
+
+/* Compact search cards: full-width data, accessible horizontal basket action. */
+@media(max-width:790px){
+ .mobile-results .r151-mobile-row{grid-template-columns:minmax(0,1fr);gap:4px;align-items:start;min-width:0}
+ .mobile-results .r151-mobile-row>.r151-mobile-add{justify-self:end;flex-direction:row;min-height:40px;min-width:94px;padding:5px 12px;gap:6px;margin:0 2px 4px;font-size:12px}
+ .mobile-results .r151-mobile-row>.stock-card{padding:10px 11px}
+ .mobile-results .stock-top{margin-bottom:6px}
+ .mobile-results .stock-tags{margin-top:6px}
+ .mobile-results .sr-mobile-observation{border:1px solid #819bc055;border-radius:8px;padding:5px 8px;margin:5px 0;font-size:11px;min-width:0}
+ .mobile-results .sr-mobile-observation>summary{cursor:pointer;min-height:30px;line-height:1.5;overflow-wrap:anywhere}
+ .mobile-results .sr-mobile-observation>summary b{display:block;font-size:12px;margin-left:12px}
+ .mobile-results .sr-mobile-observation>.sr-context{margin:5px 0 0}
+}
