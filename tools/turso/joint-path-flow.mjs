@@ -76,11 +76,16 @@ export function analyze(rows,h,parts){
  const singles=parts.map((p,i)=>({atom:p,...contrast(known.filter(x=>x.mask[i]==='1').map(x=>x.e),known.filter(x=>x.mask[i]==='0').map(x=>x.e),h)}));
  return {parts,known:known.length,unknown:rows.length-known.length,unknown_by_atom,known_baseline:stats(known.map(x=>x.e),h),groups,all_vs_rest:contrast(yes,rest,h),incremental,singles};
 }
+let stage='START';
 async function run(){
+ stage='AUTHENTICATE_AND_READ_FLOW';
  const b=await bundle(),digest=createHash('sha256').update(JSON.stringify(b)).digest('hex'),p=JSON.parse(await readFile(join(ROOT,'flow-features.json'),'utf8'));
  need(p.schema==='BLUE_DIRECTION_FLOW_FEATURES_V1'&&p.source_digest===digest&&Object.keys(p.features).length===b.events.length&&p.proof.verified_days>0,'JOINT_FLOW_SOURCE');
+ stage='VERIFY_PRICE_PATH';
  const all=await loadDays(b),at=(d,c)=>all.get(d)?.get(c),events=new Map(b.events.map(e=>[e.day+'|'+e.code,e])),observed=new Set(b.sources.map(s=>s.day)),universe=new Map(Object.entries(b.universe).map(([d,a])=>[d,new Set(a)]));
+ stage='JOIN_FEATURES';
  for(const e of b.events){const f=p.features[e.day+'|'+e.code];need(f&&'prior_flow_institution_buy_turn' in f,'JOINT_FLOW_MISSING');Object.assign(e.features.CONTEXT_FLOW,f);e.features[PR]=priorFeatures(e,b.calendar,at,events,universe,observed)}
+ stage='AGGREGATE';
  const out=[],patterns=['ALL',...new Set(b.events.flatMap(e=>e.signalNames))];
  for(const period of ['EARLY','LATE'])for(const h of [3,5,10,20]){
   const a=b.events.filter(e=>e.period===period&&e.results[h].complete);
@@ -88,6 +93,7 @@ async function run(){
    out.push({period,horizon:h,pattern,baseline:stats(g,h),rules:rules.map(([id,parts])=>({id,...analyze(g,h,parts)}))});
   }
  }
+ stage='WRITE_REPORT';
  const report={schema:'BLUE_JOINT_PATH_FLOW_V1',source_digest:digest,cutoff:b.cutoff,source_events:b.events.length,flow_proof:p.proof,definitions:rules,rows:out,writes:0,limits:['Exploratory fixed hypotheses based on previous discovery results; no independent holdout.','Prior fields use D-1 or earlier; signal fields use D close; entry next open. All comparisons use same known feature subset; unknown not false.','Single and joint comparisons are descriptive and overlap in stocks/dates; same date-market matched differences not causal.','Positive hit rate and negative downside rate can coexist; terminal mean/median are not actual trading returns.','No promotion, production DB writes, or automated recommendations.']};
  await mkdir(join(ROOT,'public'),{recursive:true});await writeFile(join(ROOT,'public','JOINT_PATH_FLOW.json'),JSON.stringify(report));
  console.log('BLUE_JOINT_PATH_FLOW',JSON.stringify({events:b.events.length,rows:out.length,rules:rules.length,flow_days:p.proof.verified_days,fill:p.proof.fill,writes:0}));
@@ -103,4 +109,4 @@ function test(){
  need(!JSON.stringify(x).includes('"code"'),'JOINT_PRIVATE');
  console.log('BLUE_JOINT_PATH_FLOW_TESTS 5');
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){(async()=>{if(process.argv.includes('--test'))test();else await run()})().catch(e=>{console.error('BLUE_JOINT_PATH_FLOW_FAILED',/^[A-Z_0-9]+$/.test(e.message)?e.message:'SANITIZED');process.exitCode=1})}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){(async()=>{if(process.argv.includes('--test'))test();else await run()})().catch(e=>{console.error('BLUE_JOINT_PATH_FLOW_FAILED',JSON.stringify({stage,kind:['Error','TypeError','ReferenceError','RangeError','SyntaxError'].includes(e.name)?e.name:'Other',reason:/^[A-Z_0-9]+$/.test(e.message)?e.message:'SANITIZED',frames:String(e.stack??'').split('\n').slice(1).map(l=>l.match(/(joint-path-flow|pre-discovery-path|direction-research|discovery-high15-conditional|eod-range-import)\.mjs:(\d+):(\d+)/)?.[0]).filter(Boolean).slice(0,8)}));process.exitCode=1})}
