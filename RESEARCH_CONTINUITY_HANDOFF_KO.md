@@ -1,0 +1,198 @@
+# BLUE Signal Lab — 기존 검색식 고도화 / 종목별 리듬 병행 연구 인계서
+기준일 2026-11-30 KST. 버전 V1.0. 연구 전용(RESEARCH_ONLY).
+## 1. 사용자 결정 — 변경 금지
+- A축(주 연구): 기존 검색식 고도화. 기존 조건식을 유지한 채 좋은 검색 시점, 성공/실패 특징, 눌림·추세전환 포착 지연을 개선한다. 밴드폭·이평선·구름대·추세선·파동·수급 등 이전 연구 자산을 계승한다.
+- B축(별도 신규 옵션): 종목별 동적 리듬/패턴 적합도 변화의 초기 징후 감지. 해성디에스(195870)부터 시작. 기존 검색식 필수 필터나 전제조건이 아니다. 신규 지표 설정 최적화나 고정 주기 주장 금지. 탐색 표본 최근 3·5·10·20회; 3회도 탐색하되 신뢰도 구분. 각 의사결정 당시 이미 확정된 성과만 사용하고 다음 발생에 고정 적용. A/B는 병행하고 성과를 분리한다.
+- 사용자가 폐기/중단한 전략은 재개 금지. 개별 과거 결정의 정확한 목록은 아직 전수 확인되지 않았으므로 과거 전략 활성화, 이름변경 재연구, 신호 결합 금지. 이번 구조 손절·임의 재진입 조건 추가 연구는 중단. 55일 돌파 전략은 Stock-Hunter 별도 트랙으로 남기며 임의로 BLUE에 옮기지 않음. 거래대금 500억은 필수 매수 기준으로 강제하지 않음.
+- 기존 LIVE/SEARCH/WATCH, DB, UI, 주문/청산, 랭킹, 운영 배포 불변. 기존 검색식 고도화는 연구 목표이며 검증 및 승인 전 운영 반영 금지. 두 저장소의 원본을 수정/덮어쓰기 금지.
+- 연구 결과는 실제 사례 종목명/코드와 원본 가격 경로, 날짜/성과, 성공·실패 모두 제공. 사용 가능한 독립 시세 및 기업행위/수정주가, PIT 분모, 데이터 누락/중복/정확성 검증. 미검증은 미검증으로 기록.
+## 2. 확인된 기존 연구 원천 및 상태
+- Stock-Hunter 고정 commit f42a8f592e1b2dd4689d1f78142f766ffb106db3 (전체 tree 1568개 항목, truncated=false); BLUE 고정 commit 08eae655703b21f0945a6e14761550f387f15bee (전체 tree 843개 항목, truncated=false). 아래 인덱스는 파일/디렉터리 존재 조사이지 전체 수익성 인증이 아니다.
+- Stock-Hunter 루트 STOCK_HUNTER_RESEARCH_HANDOFF_KO.md(2026-11-19): ENV10/20, 추세선 트랙 분리. 고정 300건 ENV10_ONLY 37건 D+20 평균 +1.851956%, 최고 한 건 제외 -0.437111%라고 기록. R5 3종목 선 사건 506건, 고유 종목·날짜 368건, D+20 완비 500건; 독립 시세/PIT/OOS 미완. 인계서 기록 인용이며 이번 독립 재검산 아님. R1-D27A의 비이동 BB BREAK/RECLAIM과 BLUE 운영의 26일 이동 BB는 다른 식. R1-D27C 고정 300건 수급 계획, 공식 독립 KRX export PENDING.
+- R1-D100 band_structure.py: BB20/30/40 K=2, ddof=0, 미이동, 상대/절대폭과 5/20일 변화(pp), 상하단 기울기. ENV20/40 ±10%, 상대폭 20% 고정. BLUE ENV20_LOWER_TOUCH는 ±20% 하단 최초 터치, ENV20/40은 중심선 몸통 교차. 혼용 금지.
+- R1-D101 모든 13 MA(3,5,10,20,30,40,60,112,120,224,240,448,480), 선행 D-20/-10/-5/-1/0. R1-D102 MA 리본 FAST/MID/LONG/ALL 두께·높이·가속도, 일목 9/26/52, 표시 시프트26; README에 단위/합성 검증 기록, 3종목 실제 GitHub 실행 미검증으로 명시. R103 MA 역할 가설, R104 동시 평가, R105 전체 사건·사례, R106~109 변곡·추세선·캔들, R110 시간 순서, R111~112 활성선/다중 스케일, R113~114 구조형, R115 독립 비교, R116~117 추세선 생명주기, R118 BB/ENV×거래대금×추세선. 각 README 확인. R118 README는 3종목 부분 스모크, 200~500종목 미실행, GitHub 미적용 상태라고 기록(현재 파일은 존재; 실행 여부 추가 대조). 이들 결과를 승자 전략으로 채택하지 않는다.
+- blue20 계열 포함 나머지 항목은 존재 인덱스 작성 완료, 원본 산출물·사용자 중단 결정·검증 결과 매핑은 미완. 이름이 비슷하다는 이유로 새로 실행하지 않는다.
+## 3. 최근 BLUE 실행/실제 원본 확인
+- 46364488847 confirmed structure: success, ZIP SHA256 7d92ee0ad044279eeeedb8d61f69bb070a769eab7cf70c71dbf19f1746ab8998 일치. 3775 복원 신호, 4977 기존 정책 parity(log), 40일, 46 사례. 중단 연구 참고 보존.
+- 46366714697 existing pattern pullback: success, ZIP SHA256 2d2194065fe6f611228d2f294d19932a43a0796e7fbb7e56f04253753ee429d4 일치. 3775 복원 신호(실시간 원발견 아님), 1512 연결, 중복제거 1337 재검색; 5일 EARLY 473(82 hit15/166 down10, 평균 -1.8274%, 중앙 -2.5699%), LATE 422(54/176, -2.9244%, -2.9636%); EARLY 10일 472(104/252, -4.3352%, -4.8136%), LATE 10일 성숙 0. 전체 30 사례. 같은 기간 기술통계, +15/-10 비배타. 재검색이 없는 구간 미분석. 기존 밴드폭·구름대 등 누락은 보완 대상. 종목별 적합도나 수익성의 검증 아님.
+- 46377088357 해성디에스 2026-11-09 진단 success, ZIP SHA256 9f9ea92d1684240c4ef85e9640e305d7ae10ad97ebc23263d55b61e730c3e636 일치. 실제 진단명 해성디에스, NO_ENABLED_SIGNAL_ON_TARGET_DAY. OHLC 33700/37100/33700/35750, 전일 저가 31700<전일 ENV 하단38388, 당일 고가37100<당일 ENV 하단37326. 9개 기본 진단 predicate 모두 false, 진단 리스트에는 ALT/RECLAIM 개별값 없음. FinanceData/marcap 비수정주가, 전체 종목 2610·155 검색, 원복원 KRX 범위와 동일성 추가 확인 필요.
+## 4. 이번 세션 병행 예비 분석(실제 ZIP을 열어 계산)
+입력: 46377088357 SYMBOL_ANALYSIS.json chart.bars 180개(2026-02-11~11-09), OHLC 양수/날짜 순서·중복·고저 무결성 확인. 이 데이터에는 224/448/480일 독립 재계산 이력 및 일별 거래대금·수급 전체가 부족. A/B 동일 입력 재사용. pandas rolling ddof=0 vs Python statistics.pstdev/mean 전 유효 폭 항목 대조(오차 <1e-8). 기존 R1-D100 계산과 동일한 미이동 폭; 운영 신호의 이동 밴드와 별개. 데이터 공급자 독립 검증 아님.
+### A — 밴드폭 재연결
+| 날짜 | 종가 | BB20폭% | BB30폭% | BB40폭% |
+|---|---:|---:|---:|---:|
+| 11/5 | 37400 | 57.71 | 64.11 | 57.66 |
+| 11/6 | 33700 | 57.63 | 70.40 | 62.54 |
+| 11/9 | 35750 | 56.39 | 74.68 | 66.11 |
+11/9의 5거래일 폭 변화: BB20 -4.62pp, BB30 +19.98pp, BB40 +14.54pp. 단기 수축/중기 확장 동시 관찰, 방향 예측/반복성은 미입증. 날짜별 기존 신호 미충족 상세 및 구름대/변곡 등과 결합한 비교는 다음 단계(새 조건식 아님).
+### B — 최근 성과가 알려진 시점 기준의 리듬 예비 검토
+기존 ENV20_LOWER_TOUCH 기술식 재현(180봉 내 rolling20, 전일 low>전일 하단, 당일 low<=하단<=high). 전체 선별 필터 검증 아님. 5일 결과 완비 6개: 6/8 +23.1988%, 7/3 -1.6556%, 7/14 -11.0197%, 7/29 +36.8283%, 10/19 -16.9000%, 10/22 +16.9897%; 11/5 미성숙(11/9 cutoff). 다음 시가→D+5 종가, 비용 미반영. 7/29 평가 직전 성숙 최근3 평균 +3.5078%; 10/19 및 10/22 당일 확정된 최근3 평균 +8.0510% 동일(10/19 결과는 10/22 아직 미확정, 사용 금지). 성과 급변 및 미확정 표본 처리 예시; 6건만으로 리듬 예측력 판단 불가. 11/5 결과를 당일 자료에 역주입 금지.
+## 5. 병행 로드맵 및 상태
+| 작업 | 축 | 상태 |
+|---|---|---|
+| 전체 Git tree 인덱스 및 인계서 | 공통 | 완료(파일 존재, 주요 README) |
+| 각 연구 원본·실행·검증·사용자 중단 결정 연결 | 공통 | 진행 필요; 이번 전체 산출물 내용 검증 아님 |
+| 밴드폭 정의 차이/해성디에스 예비 계산 | A | 실제 180봉 완료 |
+| 11/9 기존 조건 미충족 진단 | A | 기본 진단 확인; ALT/RECLAIM 개별·동일 scanner scope 미확인 |
+| 해성디에스 전체 거래일 기존 패턴 시점 복원/폭·구름·변곡·수급·파동 비교 | A | 장기 원본 및 동일 스캐너 검증 필요 |
+| 6개 기존 ENV 발생, 확정 최근3 예비 비교 | B | 실제 180봉 완료, 예측력 미확인 |
+| 3/5/10/20회 walk-forward, 반응 시차/변화 조기 감지와 오탐 평가 | B | 장기 원본, 날짜별 기존 패턴 기록 확보 후 |
+| 기존 패턴 고도화 vs B 추가 정보 비교(동일 날짜/대상/비용) | 공통 | 미실행; 독립 기간에서 검증 후 사용자 승인 |
+두 축을 분리해 결과 보고. A: 기존 검색 성과/시점 개선 가능성, B: 별도 신규 선택형 리듬의 증분 가치. 최근 표본 소수도 포함, 미성숙/미관측 UNKNOWN. 중복 관측/겹친 보유 기간·변동성/업종·시장 상태/데이터 누락·시도 횟수 및 다중비교를 기록. 평가 지표 n, 고유 종목·날짜, +15/-10, 평균/중앙, 반응 시차, 오탐/누락, 비용 가정; 선행 정보/사후 라벨 분리. B의 선행 징후를 과거 저점 확정값으로 만들지 않는다. 실제 체결/독립 OOS 미확인 시 실전 전략 승격 금지.
+## 6. 현재 실행 인덱스(재현)
+- [기존 눌림](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/46366714697), [구조 재진입 참고](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/46364488847), [해성디에스 진단](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/46377088357)
+- [기존 방향 연구 workflow](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/workflows/blue_direction_features.yml), [기존 종목 진단 workflow](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/workflows/blue_market_scan_research_only.yml).
+- 기존 동결 원본 digest 48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf; flow cache run 46356851636. 새 데이터가 확보되면 동일 정의를 적용하고 원본 hash/거래일/수정주가 여부를 기록한다.
+- 진행 보고는 A/B 분리, 실제 수행 작업·증거 링크/해시·검증 완료·미검증/실패·다음 업무·사용자 개입 필요 여부 포함. 실행 성공과 투자 성과를 구분. 변경이 있을 때마다 인계서 갱신; 자동 보고는 읽기 전용이며 코드 작성/병합/실행/배포를 자율적으로 완료했다는 의미가 아님.
+## 7. 전수 파일 인덱스 1차
+Stock-Hunter 연구 디렉터리 71개, 루트 계획/인계 문서 40개, BLUE 연구 관련 파일 34개(경로·이름 기반 분류; 기타 scripts/workflows/archive도 실제 내용 감사 필요). 각 링크는 고정 커밋. 이름만으로 재사용 가능·성과·중단 여부 확정하지 않음.
+### Stock-Hunter research_projects
+- [blue20_bb_pullback_resistance_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_bb_pullback_resistance_research)
+- [blue20_candle_exhaustion_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_candle_exhaustion_research)
+- [blue20_early_wave_pullback_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_early_wave_pullback_research)
+- [blue20_effective_lines_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_effective_lines_research)
+- [blue20_eight_variants_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_eight_variants_research)
+- [blue20_investor_accumulation_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_investor_accumulation_research)
+- [blue20_ma_structure_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_ma_structure_research)
+- [blue20_multifactor_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_multifactor_research)
+- [blue20_price_interaction_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_price_interaction_research)
+- [blue20_profile_cloud_avwap_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_profile_cloud_avwap_research)
+- [blue20_pullback_reset_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_pullback_reset_research)
+- [blue20_repeated_resistance_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_repeated_resistance_research)
+- [blue20_rsi_delay_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_rsi_delay_research)
+- [blue20_structure_validation_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_structure_validation_research)
+- [blue20_trend_stop_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_trend_stop_research)
+- [blue20_trendline_change_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_trendline_change_research)
+- [blue20_vp_signal_audit_research](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/blue20_vp_signal_audit_research)
+- [closebet_env_ab_20261118](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/closebet_env_ab_20261118)
+- [closebet_env_ab_20261119](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/closebet_env_ab_20261119)
+- [closebet_env_context_20261119](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/closebet_env_context_20261119)
+- [closebet_env_year_audit_20261119](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/closebet_env_year_audit_20261119)
+- [closebet_source_parity_20261117](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/closebet_source_parity_20261117)
+- [data](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/data)
+- [r1d100](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d100)
+- [r1d101](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d101)
+- [r1d102](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d102)
+- [r1d103](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d103)
+- [r1d104](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d104)
+- [r1d105](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d105)
+- [r1d106](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d106)
+- [r1d107](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d107)
+- [r1d108](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d108)
+- [r1d109](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d109)
+- [r1d110](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d110)
+- [r1d111](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d111)
+- [r1d112](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d112)
+- [r1d113](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d113)
+- [r1d114](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d114)
+- [r1d115](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d115)
+- [r1d116](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d116)
+- [r1d117](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d117)
+- [r1d118](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d118)
+- [r1d96](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d96)
+- [r1d97](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d97)
+- [r1d98](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d98)
+- [r1d99](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/r1d99)
+- [trendline_breakout_quality_20261119](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_breakout_quality_20261119)
+- [trendline_exit_capture_r15_20261121](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_exit_capture_r15_20261121)
+- [trendline_exit_timing_r6_20261119](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_exit_timing_r6_20261119)
+- [trendline_failure_screen_r13_20261121](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_failure_screen_r13_20261121)
+- [trendline_kis_failure_r17_20261122](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_kis_failure_r17_20261122)
+- [trendline_multifactor_exit_r7_20261119](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_multifactor_exit_r7_20261119)
+- [trendline_price_lineage_r8_20261119](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_price_lineage_r8_20261119)
+- [trendline_resistance_exit_diagnostics_r11_20261120](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_resistance_exit_diagnostics_r11_20261120)
+- [trendline_resistance_targets_r10_20261120](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_resistance_targets_r10_20261120)
+- [trendline_signal_expectancy_r12_20261121](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_signal_expectancy_r12_20261121)
+- [trendline_structure_exits_r14_20261121](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_structure_exits_r14_20261121)
+- [trendline_true55_r19_20261122](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r19_20261122)
+- [trendline_true55_r20_ma_exit_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r20_ma_exit_20261123)
+- [trendline_true55_r21_phase_exit_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r21_phase_exit_20261123)
+- [trendline_true55_r22_level_reclaim_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r22_level_reclaim_20261123)
+- [trendline_true55_r23_entry_quality_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r23_entry_quality_20261123)
+- [trendline_true55_r24_entry_risk_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r24_entry_risk_20261123)
+- [trendline_true55_r25_big30_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r25_big30_20261123)
+- [trendline_true55_r26_tail_guard_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r26_tail_guard_20261123)
+- [trendline_true55_r27_early_phase_20261123](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r27_early_phase_20261123)
+- [trendline_true55_r28_2026_oos_20261124](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r28_2026_oos_20261124)
+- [trendline_true55_r29_frozen_d0_20261124](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r29_frozen_d0_20261124)
+- [trendline_true55_r30_winner_anatomy_20261124](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r30_winner_anatomy_20261124)
+- [trendline_true55_r31_locked_unseen_cohort_20261124](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_true55_r31_locked_unseen_cohort_20261124)
+- [trendline_unseen_tickers_r16_20261121](https://github.com/ehdud6728-bit/Stock-Hunter/tree/f42a8f592e1b2dd4689d1f78142f766ffb106db3/research_projects/trendline_unseen_tickers_r16_20261121)
+### Stock-Hunter 루트 프로토콜/인계
+- [R1D10_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D10_PREDECLARED_PROTOCOL.json)
+- [R1D11_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D11_PREDECLARED_PROTOCOL.json)
+- [R1D12_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D12_PREDECLARED_PROTOCOL.json)
+- [R1D13_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D13_PREDECLARED_PROTOCOL.json)
+- [R1D14_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D14_PREDECLARED_PROTOCOL.json)
+- [R1D15_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D15_PREDECLARED_PROTOCOL.json)
+- [R1D16_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D16_PREDECLARED_PROTOCOL.json)
+- [R1D17_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D17_PREDECLARED_PROTOCOL.json)
+- [R1D18_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D18_PREDECLARED_PROTOCOL.json)
+- [R1D19_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D19_PREDECLARED_PROTOCOL.json)
+- [R1D20_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D20_PREDECLARED_PROTOCOL.json)
+- [R1D22_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D22_PREDECLARED_PROTOCOL.json)
+- [R1D23_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D23_PREDECLARED_PROTOCOL.json)
+- [R1D24_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D24_PREDECLARED_PROTOCOL.json)
+- [R1D25_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D25_PREDECLARED_PROTOCOL.json)
+- [R1D26C_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26C_PREDECLARED_PROTOCOL.json)
+- [R1D26D_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26D_PREDECLARED_PROTOCOL.json)
+- [R1D26E_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26E_PREDECLARED_PROTOCOL.json)
+- [R1D26F_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26F_PREDECLARED_PROTOCOL.json)
+- [R1D26G_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26G_PREDECLARED_PROTOCOL.json)
+- [R1D26H_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26H_PREDECLARED_PROTOCOL.json)
+- [R1D26I_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26I_PREDECLARED_PROTOCOL.json)
+- [R1D26K_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26K_PREDECLARED_PROTOCOL.json)
+- [R1D26L_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26L_PREDECLARED_PROTOCOL.json)
+- [R1D26M_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26M_PREDECLARED_PROTOCOL.json)
+- [R1D26N_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26N_PREDECLARED_PROTOCOL.json)
+- [R1D26O_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26O_PREDECLARED_PROTOCOL.json)
+- [R1D26P_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26P_PREDECLARED_PROTOCOL.json)
+- [R1D26Q_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26Q_PREDECLARED_PROTOCOL.json)
+- [R1D26R_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26R_PREDECLARED_PROTOCOL.json)
+- [R1D26U_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26U_PREDECLARED_PROTOCOL.json)
+- [R1D26V_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26V_PREDECLARED_PROTOCOL.json)
+- [R1D26_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D26_PREDECLARED_PROTOCOL.json)
+- [R1D27A_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D27A_PREDECLARED_PROTOCOL.json)
+- [R1D27B_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D27B_PREDECLARED_PROTOCOL.json)
+- [R1D27C_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D27C_PREDECLARED_PROTOCOL.json)
+- [R1D27D_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D27D_PREDECLARED_PROTOCOL.json)
+- [R1D9_PREDECLARED_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/R1D9_PREDECLARED_PROTOCOL.json)
+- [RESEARCH_LAB_CONSOLIDATION_PROTOCOL.json](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/RESEARCH_LAB_CONSOLIDATION_PROTOCOL.json)
+- [STOCK_HUNTER_RESEARCH_HANDOFF_KO.md](https://github.com/ehdud6728-bit/Stock-Hunter/blob/f42a8f592e1b2dd4689d1f78142f766ffb106db3/STOCK_HUNTER_RESEARCH_HANDOFF_KO.md)
+### BLUE 관련 tools/turso 후보
+- [ai-pattern-horizons-audit.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/ai-pattern-horizons-audit.mjs)
+- [combined-pattern-factors.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/combined-pattern-factors.mjs)
+- [confirmed-structure-reentry.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/confirmed-structure-reentry.mjs)
+- [direction-research.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/direction-research.mjs)
+- [discovery-high15-case-seal.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/discovery-high15-case-seal.mjs)
+- [discovery-high15-case-study.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/discovery-high15-case-study.mjs)
+- [discovery-high15-conditional.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/discovery-high15-conditional.mjs)
+- [discovery-high15-within-signal.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/discovery-high15-within-signal.mjs)
+- [discovery-high15.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/discovery-high15.mjs)
+- [env20-pullback-factors.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/env20-pullback-factors.mjs)
+- [existing-pattern-pullback.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/existing-pattern-pullback.mjs)
+- [global-corrected-high15-replay.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/global-corrected-high15-replay.mjs)
+- [joint-flow-cache.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/joint-flow-cache.mjs)
+- [joint-path-flow.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/joint-path-flow.mjs)
+- [kis-flow-source-probe.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/kis-flow-source-probe.mjs)
+- [pattern-exit-export.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/pattern-exit-export.mjs)
+- [pattern-exit-publish.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/pattern-exit-publish.mjs)
+- [post-target-dynamic-exit.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/post-target-dynamic-exit.mjs)
+- [price-structure-10-20.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/price-structure-10-20.mjs)
+- [private-pattern-charts.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/private-pattern-charts.mjs)
+- [provisional-pattern-publish.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/provisional-pattern-publish.mjs)
+- [research-universe-gap-export.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/research-universe-gap-export.mjs)
+- [research-v2-eod-export.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/research-v2-eod-export.mjs)
+- [research-v2-history-runner.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/research-v2-history-runner.mjs)
+- [research-v2-signal-import.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/research-v2-signal-import.mjs)
+- [run-price-structure-10-20.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/run-price-structure-10-20.mjs)
+- [sector-turnover-context.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/sector-turnover-context.mjs)
+- [stockhunter-r16-kis-history.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/stockhunter-r16-kis-history.mjs)
+- [stockhunter-r28-unseen2026-kis-capture.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/stockhunter-r28-unseen2026-kis-capture.mjs)
+- [stockhunter-r31-new30-kis-capture.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/stockhunter-r31-new30-kis-capture.mjs)
+- [stockhunter-r9-kis-bridge.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/stockhunter-r9-kis-bridge.mjs)
+- [structural-stop-reentry.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/structural-stop-reentry.mjs)
+- [target-market-context.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/target-market-context.mjs)
+- [target-research-reuse.mjs](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/blob/08eae655703b21f0945a6e14761550f387f15bee/tools/turso/target-research-reuse.mjs)
+## 8. 다음 채팅에 전달할 문장
+BLUE Signal Lab의 RESEARCH_CONTINUITY_HANDOFF_KO.md 최신본을 먼저 읽고 A(기존 검색식 고도화)와 B(해성디에스 중심 종목별 리듬 신규 선택형 옵션)를 병행하십시오. 기존 연구 자산·중단 결정·실데이터 검증 기록을 계승하고, 운영 검색식/DB/배포는 승인 없이 변경하지 마십시오. A/B의 실제 성공·실패 종목 차트와 미검증 항목을 함께 보고하십시오.
