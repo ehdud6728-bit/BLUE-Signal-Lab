@@ -8,9 +8,9 @@ on:
         options: [build, reuse]
         default: build
       family:
-        description: 'all = original study; flow = context/flow; prior = pre-discovery path; joint = combined path and flow; structural = stop/reentry; confirmed = breakdown/reentry confirmation; pullback = existing pattern sequence (reuse required)'
+        description: 'all = original study; flow = context/flow; prior = pre-discovery path; joint = combined path and flow; structural = stop/reentry; confirmed = breakdown/reentry confirmation; pullback = existing pattern sequence; priceband = price/liquidity comparison (reuse required)'
         type: choice
-        options: [all, flow, prior, joint, structural, confirmed, pullback]
+        options: [all, flow, prior, joint, structural, confirmed, pullback, priceband]
         default: all
       scan_parallel:
         description: 'Discovery scans per preparation runner'
@@ -39,6 +39,7 @@ on:
       - 'tools/turso/structural-stop-reentry.mjs'
       - 'tools/turso/confirmed-structure-reentry.mjs'
       - 'tools/turso/existing-pattern-pullback.mjs'
+      - 'tools/turso/price-band-audit.mjs'
       - 'tools/turso/target-market-context.mjs'
       - 'scripts/blue_direction_long_ma.py'
       - 'scripts/blue_direction_flow.py'
@@ -71,6 +72,7 @@ jobs:
           node tools/turso/structural-stop-reentry.mjs --test
           node tools/turso/confirmed-structure-reentry.mjs --test
           node tools/turso/existing-pattern-pullback.mjs --test
+          node tools/turso/price-band-audit.mjs --test
           python scripts/blue_direction_long_ma.py --test
           python scripts/blue_direction_flow.py --test
           node tools/turso/target-market-context.mjs --test
@@ -90,7 +92,7 @@ jobs:
           node-version: '22'
       - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Require reuse mode for pre-discovery study
-        if: inputs.family == 'prior' || inputs.family == 'joint' || inputs.family == 'structural' || inputs.family == 'confirmed' || inputs.family == 'pullback'
+        if: inputs.family == 'prior' || inputs.family == 'joint' || inputs.family == 'structural' || inputs.family == 'confirmed' || inputs.family == 'pullback' || inputs.family == 'priceband'
         run: test '${{ inputs.mode }}' = reuse
       - name: Require configured encryption key without logging value
         env:
@@ -270,7 +272,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        family: ${{ fromJSON(inputs.family == 'pullback' && '["EXISTING_PATTERN_PULLBACK"]' || inputs.family == 'confirmed' && '["CONFIRMED_STRUCTURE_REENTRY"]' || inputs.family == 'structural' && '["STRUCTURAL_STOP_REENTRY"]' || inputs.family == 'joint' && '["JOINT_PATH_FLOW"]' || inputs.family == 'prior' && '["PRIOR_PATH"]' || inputs.family == 'flow' && '["CONTEXT_FLOW"]' || '["MA","PRICE","TECH_AMOUNT","CONTEXT_FLOW"]') }}
+        family: ${{ fromJSON(inputs.family == 'priceband' && '["PRICE_BAND"]' || inputs.family == 'pullback' && '["EXISTING_PATTERN_PULLBACK"]' || inputs.family == 'confirmed' && '["CONFIRMED_STRUCTURE_REENTRY"]' || inputs.family == 'structural' && '["STRUCTURAL_STOP_REENTRY"]' || inputs.family == 'joint' && '["JOINT_PATH_FLOW"]' || inputs.family == 'prior' && '["PRIOR_PATH"]' || inputs.family == 'flow' && '["CONTEXT_FLOW"]' || '["MA","PRICE","TECH_AMOUNT","CONTEXT_FLOW"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -284,7 +286,7 @@ jobs:
           name: BLUE_DIRECTION_INPUT_ENCRYPTED
           path: output/direction
       - uses: actions/setup-python@v5
-        if: matrix.family == 'CONTEXT_FLOW' || matrix.family == 'PRIOR_PATH' || matrix.family == 'JOINT_PATH_FLOW' || matrix.family == 'STRUCTURAL_STOP_REENTRY' || matrix.family == 'CONFIRMED_STRUCTURE_REENTRY' || matrix.family == 'EXISTING_PATTERN_PULLBACK'
+        if: matrix.family == 'CONTEXT_FLOW' || matrix.family == 'PRIOR_PATH' || matrix.family == 'JOINT_PATH_FLOW' || matrix.family == 'STRUCTURAL_STOP_REENTRY' || matrix.family == 'CONFIRMED_STRUCTURE_REENTRY' || matrix.family == 'EXISTING_PATTERN_PULLBACK' || matrix.family == 'PRICE_BAND'
         with:
           python-version: '3.11'
       - name: Install exact-version investor flow client
@@ -349,13 +351,13 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Recover audited KRX paths without rescanning or storing data
-        if: matrix.family == 'PRIOR_PATH' || matrix.family == 'JOINT_PATH_FLOW' || matrix.family == 'STRUCTURAL_STOP_REENTRY' || matrix.family == 'CONFIRMED_STRUCTURE_REENTRY' || matrix.family == 'EXISTING_PATTERN_PULLBACK'
+        if: matrix.family == 'PRIOR_PATH' || matrix.family == 'JOINT_PATH_FLOW' || matrix.family == 'STRUCTURAL_STOP_REENTRY' || matrix.family == 'CONFIRMED_STRUCTURE_REENTRY' || matrix.family == 'EXISTING_PATTERN_PULLBACK' || matrix.family == 'PRICE_BAND'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: node tools/turso/daily-global-preflight-export.mjs
       - name: Recover original October overlap and verify source input
-        if: matrix.family == 'PRIOR_PATH' || matrix.family == 'JOINT_PATH_FLOW' || matrix.family == 'STRUCTURAL_STOP_REENTRY' || matrix.family == 'CONFIRMED_STRUCTURE_REENTRY' || matrix.family == 'EXISTING_PATTERN_PULLBACK'
+        if: matrix.family == 'PRIOR_PATH' || matrix.family == 'JOINT_PATH_FLOW' || matrix.family == 'STRUCTURAL_STOP_REENTRY' || matrix.family == 'CONFIRMED_STRUCTURE_REENTRY' || matrix.family == 'EXISTING_PATTERN_PULLBACK' || matrix.family == 'PRICE_BAND'
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
@@ -400,8 +402,13 @@ jobs:
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
         run: node tools/turso/existing-pattern-pullback.mjs
+      - name: Compare absolute price groups on the same verified discovery cohort
+        if: matrix.family == 'PRICE_BAND'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: node tools/turso/price-band-audit.mjs
       - name: Compare each signal's outcome groups on independent runner
-        if: matrix.family != 'PRIOR_PATH' && matrix.family != 'JOINT_PATH_FLOW' && matrix.family != 'STRUCTURAL_STOP_REENTRY' && matrix.family != 'CONFIRMED_STRUCTURE_REENTRY' && matrix.family != 'EXISTING_PATTERN_PULLBACK'
+        if: matrix.family != 'PRIOR_PATH' && matrix.family != 'JOINT_PATH_FLOW' && matrix.family != 'STRUCTURAL_STOP_REENTRY' && matrix.family != 'CONFIRMED_STRUCTURE_REENTRY' && matrix.family != 'EXISTING_PATTERN_PULLBACK' && matrix.family != 'PRICE_BAND'
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
           FAMILY: ${{ matrix.family }}
