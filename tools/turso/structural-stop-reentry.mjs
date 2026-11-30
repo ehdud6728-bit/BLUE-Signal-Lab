@@ -9,11 +9,11 @@ const ROOT='output/direction',need=(x,m)=>{if(!x)throw Error(m)},pct=(a,b)=>100*
 const COST=.3,methods=['SIGNAL_LOW','PRIOR10_LOW','PRIOR20_LOW','MA5','MA10','MA20','ATR14'];
 const modes=['TOUCH','CLOSE_NEXT_OPEN'];
 const near=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<1e-6;
-function history(e,cal,at,i,n){
+export function history(e,cal,at,i,n){
  if(i<n-1)return null;const a=cal.slice(i-n+1,i+1).map(d=>at(d,e.code));
  return a.every((b,j)=>b&&b.market===e.market&&(!j||Math.abs(b.open/a[j-1].close-1)<.4))?a:null;
 }
-function level(e,cal,at,i,method){
+export function level(e,cal,at,i,method){
  const b=at(cal[i],e.code);if(!b)return null;
  if(method==='SIGNAL_LOW')return b.low;
  if(method==='PRIOR10_LOW'||method==='PRIOR20_LOW'){const a=history(e,cal,at,i-1,method==='PRIOR10_LOW'?10:20);return a?Math.floor(Math.min(...a.map(x=>x.low))*.995):null}
@@ -22,7 +22,7 @@ function level(e,cal,at,i,method){
  const tr=a.slice(1).map((x,j)=>Math.max(x.high-x.low,Math.abs(x.high-a[j].close),Math.abs(x.low-a[j].close)));
  return Math.floor(b.close-2.5*mean(tr));
 }
-function trade(path,begin,end,stop,mode){
+export function trade(path,begin,end,stop,mode){
  const entry=path[begin].open;need(stop>0&&stop<entry&&begin<=end,'STOP_INVALID_TRADE');
  for(let i=begin;i<=end;i++){
   const b=path[i];
@@ -33,7 +33,7 @@ function trade(path,begin,end,stop,mode){
  return {entry,entry_i:begin,exit:path[end].close,exit_i:end,reason:'HORIZON_CLOSE',stop,final_close_breach:mode==='CLOSE_NEXT_OPEN'&&path[end].close<=stop};
 }
 const net=t=>pct(t.exit,t.entry)-COST;
-function replay(e,cal,at,events,observed,universe,h,method,mode){
+export function replay(e,cal,at,events,observed,universe,h,method,mode){
  const i=cal.indexOf(e.day),signal=at(e.day,e.code),days=cal.slice(i+1,i+1+h),path=days.map(d=>at(d,e.code)),end=h-1;
  need(signal&&path.length===h&&path.every(Boolean),'STOP_PATH_MISSING');
  const stop=level(e,cal,at,i,method),entry=path[0].open;
@@ -54,7 +54,7 @@ function replay(e,cal,at,events,observed,universe,h,method,mode){
  }
  return result;
 }
-function outcome(e,h,cal,at){
+export function outcome(e,h,cal,at){
  const i=cal.indexOf(e.day),days=cal.slice(i+1,i+1+h),path=days.map(d=>at(d,e.code)),b=e.results[h];
  need(i>=0&&days.length===h&&path.every((x,j)=>x&&x.market===e.market&&Math.abs(x.open/(j?path[j-1].close:at(e.day,e.code).close)-1)<.4),'STOP_FROZEN_PATH');
  const entry=path[0].open,peak=Math.max(...path.map(x=>x.high)),low=Math.min(...path.map(x=>x.low));
