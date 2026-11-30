@@ -23,6 +23,11 @@ on:
         required: false
         default: ''
         type: string
+      research_history_export:
+        description: 'Read-only full chosen-symbol history, 2024–2026; all publication modes must be off'
+        required: true
+        default: false
+        type: boolean
       turso_directory_mode:
         description: 'Turso names: off(default), dry_run, apply_12 or apply_all (all verified source names; no D1 SQL)'
         required: true
@@ -90,6 +95,18 @@ jobs:
             echo 'Full Turso name repair must not publish to D1.'
             exit 1
           fi
+      - name: Guard optional symbol-history research against all publication
+        if: inputs.research_history_export
+        env:
+          ASOF: ${{ inputs.asof_date }}
+          CODE: ${{ inputs.diagnose_code }}
+          PUBLISH_ALL: ${{ inputs.publish_to_d1 }}
+          PUBLISH_SYMBOL: ${{ inputs.publish_diagnostic_only }}
+          DIR_MODE: ${{ inputs.turso_directory_mode }}
+          SIG_MODE: ${{ inputs.turso_signals_mode }}
+        run: |
+          [[ "$ASOF" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ && "$CODE" =~ ^[0-9A-Z]{6}$ ]]
+          [[ "$PUBLISH_ALL" == false && "$PUBLISH_SYMBOL" == false && "$DIR_MODE" == off && "$SIG_MODE" == off ]]
       - name: Checkout BLUE Signal Lab
         uses: actions/checkout@v4
       - name: Setup Python
@@ -110,8 +127,13 @@ jobs:
           KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
           DIAGNOSE_CODE: ${{ inputs.diagnose_code }}
+          RESEARCH_HISTORY: ${{ inputs.research_history_export }}
         run: |
-          python scripts/market_scan_r11.py --date "$ASOF" --years 2025,2026 --daily-provider auto --out output --diagnose-code "$DIAGNOSE_CODE"
+          if [[ "$RESEARCH_HISTORY" == true ]]; then
+            python scripts/market_scan_r11.py --date "$ASOF" --years 2024,2025,2026 --daily-provider auto --out output --diagnose-code "$DIAGNOSE_CODE" --research-history-export
+          else
+            python scripts/market_scan_r11.py --date "$ASOF" --years 2025,2026 --daily-provider auto --out output --diagnose-code "$DIAGNOSE_CODE"
+          fi
       - name: Validate counts and provenance
         env:
           ASOF: ${{ inputs.asof_date }}

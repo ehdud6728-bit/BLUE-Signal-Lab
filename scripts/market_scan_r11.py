@@ -508,7 +508,10 @@ def main():
     p.add_argument("--scan-chunk-size", type=int, default=500,
                    help="Active KRX symbols per parallel research partition (1..1000)")
     p.add_argument("--diagnose-code", default="", help="optional six-character ticker; research-only as-of signal audit")
+    p.add_argument("--research-history-export", action="store_true", help="Read-only chosen-symbol history with existing technical predicates; not scanner history")
     args = p.parse_args()
+    if args.research_history_export and (not re.fullmatch(r"[0-9A-Z]{6}", args.diagnose_code.upper()) or args.date == "latest"):
+        raise ValueError("RESEARCH_HISTORY_REQUIRES_CODE_AND_EXACT_DATE")
     if args.daily_global_scope and (not args.reuse_target_eod_dir or args.verified_eod_dir or args.research_v2_global_scope or args.targeted_history_dir or args.prior_eod_root or args.date == "latest"):
         raise ValueError("GLOBAL_SCOPE_REQUIRES_EXACT_DAILY_TARGET")
     raw, hashes = load_marcap([int(x) for x in args.years.split(",")], args.local_data_dir)
@@ -630,6 +633,11 @@ def main():
         (Path(args.out)/'SYMBOL_ANALYSIS.json').write_text(
             json.dumps(snapshot,ensure_ascii=False,separators=(',',':'),allow_nan=False),encoding='utf-8')
         print('BLUE_SYMBOL_ASOF_DIAGNOSTIC',json.dumps(diagnostic,ensure_ascii=False))
+        if args.research_history_export:
+            # Exact same normalized input and adjustment handling as diagnosis.
+            from symbol_research_history import export_symbol_history
+            export_symbol_history(analysis_raw,target.isoformat(),args.diagnose_code.upper(),
+                                  diagnostic,target_source,hashes,Path(args.out))
     count = generate_chart_research(analysis_raw, rows, target.isoformat(),
                                     str(Path(args.out) / "chart_snapshots.jsonl"))
     if count != len(rows):
