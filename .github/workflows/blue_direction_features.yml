@@ -25,12 +25,17 @@ on:
         description: 'Plaintext digest printed as BLUE_DIRECTION_INPUT (reuse only)'
         type: string
         required: false
+      flow_cache_run:
+        description: 'Optional prior completed joint run with authenticated flow cache (leave blank to collect)'
+        type: string
+        required: false
   pull_request:
     paths:
       - '.github/workflows/blue_direction_features.yml'
       - 'tools/turso/direction-research.mjs'
       - 'tools/turso/pre-discovery-path.mjs'
       - 'tools/turso/joint-path-flow.mjs'
+      - 'tools/turso/joint-flow-cache.mjs'
       - 'tools/turso/target-market-context.mjs'
       - 'scripts/blue_direction_long_ma.py'
       - 'scripts/blue_direction_flow.py'
@@ -59,6 +64,7 @@ jobs:
           node tools/turso/direction-research.mjs --test
           node tools/turso/pre-discovery-path.mjs --test
           node tools/turso/joint-path-flow.mjs --test
+          node tools/turso/joint-flow-cache.mjs --test
           python scripts/blue_direction_long_ma.py --test
           python scripts/blue_direction_flow.py --test
           node tools/turso/target-market-context.mjs --test
@@ -276,15 +282,15 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install exact-version investor flow client
-        if: matrix.family == 'CONTEXT_FLOW' || matrix.family == 'JOINT_PATH_FLOW'
+        if: matrix.family == 'CONTEXT_FLOW' || (matrix.family == 'JOINT_PATH_FLOW' && inputs.flow_cache_run == '')
         run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
       - name: Prepare private exact-date flow joins
-        if: matrix.family == 'CONTEXT_FLOW' || matrix.family == 'JOINT_PATH_FLOW'
+        if: matrix.family == 'CONTEXT_FLOW' || (matrix.family == 'JOINT_PATH_FLOW' && inputs.flow_cache_run == '')
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
         run: node tools/turso/direction-research.mjs --flow-plan
       - name: Read and verify historical net purchases (bounded sequential API)
-        if: matrix.family == 'CONTEXT_FLOW' || matrix.family == 'JOINT_PATH_FLOW'
+        if: matrix.family == 'CONTEXT_FLOW' || (matrix.family == 'JOINT_PATH_FLOW' && inputs.flow_cache_run == '')
         env:
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
@@ -297,6 +303,40 @@ jobs:
           else
             python scripts/blue_direction_flow.py
           fi
+      - name: Verify prior joint flow cache producer
+        if: matrix.family == 'JOINT_PATH_FLOW' && inputs.flow_cache_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_RUN: ${{ inputs.flow_cache_run }}
+        run: |
+          set -euo pipefail
+          [[ "$CACHE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CACHE_RUN" | jq -e '.status=="completed" and .head_branch=="main" and .event=="workflow_dispatch" and .path==".github/workflows/blue_direction_features.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CACHE_RUN/artifacts?per_page=100" | jq -e '[.artifacts[] | select(.name=="BLUE_JOINT_FLOW_ENCRYPTED" and .expired==false)]|length==1' >/dev/null
+      - uses: actions/download-artifact@v4
+        if: matrix.family == 'JOINT_PATH_FLOW' && inputs.flow_cache_run != ''
+        with:
+          name: BLUE_JOINT_FLOW_ENCRYPTED
+          path: output/direction
+          run-id: ${{ inputs.flow_cache_run }}
+          github-token: ${{ github.token }}
+      - name: Restore authenticated joint flow cache
+        if: matrix.family == 'JOINT_PATH_FLOW' && inputs.flow_cache_run != ''
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: node tools/turso/joint-flow-cache.mjs --restore
+      - name: Preserve validated flow before later research steps
+        if: matrix.family == 'JOINT_PATH_FLOW'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: node tools/turso/joint-flow-cache.mjs --seal
+      - uses: actions/upload-artifact@v4
+        if: matrix.family == 'JOINT_PATH_FLOW'
+        with:
+          name: BLUE_JOINT_FLOW_ENCRYPTED
+          path: output/direction/joint-flow.sealed.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Recover audited KRX paths without rescanning or storing data
         if: matrix.family == 'PRIOR_PATH' || matrix.family == 'JOINT_PATH_FLOW'
         env:
