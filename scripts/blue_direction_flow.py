@@ -184,7 +184,7 @@ def test():
     need(partial["A"]["foreign_total"]==0 and "foreign_total" not in partial["B"] and partial["B"]["institution"]==0,"FLOW_TEST")
     need(cov["other_foreign"]==1,"FLOW_TEST")
     try:check_overlap({"individual":1},{"individual":2});raise AssertionError("FLOW_TEST")
-    except ValueError as e:need(str(e)=="FLOW_DATE_VALUE_PARITY","FLOW_TEST")
+    except ValueError as exc:need(str(exc)=="FLOW_DATE_VALUE_PARITY","FLOW_TEST")
     rows={d:{"A":{"institution":2,"individual":-2}} for d in cal}
     a=features(e,cal,rows)
     need(a["flow_foreign_total_20_direction"]["v"]=="UNKNOWN" and a["flow_institution_20_direction"]["v"]=="BUY","FLOW_TEST")
