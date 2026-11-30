@@ -7,6 +7,11 @@ on:
         type: choice
         options: [build, reuse]
         default: build
+      family:
+        description: 'all = full study; flow = context/flow only from verified reusable input'
+        type: choice
+        options: [all, flow]
+        default: all
       scan_parallel:
         description: 'Discovery scans per preparation runner'
         type: choice
@@ -246,7 +251,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        family: [MA, PRICE, TECH_AMOUNT, CONTEXT_FLOW]
+        family: ${{ fromJSON(inputs.family == 'flow' && '["CONTEXT_FLOW"]' || '["MA","PRICE","TECH_AMOUNT","CONTEXT_FLOW"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
