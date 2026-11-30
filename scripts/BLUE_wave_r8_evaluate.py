@@ -7,6 +7,11 @@ import numpy as np
 import pandas as pd
 from BLUE_wave_r8_cohort import canonical, CUTOFF, AMOUNT
 
+def outcome_flags(entry, high, low, close):
+    # Canonical OHLC uses integer KRW; avoid binary float threshold errors.
+    en, hi, lo, fin = map(int, (entry, high, low, close))
+    return hi*100 >= en*115 and fin > en, lo*10 <= en*9
+
 def evaluate(d,calendar,index):
     d=canonical(d); d=d[d.date.le(CUTOFF)]
     calendar=[t for t in calendar if t<=CUTOFF]; pos={t:i for i,t in enumerate(calendar)}
@@ -45,7 +50,7 @@ def evaluate(d,calendar,index):
                 day=g.date.iloc[i]; r=dict(code=code,market=market,segment=int(seg),day=day,liquid=bool(liquid[i]),touch=bool(touch[i]),event=bool(event[i]),amount=a[i],close=c[i],market_rel5=100*(c[i]/c[i-5]-mc[i]/mc[i-5]),mature5=i+5<n,offset5=pos[day]%5)
                 if r['mature5']:
                     en=op[i+1]; r.update(ret5=100*(c[i+5]/en-1),peak5=100*(max(hi[i+1:i+6])/en-1),low5=100*(min(lo[i+1:i+6])/en-1),excess5=100*(c[i+5]/en-mc[i+5]/mo[i+1]),future_event=bool(event[i+1:i+6].any()))
-                    r['success']=r['peak5']>=15 and r['ret5']>0;r['risk10']=r['low5']<=-10
+                    r['success'], r['risk10'] = outcome_flags(en, max(hi[i+1:i+6]), min(lo[i+1:i+6]), c[i+5])
                 hp=bisect_right(H,i-3)-1
                 if hp>=0 and H[hp]>=i-56:
                     h=H[hp]; lp=bisect_left(L,h)-1
