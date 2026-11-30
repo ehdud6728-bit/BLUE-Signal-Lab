@@ -88,11 +88,11 @@ def fetch_day(stock,day,eligible):
                 if c not in samples:rows[c].pop(a,None)
     return rows,{"day":day,"status":"VERIFIED_PARTIAL_SAME_PROVIDER","eligible":len(eligible),"matched":len(common),"per_actor_returned":coverage,"crosscheck_counts":dict(checked),"verified_actor_counts":{a:sum(a in v for v in rows.values()) for a in ("foreign_total","institution","individual")},"digest":hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(",",":")).encode()).hexdigest(),"checks":["buy_minus_sell","five_actor_net_zero_when_complete","exact_date_ticker_series","missing_not_zero"]}
 
-def fill_missing(stock,plan,days,limit=200):
+def fill_missing(stock,plan,days,limit=200,prior=False):
     calendar=plan["calendar"];needed={};universe={d:set(codes) for d,codes in plan["universe"].items()}
     for e in plan["events"]:
         i=calendar.index(e["day"]);c=e["code"]
-        for d in calendar[max(0,i-19):i+1]:
+        for d in calendar[max(0,i-(20 if prior else 19)):i+1]:
             if c not in universe.get(d,set()):continue
             v=days.get(d,{}).get(c,{})
             if not all(a in v for a in ("foreign_total","institution","individual")):needed.setdefault(c,set()).add(d)
@@ -146,6 +146,26 @@ def features(event,calendar,days):
         a=out[f"flow_foreign_total_{n}_direction"]["v"];b=out[f"flow_institution_{n}_direction"]["v"]
         out[f"flow_foreign_institution_{n}_joint_buy"]=categorical("UNKNOWN" if "UNKNOWN" in (a,b) else "YES" if a==b=="BUY" else "NO")
     return out
+def prior_flow_features(event,calendar,days):
+    """Strictly D-1 and earlier. Do not include discovery session in any feature."""
+    i=calendar.index(event["day"]);code=event["code"];out={}
+    for actor in ("foreign_total","institution","individual"):
+        def window(n,offset=1):
+            end=i-offset+1
+            if end-n<0:return None
+            vals=[days.get(d,{}).get(code,{}).get(actor) for d in calendar[end-n:end]]
+            return vals if len(vals)==n and all(v is not None for v in vals) else None
+        for n in (1,3,5,10,20):
+            vals=window(n)
+            out[f"prior_flow_{actor}_{n}_direction"]=categorical(sign(sum(vals)) if vals is not None else "UNKNOWN")
+            if n>1:
+                out[f"prior_flow_{actor}_{n}_positive_days"]=categorical(str(sum(x>0 for x in vals)) if vals is not None else "UNKNOWN")
+        a,b=window(5,6),window(5)
+        prefix=f"prior_flow_{actor}_"
+        out[prefix+"two_5day_transition"]=categorical(sign(sum(a))+">"+sign(sum(b)) if a is not None and b is not None else "UNKNOWN")
+        out[prefix+"selling_eases"]=categorical("YES" if sum(a)<sum(b)<0 else "NO") if a is not None and b is not None else categorical("UNKNOWN")
+        out[prefix+"buy_turn"]=categorical("YES" if sum(a)<0<sum(b) else "NO") if a is not None and b is not None else categorical("UNKNOWN")
+    return out
 def run():
     from pykrx import stock
     plan=json.loads((ROOT/"flow-plan.json").read_text(encoding="utf8"))
@@ -163,8 +183,11 @@ def run():
             proof.append({"day":d,"status":"UNKNOWN","reason":reason});failures+=1
             time.sleep(2)
         print("BLUE_FLOW_DAY",d,proof[-1]["status"],flush=True)
-    fill=fill_missing(stock,plan,days) if days else {"status":"NO_VERIFIED_BULK"}
+    combined="--combined" in __import__("sys").argv
+    fill=fill_missing(stock,plan,days,limit=600 if combined else 200,prior=combined) if days else {"status":"NO_VERIFIED_BULK"}
     out={e["day"]+"|"+e["code"]:features(e,calendar,days) for e in plan["events"]}
+    if combined:
+        for e in plan["events"]:out[e["day"]+"|"+e["code"]].update(prior_flow_features(e,calendar,days))
     feature_coverage={k:sum(v[k]["v"]!="UNKNOWN" for v in out.values()) for k in next(iter(out.values()))}
     verified_days=sum(p["status"]=="VERIFIED_PARTIAL_SAME_PROVIDER" for p in proof)
     result={"schema":"BLUE_DIRECTION_FLOW_FEATURES_V1","source_digest":plan["source_digest"],"features":out,"proof":{"provider":"KRX_VIA_PYKRX","version":version("pykrx"),"unit":"KRW","status":"PARTIAL" if days else "UNAVAILABLE","days":proof,"verified_days":verified_days,"requested_days":len(proof),"fill":fill,"feature_coverage":feature_coverage,"bins":EDGES,"note":"Missing rows remain unknown; foreign_total includes other_foreign; validation within same provider, no independent vendor; not real-time pre-close data."}}
@@ -188,7 +211,14 @@ def test():
     rows={d:{"A":{"institution":2,"individual":-2}} for d in cal}
     a=features(e,cal,rows)
     need(a["flow_foreign_total_20_direction"]["v"]=="UNKNOWN" and a["flow_institution_20_direction"]["v"]=="BUY","FLOW_TEST")
-    print("BLUE_DIRECTION_FLOW_TESTS 7")
+    prev={d:{"A":{"institution":-3 if j<14 else 2}} for j,d in enumerate(cal)}
+    prior=prior_flow_features(e,cal,prev)
+    need(prior["prior_flow_institution_buy_turn"]["v"]=="YES","FLOW_PRIOR_TEST")
+    prev[cal[-1]]={"A":{"institution":999999}}
+    need(prior_flow_features(e,cal,prev)==prior,"FLOW_PRIOR_LOOKAHEAD")
+    prev.pop(cal[-2])
+    need(prior_flow_features(e,cal,prev)["prior_flow_institution_buy_turn"]["v"]=="UNKNOWN","FLOW_PRIOR_MISSING")
+    print("BLUE_DIRECTION_FLOW_TESTS 10")
 if __name__=="__main__":
     import sys
     test() if "--test" in sys.argv else run()

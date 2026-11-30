@@ -73,7 +73,7 @@ export function priorFeatures(e,calendar,at,events,universe,observed){
  feat(f,'previous_session_signal_relation',one?.last??'UNKNOWN');
  return f
 }
-async function loadDays(b){
+export async function loadDays(b){
  const all=new Map();
  for(const p of b.coverage){
   const path=p.day>='2026-10-12'?join('output/global-preflight/private-eod',p.day):join('output/early-nov-gc/extra-eod',p.day);
