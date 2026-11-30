@@ -157,7 +157,7 @@ async function prepare(){
  const key=getKey();try{const env=seal(bundle,key);await mkdir(dir,{recursive:true});await writeFile(join(dir,'input.sealed.json'),JSON.stringify(env));console.log('BLUE_DIRECTION_INPUT',JSON.stringify({digest:env.digest,events:events.length,long:long.coverage,writes:0}))}finally{key.fill(0)}
 }
 function validate(b){need(b?.schema===schema&&b.cutoff===cutoff&&b.events?.length===3775&&b.sources?.length===19&&b.coverage?.length===40&&b.calendar?.length===40&&new Set(b.events.map(e=>e.day+'|'+e.code)).size===3775,'DIRECTION_INPUT_SCHEMA');need(b.events.filter(e=>e.period==='EARLY').length===2099,'DIRECTION_INPUT_COHORT');return b}
-async function bundle(){const key=getKey();try{return validate(open(await read(join(dir,'input.sealed.json')),key))}finally{key.fill(0)}}
+export async function bundle(){const key=getKey();try{return validate(open(await read(join(dir,'input.sealed.json')),key))}finally{key.fill(0)}}
 function stats(a,h){
  const r=a.map(x=>x.results[h]),n=r.length,rate=k=>n?100*k/n:null,hit=r.filter(x=>x.hit15).length,down=r.filter(x=>x.down10).length,profit=r.filter(x=>x.return_pct>0).length,loss=r.filter(x=>x.return_pct<0).length;
  const dist=Object.fromEntries(labels.map(k=>[k,r.filter(x=>x.label===k).length]));
@@ -179,7 +179,7 @@ function analyzeFeature(a,h,family,k){
  need(groups.reduce((n,g)=>n+g.n,0)===known.length,'DIRECTION_FEATURE_PARTITION');
  return {feature:k,known:known.length,unknown:a.length-known.length,outcome_feature_distribution:direct,groups};
 }
-function buildReport(b,family){
+export function buildReport(b,family){
  const rows=[],patterns=[...new Set(b.events.flatMap(e=>e.signalNames))].sort();
  for(const period of ['EARLY','LATE'])for(const h of horizons){const a=b.events.filter(e=>e.period===period&&e.results[h].complete);
   const keys=[...new Set(b.events.flatMap(e=>Object.keys(e.features[family])))].sort();

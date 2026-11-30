@@ -8,9 +8,9 @@ on:
         options: [build, reuse]
         default: build
       family:
-        description: 'all = full study; flow = context/flow only from verified reusable input'
+        description: 'all = original study; flow = context/flow; prior = pre-discovery path only (reuse required)'
         type: choice
-        options: [all, flow]
+        options: [all, flow, prior]
         default: all
       scan_parallel:
         description: 'Discovery scans per preparation runner'
@@ -29,6 +29,7 @@ on:
     paths:
       - '.github/workflows/blue_direction_features.yml'
       - 'tools/turso/direction-research.mjs'
+      - 'tools/turso/pre-discovery-path.mjs'
       - 'tools/turso/target-market-context.mjs'
       - 'scripts/blue_direction_long_ma.py'
       - 'scripts/blue_direction_flow.py'
@@ -55,6 +56,7 @@ jobs:
       - name: Direction, long MA, flow, and old study regression
         run: |
           node tools/turso/direction-research.mjs --test
+          node tools/turso/pre-discovery-path.mjs --test
           python scripts/blue_direction_long_ma.py --test
           python scripts/blue_direction_flow.py --test
           node tools/turso/target-market-context.mjs --test
@@ -73,6 +75,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Require reuse mode for pre-discovery study
+        if: inputs.family == 'prior'
+        run: test '${{ inputs.mode }}' = reuse
       - name: Require configured encryption key without logging value
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
@@ -251,7 +256,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        family: ${{ fromJSON(inputs.family == 'flow' && '["CONTEXT_FLOW"]' || '["MA","PRICE","TECH_AMOUNT","CONTEXT_FLOW"]') }}
+        family: ${{ fromJSON(inputs.family == 'prior' && '["PRIOR_PATH"]' || inputs.family == 'flow' && '["CONTEXT_FLOW"]' || '["MA","PRICE","TECH_AMOUNT","CONTEXT_FLOW"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -265,7 +270,7 @@ jobs:
           name: BLUE_DIRECTION_INPUT_ENCRYPTED
           path: output/direction
       - uses: actions/setup-python@v5
-        if: matrix.family == 'CONTEXT_FLOW'
+        if: matrix.family == 'CONTEXT_FLOW' || matrix.family == 'PRIOR_PATH'
         with:
           python-version: '3.11'
       - name: Install exact-version investor flow client
@@ -284,7 +289,40 @@ jobs:
           KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
         run: python scripts/blue_direction_flow.py
+      - name: Recover audited KRX paths without rescanning or storing data
+        if: matrix.family == 'PRIOR_PATH'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/daily-global-preflight-export.mjs
+      - name: Recover original October overlap and verify source input
+        if: matrix.family == 'PRIOR_PATH'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          set -euo pipefail
+          python -m pip install pandas numpy requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+          node tools/turso/direction-research.mjs --flow-plan
+          jq -r '.calendar[] | select(. < "2026-10-12")' output/direction/flow-plan.json > output/direction/prior-extra.txt
+          rm -f output/direction/flow-plan.json
+          test "$(wc -l < output/direction/prior-extra.txt)" -le 10
+          while IFS= read -r DAY; do
+            [[ "$DAY" =~ ^2026-10-[0-9]{2}$ ]]
+            python scripts/turso_verified_eod_range.py --start "$DAY" --end "$DAY" --provider auto --out "output/early-nov-gc/extra-eod/$DAY"
+            node tools/turso/eod-range-import.mjs --mode=dry_run --input-dir="output/early-nov-gc/extra-eod/$DAY"
+          done < output/direction/prior-extra.txt
+      - name: Compare strictly prior paths against frozen outcomes
+        if: matrix.family == 'PRIOR_PATH'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: node tools/turso/pre-discovery-path.mjs
       - name: Compare each signal's outcome groups on independent runner
+        if: matrix.family != 'PRIOR_PATH'
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
           FAMILY: ${{ matrix.family }}
