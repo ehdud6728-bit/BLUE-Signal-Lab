@@ -1,0 +1,93 @@
+name: BLUE Investor Flow Source Diagnostic (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: 'krx = coverage audit now; kis = bounded historical probe outside daytime; both = separate jobs'
+        type: choice
+        options: [krx, kis, both]
+        default: krx
+  pull_request:
+    paths:
+      - 'scripts/blue_krx_flow_diagnostic.py'
+      - 'tools/turso/kis-flow-source-probe.mjs'
+      - '.github/workflows/blue_investor_flow_source_diagnostic.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: blue-investor-flow-source-diagnostic
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: npm install --prefix collector --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: |
+          node tools/turso/kis-flow-source-probe.mjs --test
+          python3 scripts/blue_krx_flow_diagnostic.py --test
+          python3 scripts/blue_direction_flow.py --test
+  krx:
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.provider != 'kis'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Confirm fixed successful full-cohort source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/46331847039 | jq -e '.conclusion=="success" and .head_branch=="main" and .path==".github/workflows/blue_direction_features.yml"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_DIRECTION_INPUT_ENCRYPTED
+          path: output/direction
+          run-id: 46331847039
+          github-token: ${{ github.token }}
+      - name: Authenticate frozen study universe
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: |
+          jq -e '.digest=="48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf"' output/direction/input.sealed.json >/dev/null
+          node tools/turso/direction-research.mjs --flow-plan
+      - name: Three-date per-actor coverage and exact ticker samples
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/blue_krx_flow_diagnostic.py
+  kis:
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.provider != 'krx'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: npm install --prefix collector --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Six historical calls maximum with existing token only
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: node tools/turso/kis-flow-source-probe.mjs
