@@ -1,0 +1,292 @@
+name: BLUE Discovery Direction Features (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'build = full-cohort research; reuse = verified encrypted full-cohort input'
+        type: choice
+        options: [build, reuse]
+        default: build
+      scan_parallel:
+        description: 'Discovery scans per preparation runner'
+        type: choice
+        options: ['1','2']
+        default: '2'
+      source_run:
+        description: 'Prior successful direction research run (reuse only)'
+        type: string
+        required: false
+      source_digest:
+        description: 'Plaintext digest printed as BLUE_DIRECTION_INPUT (reuse only)'
+        type: string
+        required: false
+  pull_request:
+    paths:
+      - '.github/workflows/blue_direction_features.yml'
+      - 'tools/turso/direction-research.mjs'
+      - 'tools/turso/target-market-context.mjs'
+      - 'scripts/blue_direction_long_ma.py'
+      - 'scripts/blue_direction_flow.py'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: blue-direction-features-${{ github.event_name }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: python -m pip install pandas numpy pyarrow requests
+      - name: Direction, long MA, flow, and old study regression
+        run: |
+          node tools/turso/direction-research.mjs --test
+          python scripts/blue_direction_long_ma.py --test
+          python scripts/blue_direction_flow.py --test
+          node tools/turso/target-market-context.mjs --test
+          node tools/turso/target-research-reuse.mjs --test
+          node tools/turso/run-price-structure-10-20.mjs --test
+          node tools/turso/global-corrected-high15-replay.mjs --test
+          node --test tools/turso/early-nov-stoch-gc.test.mjs
+  prepare:
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Require configured encryption key without logging value
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: |
+          node -e 'if (!/^[a-fA-F0-9]{64}$/.test(process.env.BLUE_RESEARCH_CACHE_KEY||"")) {console.error("DIRECTION_KEY_REQUIRED");process.exit(1)}'
+      - uses: actions/setup-python@v5
+        if: inputs.mode == 'build'
+        with:
+          python-version: '3.11'
+      - name: Install exact-date source and scanner dependencies
+        if: inputs.mode == 'build'
+        run: python -m pip install pandas numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+      - name: Recover existing immutable KRX days to runner only
+        if: inputs.mode == 'build'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/daily-global-preflight-export.mjs
+      - name: Pin identical MARCAP bytes and verify official index calendars
+        if: inputs.mode == 'build'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, requests, json, sys
+          from datetime import date, timedelta
+          from pykrx import stock
+          sys.path.insert(0,'scripts')
+          from market_scan import load_marcap, normalise
+          ref='ad832658580379c20b8f605797afb10ecfcc690f'
+          expected={2025:'2bfd93c217eb74263bc5020b23fa6debb6b02531c11eaccc2826639bc191559e',2026:'9d5fb93ca4d9d5527e5b15a10b0289e7b15be65353636cb62fd1a01d442536d8'}
+          root=Path('output/early-nov-gc')
+          local=root/'marcap';local.mkdir(parents=True,exist_ok=True)
+          for year, digest in expected.items():
+              res=requests.get(f'https://raw.githubusercontent.com/FinanceData/marcap/{ref}/data/marcap-{year}.parquet',timeout=120)
+              res.raise_for_status()
+              assert hashlib.sha256(res.content).hexdigest()==digest, 'EARLY_GC_PINNED_SOURCE_MISMATCH'
+              (local/f'marcap-{year}.parquet').write_bytes(res.content)
+          raw,_=load_marcap([2025,2026],str(local))
+          source=sorted(set(normalise(raw).date.dt.strftime('%Y-%m-%d')))
+          # Official index calendar, two index families and positive closes.
+          calendars=[]
+          index_closes={}
+          for code in ('1001','2001'):
+              df=stock.get_index_ohlcv('20260901','20261127',code)
+              assert '종가' in df and len(df)>40 and (df['종가']>0).all(), 'EARLY_GC_INDEX_CALENDAR'
+              ds=[d.strftime('%Y-%m-%d') for d in df.index]
+              assert ds==sorted(set(ds)) and ds[0]=='2026-09-01' and ds[-1]=='2026-11-27'
+              calendars.append(ds)
+              index_closes['KOSPI' if code=='1001' else 'KOSDAQ']={d:float(v) for d,v in zip(ds,df['종가'])}
+          assert calendars[0]==calendars[1], 'EARLY_GC_INDEX_CALENDAR_CONFLICT'
+          recent=calendars[0]
+          assert not set(d for d in source if '2026-09-01'<=d<='2026-11-27')-set(recent), 'EARLY_GC_SOURCE_ONLY_DATE'
+          actual=sorted(p.name for p in Path('output/global-preflight/private-eod').iterdir() if p.is_dir())
+          assert actual==[d for d in recent if d>='2026-10-12'], 'EARLY_GC_AUDIT_DATE_CONFLICT'
+          calendar=[d for d in source if d<'2026-09-01']+recent
+          idx=calendar.index('2026-11-02')
+          assert idx>=60
+          proof=calendar[idx-20:]
+          extra=[d for d in proof if d<'2026-10-12']
+          assert len(extra)<=10
+          (root/'calendar.json').write_text(json.dumps({'calendar':calendar,'proof_days':proof,'cutoff':'2026-11-27'}),encoding='utf8')
+          (root/'index-closes.json').write_text(json.dumps(index_closes,allow_nan=False),encoding='utf8')
+          (root/'extra-days.txt').write_text(''.join(d+'\n' for d in extra),encoding='utf8')
+          print('BLUE_EARLY_GC_CALENDAR',proof[0],proof[-1],len(proof),'extra',extra)
+          PY
+      - name: Retrieve missing October overlap as exact-day KRX evidence, no writes
+        if: inputs.mode == 'build'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r DAY; do
+            python scripts/turso_verified_eod_range.py --start "$DAY" --end "$DAY" --provider auto --out "output/early-nov-gc/extra-eod/$DAY"
+            node tools/turso/eod-range-import.mjs --mode=dry_run --input-dir="output/early-nov-gc/extra-eod/$DAY"
+          done < output/early-nov-gc/extra-days.txt
+      - name: Restore original early-period aggregate from pinned successful run
+        if: inputs.mode == 'build'
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_EARLY_NOV_GC_AGGREGATE
+          path: output/early-nov-gc/prior-early
+          run-id: 46237070823
+          github-token: ${{ github.token }}
+      - name: Reconstruct discovery days with the same corrected scanner scope
+        if: inputs.mode == 'build'
+        env:
+          SCAN_PARALLEL: ${{ inputs.scan_parallel }}
+        run: |
+          set -euo pipefail
+          DAYS='2026-11-02 2026-11-03 2026-11-04 2026-11-05 2026-11-06 2026-11-09 2026-11-10 2026-11-11 2026-11-12 2026-11-13'
+          DAYS="$DAYS 2026-11-16 2026-11-17 2026-11-18 2026-11-19 2026-11-20 2026-11-23 2026-11-24 2026-11-25 2026-11-26"
+          case "$SCAN_PARALLEL" in 1|2) ;; *) exit 1 ;; esac
+          export SCAN_WORKERS="$((2 / SCAN_PARALLEL))"
+          scan_day() {
+            set -euo pipefail
+            DAY="$1"
+            ROOT="output/early-nov-gc/$DAY"
+            python scripts/market_scan_r11.py --date "$DAY" --years 2025,2026 --local-data-dir output/early-nov-gc/marcap --reuse-target-eod-dir "output/global-preflight/private-eod/$DAY" --daily-global-scope --scan-workers "$SCAN_WORKERS" --scan-chunk-size 500 --out "$ROOT/source"
+            python scripts/export_turso_signal_snapshot.py --input-dir "$ROOT/source" --out "$ROOT/snapshot"
+            node tools/turso/signal-snapshot-import.mjs --mode=dry_run --input-dir="$ROOT/snapshot"
+          }
+          export -f scan_day
+          printf '%s\n' $DAYS | xargs -n 1 -P "$SCAN_PARALLEL" bash -c 'scan_day "$1"' _
+      - name: Restore prior exact-date industry classification (optional)
+        if: inputs.mode == 'build'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_DATED_CLASSIFICATION_SOURCE
+          path: output/turnover/classification
+          run-id: 46152265700
+          github-token: ${{ github.token }}
+      - name: Restore preceding industry context (optional)
+        if: inputs.mode == 'build'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_MARKET_CONTEXT_SOURCE
+          path: output/turnover/context
+          run-id: 46157432878
+          github-token: ${{ github.token }}
+      - name: Independently recompute long moving averages from pinned historical rows
+        if: inputs.mode == 'build'
+        run: python scripts/blue_direction_long_ma.py
+      - name: Assemble complete discovery cohort and encrypted research input
+        if: inputs.mode == 'build'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: node tools/turso/direction-research.mjs --prepare
+      - name: Verify trusted reusable input producer
+        if: inputs.mode == 'reuse'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+          EXPECTED: ${{ inputs.source_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ && "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e '.status=="completed" and .conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and .path==".github/workflows/blue_direction_features.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts?per_page=100" | jq -e '[.artifacts[] | select(.name=="BLUE_DIRECTION_INPUT_ENCRYPTED" and .expired==false)]|length==1' >/dev/null
+      - uses: actions/download-artifact@v4
+        if: inputs.mode == 'reuse'
+        with:
+          name: BLUE_DIRECTION_INPUT_ENCRYPTED
+          path: output/direction
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+      - name: Validate expected digest and authenticate restored input
+        if: inputs.mode == 'reuse'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+          EXPECTED: ${{ inputs.source_digest }}
+        run: |
+          jq -e --arg expected "$EXPECTED" '.digest==$expected' output/direction/input.sealed.json >/dev/null
+          node tools/turso/direction-research.mjs --flow-plan
+          rm -f output/direction/flow-plan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_DIRECTION_INPUT_ENCRYPTED
+          path: output/direction/input.sealed.json
+          retention-days: 30
+          if-no-files-found: error
+  research:
+    needs: prepare
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        family: [MA, PRICE, TECH_AMOUNT, CONTEXT_FLOW]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_DIRECTION_INPUT_ENCRYPTED
+          path: output/direction
+      - uses: actions/setup-python@v5
+        if: matrix.family == 'CONTEXT_FLOW'
+        with:
+          python-version: '3.11'
+      - name: Install exact-version investor flow client
+        if: matrix.family == 'CONTEXT_FLOW'
+        run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Prepare private exact-date flow joins
+        if: matrix.family == 'CONTEXT_FLOW'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: node tools/turso/direction-research.mjs --flow-plan
+      - name: Read and verify historical net purchases (bounded sequential API)
+        if: matrix.family == 'CONTEXT_FLOW'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/blue_direction_flow.py
+      - name: Compare each signal's outcome groups on independent runner
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+          FAMILY: ${{ matrix.family }}
+        run: node tools/turso/direction-research.mjs --family="$FAMILY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_DIRECTION_${{ matrix.family }}
+          path: output/direction/public/${{ matrix.family }}.json
+          retention-days: 30
+          if-no-files-found: error
