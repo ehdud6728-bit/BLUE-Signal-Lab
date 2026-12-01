@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'verify_only makes NO Cloudflare changes. deploy_api installs Turso Worker secrets and deploys the existing API Worker.'
+        description: 'verify_only: offline checks; performance_probe: read-only repeated Turso measurements, no deployment; deploy_api: existing guarded deployment.'
         type: choice
-        options: [verify_only, deploy_api]
+        options: [verify_only, performance_probe, deploy_api]
         required: true
         default: deploy_api
       confirm_worker:
@@ -35,7 +35,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = 'ehdud6728-bit/BLUE-Signal-Lab'
-          if [[ "$MODE" != 'verify_only' && "$MODE" != 'deploy_api' ]]; then exit 1; fi
+          if [[ "$MODE" != 'verify_only' && "$MODE" != 'performance_probe' && "$MODE" != 'deploy_api' ]]; then exit 1; fi
+          if [[ "$MODE" = 'performance_probe' && "$GITHUB_REF" != 'refs/heads/main' ]]; then
+            echo 'Performance probe requires main.'; exit 1
+          fi
           if [[ "$MODE" = 'deploy_api' && "$GITHUB_REF" != 'refs/heads/main' ]]; then
             echo 'Production deployment requires main. No deployment.'; exit 1
           fi
@@ -57,6 +60,12 @@ jobs:
       - name: Bundle API Worker locally without deploying
         working-directory: worker
         run: npx wrangler deploy --dry-run --outdir ../output/turso-api-eod-dryrun
+      - name: Measure repeated compact queries and execution plans (read only)
+        if: inputs.mode == 'performance_probe'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: timeout 240s node --experimental-strip-types worker/src/search-compact-performance-probe.mts
       - name: Verify actual 27 and 30 November compact search and original evidence (read only)
         if: inputs.mode == 'deploy_api'
         env:

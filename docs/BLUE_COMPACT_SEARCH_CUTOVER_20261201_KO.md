@@ -19,3 +19,6 @@
 ## 후속 실측 run46657160013 (PR361)
 - 116/116 테스트 및 dry-run 통과. 첫 11/27 basic 20건 5442ms (audit1534, rows3903, rank2); PREFLIGHT_SPEED_LIMIT, mutations=0, deploy skipped. 나머지 날짜/범위 미실행. 이전과 네트워크 조건이 같다는 증거 없음.
 - 후속 변경: compact basic window/sort에 JSON payload를 넣지 않고 key/hash 및 정렬용 metric만 materialized page_keys에 보존. 페이지에 한하여 exact day/code/row/source hash join으로 원래 compact record 조회. compact에 없는 bars를 json_remove로 재직렬화하지 않음. 기존 proof, count 및 빈 페이지 정확 count 유지. 원본 경로/5초 기준 유지. 사전검증 SQL별 sanitized wall time 로그 추가. CI 및 실 DB 성능 미검증; SQL CPU/네트워크 편차 분리 미완. 새 PR 병합 전 합성 parity 테스트, 병합 후 preflight 및 웹 실측 필요.
+
+## run46659104393 및 읽기 전용 성능 진단
+116/116 통과, 첫 27일 20건 5122ms (proof1476/page3638), 속도 기준 실패, 배포 미실행. 사용자와 재수집 비교 합의: 기존 삭제 금지, 우선 AB/BA 각 2회와 기간 2회, 동일 SQL warm replay, SELECT 1, 실행계획, 양일 원본/compact 크기·JSON 유효성 집계. 결과 hash 일치 필수. 속도 초과도 관측하되 이 모드는 배포 불가. SQL 및 DB 데이터 변경 없음. 기존 5초 배포 기준 유지. 별도 신규 수집·백업·독립 비교는 아직 미실행. 실제 데이터 및 CI 미검증. 진단 결과 후 재수집 범위 결정.
