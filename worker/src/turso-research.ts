@@ -230,9 +230,9 @@ const VERIFIED_COMPACT=new Map([
  ['2026-11-30',{hash:'04db022a4fb5af004951bbac07cd599ac787c206aa834a3136e485c1acaf50bf',count:506}]
 ]);
 async function verifiedCompactScope(client:Client,start:string,end:string,enabled:boolean){
- if(!enabled||start<'2026-11-27'||end>'2026-11-30')return false;
+ if(!enabled||start<'2026-11-27'||end>'2026-11-30')return null;
  const expected=[...VERIFIED_COMPACT.keys()].filter(day=>day>=start&&day<=end);
- if(!expected.length)return false;
+ if(!expected.length)return null;
  // Read the original publication ledger, require the precise verified projection,
  // and recount both all compact rows and rows matching the original source hash.
  // Never interpret an incomplete/stale compact publication as zero signals.
@@ -253,7 +253,7 @@ async function verifiedCompactScope(client:Client,start:string,end:string,enable
     Number(row.compact_observed)!==Number(row.observed_stocks)||Number(row.compact_events)!==Number(row.signal_events)||
     row.compact_source!==row.source_payload_sha256||row.compact_audit!==row.source_audit_sha256;
  }))throw Error('TURSO_RESEARCH_COMPACT_PROOF_MISMATCH');
- return true;
+ return proof.rows;
 }
 
 export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,factory?:Factory,compactEnabled=false){
@@ -347,9 +347,10 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     sort==='amount_decline'?`amount_ratio20_sort ASC NULLS LAST,day DESC,code`:'day DESC,code';
   return withClient(env,async client=>{
     const started=Date.now();
-    const compact=await verifiedCompactScope(client,start,end,compactEnabled);
+    const proof=await verifiedCompactScope(client,start,end,compactEnabled);
+    const compact=proof!==null;
     const base=baseFor(compact?'blue_search_compact_rows_v1':'blue_research_signals_v1');
-    const audit=await client.execute({sql:`SELECT trade_day,row_count,observed_stocks,signal_events
+    const audit=proof?{rows:[...proof].reverse()}:await client.execute({sql:`SELECT trade_day,row_count,observed_stocks,signal_events
       FROM blue_research_signal_audit_v1 WHERE trade_day BETWEEN ? AND ?
       ORDER BY trade_day DESC LIMIT 371`,args:[start,end]});
     if(audit.rows.length>370)throw Error('TURSO_RESEARCH_AUDIT_RANGE_LIMIT');
@@ -366,8 +367,12 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const daily_counts=audit.rows.map(r=>({day:String(r.trade_day),
       observed_stocks:Number(r.observed_stocks),signal_events:Number(r.signal_events),
       matched_stocks:Number(r.row_count)}));
-    const total=await client.execute({sql:`${base} SELECT COUNT(*) AS n FROM verified WHERE ${where}`,args});
-    const n=Number(total.rows[0]?.n||0);
+    // Compact basic requests need neither the count to decide ranking nor a second
+    // ledger read. A window count accompanies the page; an empty/out-of-range
+    // page still queries the exact count (never assume zero).
+    const combined=compact&&basic;
+    const countRows=async()=>Number((await client.execute({sql:`${base} SELECT COUNT(*) AS n FROM verified WHERE ${where}`,args})).rows[0]?.n||0);
+    let n=combined?0:await countRows();
     const metrics=sort==='highest_gain'?`${high} AS observed_high_pct,`:
       sort==='lowest_return'?`${low} AS observed_low_pct,`:
       sort==='amount_surge'||sort==='amount_decline'?`${ratio} AS amount_ratio20_sort,`:'';
@@ -379,8 +384,9 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const auditMs=Date.now()-started;
     const result=await client.execute({sql:`${base} SELECT run_id,code,day,signal_names,
       close_price,supply_distance_pct,${(splitCharts||basic)?"json_remove(record_json,'$.chart.bars') AS record_json":"record_json"},${metrics}
-      row_sha256 FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`,
+      row_sha256${combined?',COUNT(*) OVER() AS compact_total':''} FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`,
       args:[...args,full?Math.max(1,n):limit,full?0:(page-1)*limit]});
+    if(combined)n=result.rows.length?Number(result.rows[0].compact_total):await countRows();
     const rowsMs=Date.now()-started-auditMs;
     // Read exact-day audited candles for the ranking universe, in bounded larger batches.
     const candleMatches=new Set<string>();
