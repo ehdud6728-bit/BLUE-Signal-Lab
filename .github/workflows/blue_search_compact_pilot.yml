@@ -55,7 +55,7 @@ jobs:
           node --experimental-strip-types --check src/search-compact-pilot.mts
           node --experimental-strip-types --check src/search-compact-batch.mts
       - name: Verify projection and source hash guards without credentials
-        run: node --test worker/src/search-compact-projection.test.mjs
+        run: node --test worker/src/search-compact-projection.test.mjs worker/src/search-compact-batch-policy.test.mjs
   pilot:
     needs: verify
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'apply'
@@ -124,3 +124,11 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: timeout 3300s node --experimental-strip-types worker/src/search-compact-batch.mts
+      - name: Retain compact batch date report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_COMPACT_BATCH_REPORT
+          path: compact-batch-report.json
+          if-no-files-found: warn
+          retention-days: 14
