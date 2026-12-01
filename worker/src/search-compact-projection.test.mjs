@@ -60,3 +60,20 @@ test('projection supports the other audited failure date without mixing days',()
  assert.equal(validateDay([r],a).rows[0].trade_day,day);
  assert.throws(()=>validateDay([row],a));
 });
+
+import {recoverPilotRead} from './search-compact-transport.mjs';
+test('read-only socket fault is recovered with bounded reconnect',async()=>{
+ let calls=0;const retries=[];
+ const result=await recoverPilotRead({write:false,run:async()=>{if(++calls===1)throw new Error('fetch failed',{cause:{code:'UND_ERR_SOCKET'}});return {rows:[{n:599}]};},reconnect:async n=>{retries.push(n);}});
+ assert.equal(calls,2);assert.deepEqual(retries,[1]);assert.equal(result.rows[0].n,599);
+});
+test('recovery rejects all writes, SQL errors and deadline errors without retry',async()=>{
+ for(const [write,error] of [[true,{code:'UND_ERR_SOCKET'}],[false,{code:'SQLITE_ERROR'}],[false,new Error('SQL_DEADLINE')]]){
+  let calls=0;await assert.rejects(recoverPilotRead({write,run:async()=>{calls++;throw error;},reconnect:async()=>{throw Error('UNEXPECTED_RETRY');}}),e=>e===error);assert.equal(calls,1);
+ }
+});
+test('repeated transport failures terminate after three reads',async()=>{
+ let calls=0;const reconnects=[];const error={code:'ECONNRESET'};
+ await assert.rejects(recoverPilotRead({write:false,run:async()=>{calls++;throw error;},reconnect:async n=>reconnects.push(n)}),e=>e===error);
+ assert.equal(calls,3);assert.deepEqual(reconnects,[1,2]);
+});
