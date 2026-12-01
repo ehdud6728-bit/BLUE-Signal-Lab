@@ -8,7 +8,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [plan, apply]
+        options: [plan, apply, inventory, batch]
         default: plan
         required: true
       search_day:
@@ -20,6 +20,15 @@ on:
         description: 'Apply only: BUILD_SEARCH_PILOT_YYYYMMDD (selected day)'
         type: string
         default: ''
+      from_day:
+        type: string
+        default: '2026-01-01'
+      to_day:
+        type: string
+        default: '2026-12-01'
+      batch_limit:
+        type: string
+        default: '10'
 permissions:
   contents: read
 concurrency:
@@ -44,6 +53,7 @@ jobs:
         run: |
           node --input-type=module -e 'import {createClient as n} from "@libsql/client"; import {createClient as w} from "@libsql/client/web"; if(typeof n!=="function"||typeof w!=="function")process.exit(1)'
           node --experimental-strip-types --check src/search-compact-pilot.mts
+          node --experimental-strip-types --check src/search-compact-batch.mts
       - name: Verify projection and source hash guards without credentials
         run: node --test worker/src/search-compact-projection.test.mjs
   pilot:
@@ -79,3 +89,38 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: timeout 1200s node --experimental-strip-types worker/src/search-compact-pilot.mts
+
+  batch:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'inventory' || inputs.mode == 'batch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Require main and explicit batch authorization
+        env:
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = ehdud6728-bit/BLUE-Signal-Lab
+          test "$GITHUB_REF" = refs/heads/main
+          if [[ "$MODE" = batch ]]; then test "$CONFIRM" = BUILD_COMPACT_BATCH; fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing API dependencies
+        working-directory: worker
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Inventory or build missing audited dates
+        env:
+          COMPACT_MODE: ${{ inputs.mode }}
+          COMPACT_CONFIRM: ${{ inputs.confirm }}
+          COMPACT_FROM: ${{ inputs.from_day }}
+          COMPACT_TO: ${{ inputs.to_day }}
+          COMPACT_LIMIT: ${{ inputs.batch_limit }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: timeout 3300s node --experimental-strip-types worker/src/search-compact-batch.mts
