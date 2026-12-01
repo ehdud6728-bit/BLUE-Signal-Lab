@@ -207,13 +207,13 @@ export default {
         catch{return respond({error:'TURSO_EXIT_STUDY_UNAVAILABLE'},503);}
       }
       if(p==='/api/research/search'&&request.method==='GET'){
-        try{return respond(await tursoResearchSearch(env,u.searchParams));}
+        try{return respond(await tursoResearchSearch(env,u.searchParams,undefined,true));}
         catch(e){if(e instanceof InvalidResearchQuery)return respond({error:e.message},400);
           return respond({error:'TURSO_RESEARCH_UNAVAILABLE',fallback:'D1'},503);}
       }
       if(p==='/api/research/chart'&&request.method==='GET'){
         try{
-          const chart=await tursoResearchChart(env,u.searchParams);
+          const chart=await tursoResearchChart(env,u.searchParams,undefined,true);
           return respond(chart,chart.status==='READY'?200:404);
         }catch(e){if(e instanceof InvalidResearchQuery)return respond({error:e.message},400);
           return respond({error:'TURSO_RESEARCH_CHART_UNAVAILABLE'},503);}
