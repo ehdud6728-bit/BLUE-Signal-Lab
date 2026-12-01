@@ -34,7 +34,7 @@ export function ForwardSymbolResearch({code,day}:{code:string;day:string}){
  const [open,setOpen]=useState(false);const query='?'+new URLSearchParams({code,day}).toString();const {data,status,reload}=useForward(query,open);
  return <details className="fwd-panel fwd-symbol" onToggle={e=>setOpen(e.currentTarget.open)} onClick={e=>e.stopPropagation()}><summary>발견일 전진 성과 · 익절 비교</summary>
  {open&&<><small>{day} · {code} · 포착 이후 첫 시가 기준 (발견가/실제 계좌 수익과 다름)</small><button type="button" onClick={reload}>조회 갱신</button>{status&&<p role="status">{status}</p>}
- {!status&&data&&data.status!=='OK'&&<p>동일 날짜·종목의 확정 저장 자료 없음 (미포착·미도래·미저장 가능). 다른 날짜로 대체하지 않습니다.</p>}
+ {!status&&data&&data.status!=='OK'&&<p>동일 날짜·종목의 확정 성과가 아직 없습니다. 발견일 포착 여부, 성숙 기간, 성과 저장 실행을 확인해야 합니다. 과거 자료를 소급하여 전진 기록으로 만들지 않습니다.</p>}
  {data?.rows?.map((r:any)=><section key={r.horizon}><strong>{r.horizon}일 · {r.status==='OBSERVED'?'관측 완료':'경로 누락'}</strong><small>{r.entry_day} → {r.maturity_day} · {r.coverage==='PARTIAL_SYMBOL_PATHS'?'일부 종목 누락 집계':'경로 확인'}</small>
  {r.status==='OBSERVED'&&<><p>최고 {pct(r.opportunity?.high)} · 최저 {pct(r.opportunity?.low)} · 종가 {pct(r.opportunity?.close)}</p><p>+3% 최초 {r.opportunity?.target_days?.['3']??'미도달'} / +5% 최초 {r.opportunity?.target_days?.['5']??'미도달'} (관측일 순번)</p>
  {['SIGNAL_LOW','ATR14_SMA_1_5'].map(m=>{const z=r.exits?.[m];return <p key={m}>{m==='SIGNAL_LOW'?'신호봉 저가':'ATR 1.5'}: {z?.status==='READY'?['3','5'].map(t=>{const x=z.targets?.[t];return '+'+t+'% '+pct(x?.return_pct)+' ('+(why[x?.reason]??'미확인')+(x?.ambiguous?' · 순서 불명':'')+')'}).join(' / '):'손절 기준 미확인'}</p>})}</>}</section>)}
