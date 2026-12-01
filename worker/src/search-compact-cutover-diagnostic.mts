@@ -17,7 +17,7 @@ const factory=args=>{
   require(/^\s*(SELECT|WITH)\s/i.test(sql)&&!sql.includes(';'),'READ_ONLY_REQUIRED');
   require(++queries<=180&&performance.now()-started<180000,'PREFLIGHT_BUDGET');
   const t=performance.now();let timer;
-  try{return await Promise.race([db.execute(cmd),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('QUERY_DEADLINE')),20000);})]);}
+  try{const result=await Promise.race([db.execute(cmd),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('QUERY_DEADLINE')),20000);})]);log({event:'query_ok',query:queries,kind:sql.includes('page_keys AS MATERIALIZED')?'NARROW_PAGE':sql.includes('compact_count')?'PROOF':'OTHER',ms:Math.round(performance.now()-t),rows:result.rows.length});return result;}
   catch(e){log({event:'query_failed',query:queries,ms:Math.round(performance.now()-t),kind:e?.message==='QUERY_DEADLINE'?'TIMEOUT':'DB_ERROR'});throw Error('PREFLIGHT_DB_FAILED');}
   finally{clearTimeout(timer);}
  },close(){db.close();}};

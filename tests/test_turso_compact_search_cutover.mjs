@@ -74,6 +74,8 @@ test('compact basic range reuses proof ledger and returns exact paginated counts
    assert.equal(x.calls.length,fast.items.length?2:3);
    assert.ok(x.calls[0].includes('compact_count'));
    assert.ok(x.calls[1].includes('COUNT(*) OVER()'));
+   assert.ok(x.calls[1].includes('page_keys AS MATERIALIZED'));
+   assert.ok(x.calls[1].includes('s.source_payload_sha256=p.source_payload_sha256'));
   }
  }finally{x.db.close();}
 });

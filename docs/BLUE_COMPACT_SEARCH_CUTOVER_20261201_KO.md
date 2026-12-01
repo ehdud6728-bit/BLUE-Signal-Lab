@@ -15,3 +15,7 @@
 ## 후속 실데이터 사전검증 — run46655915003
 - 115/115 모듈 테스트 및 dry-run 성공. 11/27 basic 4842ms, evidence 3715ms, 11/30 basic 2415ms, evidence 4924ms; 양일 180봉 chart/rhythm 검증. range 57건 7184ms (audit 4241, rows 2940, rank 3), PREFLIGHT_SPEED_LIMIT. mutations=0, secrets/deploy skipped. AI-only 0건은 검증 당시 결과이며 AI 성과 검증 아님.
 - 후속 개선: 기존 proof 원장 결과 재사용, compact basic만 COUNT(*) OVER()로 전체 count/page 통합. 빈 페이지는 별도 정확한 count 조회. 기존 proof/hash/건수 검증, 원본 경로, 5초/20초 기준 유지. 일반 basic nonempty SQL 4회→2회, empty 3회. 합성 pagination/sort/empty parity 및 호출수 테스트 추가. 실제 DB 속도 개선은 미검증, CI 실행 전. 병합 후 기존 수동 preflight 재실행, 통과 시 배포 및 실제 사용자 화면 확인. 원본 데이터 변경 없음.
+
+## 후속 실측 run46657160013 (PR361)
+- 116/116 테스트 및 dry-run 통과. 첫 11/27 basic 20건 5442ms (audit1534, rows3903, rank2); PREFLIGHT_SPEED_LIMIT, mutations=0, deploy skipped. 나머지 날짜/범위 미실행. 이전과 네트워크 조건이 같다는 증거 없음.
+- 후속 변경: compact basic window/sort에 JSON payload를 넣지 않고 key/hash 및 정렬용 metric만 materialized page_keys에 보존. 페이지에 한하여 exact day/code/row/source hash join으로 원래 compact record 조회. compact에 없는 bars를 json_remove로 재직렬화하지 않음. 기존 proof, count 및 빈 페이지 정확 count 유지. 원본 경로/5초 기준 유지. 사전검증 SQL별 sanitized wall time 로그 추가. CI 및 실 DB 성능 미검증; SQL CPU/네트워크 편차 분리 미완. 새 PR 병합 전 합성 parity 테스트, 병합 후 preflight 및 웹 실측 필요.
