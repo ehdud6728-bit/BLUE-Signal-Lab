@@ -35,6 +35,12 @@ async function main(){
   if(run.status!=='completed'||run.conclusion!=='success'||run.head_branch!=='main')continue;
   const response=await get('/actions/runs/'+run.id+'/artifacts?per_page=100');
   if(!Array.isArray(response.artifacts)||response.total_count>100)throw Error('INVALID_ARTIFACT_RESPONSE');
+  if(!response.artifacts.some(a=>a.name==='BLUE_R10_FORWARD_EVIDENCE')){
+   const jobs=await get('/actions/runs/'+run.id+'/jobs?per_page=100');
+   if(!Array.isArray(jobs.jobs)||jobs.total_count>100)throw Error('INVALID_JOB_RESPONSE');
+   const capture=jobs.jobs.flatMap(j=>j.steps||[]).find(x=>x.name==='Capture and evaluate verified EOD data');
+   if(!capture||capture.conclusion!=='skipped')throw Error('SUCCESSFUL_CAPTURE_ARTIFACT_MISSING');
+  }
   artifacts.set(run.id,response.artifacts);
   prior=selectPrior([run],artifacts);
   if(prior)break;
