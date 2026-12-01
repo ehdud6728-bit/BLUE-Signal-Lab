@@ -42,3 +42,11 @@
  .mobile-results .sr-mobile-observation>summary b{display:block;font-size:12px;margin-left:12px}
  .mobile-results .sr-mobile-observation>.sr-context{margin:5px 0 0}
 }
+
+/* Stock-specific basket action belongs inside the card, not between cards. */
+.mobile-results .r151-mobile-row{grid-template-columns:minmax(0,1fr);gap:0}
+.mobile-results .r151-mobile-row .stock-top{align-items:flex-start}
+.mobile-results .stock-header-actions{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto;min-width:0}
+.mobile-results .stock-header-actions .r151-mobile-add{flex-direction:row;gap:5px;min-height:44px;min-width:76px;padding:5px 9px;font-size:12px;white-space:nowrap;margin:0}
+.mobile-results .stock-header-actions .stock-price{align-items:flex-end}
+.mobile-results .r151-mobile-row .stock-chevron{align-self:center}
