@@ -1,5 +1,5 @@
 import {exactConditionMatch,verifiedCandleFeatures} from './stock-research-reference.ts';
-export type WeeklyRow={pattern:string;group:string;tier:'SHORT_RECOMMENDATION'|'WATCH';n:number;wins:number;stocks:number;dates:number;up_pct:number;mean_pct:number;median_pct:number;baseline_n:number;baseline_up_pct:number;daily:{day:string;n:number;wins:number}[]};
+export type WeeklyRow={pattern:string;group:string;tier:'SHORT_RECOMMENDATION'|'WATCH';n:number;wins:number;stocks:number;dates:number;up_pct:number;mean_pct:number;median_pct:number;baseline_n:number;baseline_up_pct:number|null;daily:{day:string;n:number;wins:number}[]};
 export type WeeklySnapshot={asof:string;signal_days:string[];horizon:3;status:'READY';rows:WeeklyRow[]};
 const dayValid=(d:unknown):d is string=>typeof d==='string'&&/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
 const count=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0;
@@ -11,7 +11,7 @@ export function weeklyMatches(data:unknown,asof:string,day:string,signals:string
  if(x.status!=='READY'||x.asof!==asof||x.horizon!==3||!Array.isArray(x.signal_days)||x.signal_days.length!==5||!x.signal_days.every((d,i)=>dayValid(d)&&d<asof&&(!i||x.signal_days[i-1]<d))||!Array.isArray(x.rows))return null;
  const f=verifiedCandleFeatures(features);
  const valid=(r:WeeklyRow)=>{
-  if(!r||typeof r.pattern!=='string'||!count(r.n)||!r.n||!count(r.wins)||r.wins>r.n||!count(r.stocks)||r.stocks<1||r.stocks>r.n||!count(r.dates)||r.dates<1||r.dates>5||!rate(r.up_pct)||r.up_pct<70||Math.abs(r.up_pct-100*r.wins/r.n)>.00501||!finitePositive(r.mean_pct)||!finitePositive(r.median_pct)||!count(r.baseline_n)||r.baseline_n<30||!rate(r.baseline_up_pct)||r.baseline_up_pct<70)return false;
+  if(!r||typeof r.pattern!=='string'||!count(r.n)||!r.n||!count(r.wins)||r.wins>r.n||!count(r.stocks)||r.stocks<1||r.stocks>r.n||!count(r.dates)||r.dates<1||r.dates>5||!rate(r.up_pct)||r.up_pct<70||Math.abs(r.up_pct-100*r.wins/r.n)>.00501||!finitePositive(r.mean_pct)||!finitePositive(r.median_pct)||!count(r.baseline_n)||!(r.baseline_n===0?r.baseline_up_pct===null:rate(r.baseline_up_pct)))return false;
   if(r.tier!==(r.n>=30&&r.dates>=5&&r.stocks>=10?'SHORT_RECOMMENDATION':'WATCH'))return false;
   const [base,shape,detail,...rest]=r.pattern.split('|');
   if(!/^[A-Z0-9_]+$/.test(base)||rest.length||r.group!==(detail?'detail_rankings':shape?'candle_rankings':'rankings'))return false;
@@ -19,4 +19,10 @@ export function weeklyMatches(data:unknown,asof:string,day:string,signals:string
  };
  const rows=x.rows.filter(r=>valid(r)&&exactConditionMatch(r.pattern,signals,f)).sort((a,b)=>Number(b.tier==='SHORT_RECOMMENDATION')-Number(a.tier==='SHORT_RECOMMENDATION')||b.up_pct-a.up_pct||b.n-a.n||a.pattern.localeCompare(b.pattern));
  return {asof:x.asof,signalDays:x.signal_days,retrospective:day<=asof,rows};
+}
+ 
+/** Exact single-signal highlights only; never promote a compound condition to its base. */
+export function weeklyStrongSignals(data:unknown,asof:string,day:string,signals:string[]){
+ const match=weeklyMatches(data,asof,day,signals,undefined);
+ return new Map((match?.rows||[]).filter(r=>r.group==='rankings'&&r.tier==='SHORT_RECOMMENDATION'&&!r.pattern.includes('|')).map(r=>[r.pattern,r]));
 }
