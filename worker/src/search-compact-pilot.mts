@@ -162,10 +162,11 @@ try{
   rotateClient('web');
   const t=performance.now();
   const actual=await tursoResearchSearch(env,params(opts),remoteFactory());
+  const wallMs=Math.round(performance.now()-t);
   const original=await tursoResearchSearch(env,params(opts),localFactory(local,false));
   assert(comparable(actual)===comparable(original),'REMOTE_SEARCH_PARITY_FAILED');
   const ms=actual.timing_ms.total;timings.push(ms);
-  log({event:'live_search_parity',client:clientKind,wall_ms:Math.round(performance.now()-t),amount_eok:Number(opts.min_amount_eok||0),total:actual.total,returned:actual.items.length,ms,timing_ms:actual.timing_ms});
+  log({event:'live_search_parity',client:clientKind,wall_ms:wallMs,amount_eok:Number(opts.min_amount_eok||0),total:actual.total,returned:actual.items.length,ms,timing_ms:actual.timing_ms});
  }
  assert(auditKey(await sourceAudit())===auditKey(a),'SOURCE_AUDIT_CHANGED');
  const fast=timings.every(x=>x<=5000);
