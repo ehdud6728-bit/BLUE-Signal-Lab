@@ -251,9 +251,11 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   const threshold=intParam(p.get('min_pattern_up')||'70',60,90);
   if(![60,70,80,90].includes(threshold))bad();
   const aiSummary=p.get('ai_summary')==='1',aiOnly=p.get('ai_only')==='1';
+  const basic=p.get('basic')==='1',pageEvidence=p.get('page_evidence')==='1';
+  if(['basic','page_evidence'].some(k=>p.getAll(k).length>1||!['0','1'].includes(p.get(k)??'0'))||basic&&(aiSummary||aiOnly||pageEvidence||p.get('include_classification')==='1'))bad();
   const highlight=p.get('highlight_up')||'70';if(!['off','60','70','80','90'].includes(highlight))bad();
   const floor=intParam(p.get('min_pattern_n')||'8',3,30);if(!FLOOR.has(floor))bad();
-  const sort=(p.get('sort')||'recent').trim();if(!SORT.has(sort))bad();
+  const sort=(p.get('sort')||'recent').trim();if(!SORT.has(sort)||basic&&sort==='recommended')bad();
   const nameArgs=[escapedLike(q),escapedLike(q),escapedLike(q)];
   const filters=['day BETWEEN ? AND ?'];const args:(string|number)[]=[start,end];
   if(runId){filters.push('run_id=?');args.push(runId);}
@@ -342,14 +344,14 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const splitCharts=full&&n>limit;
     const auditMs=Date.now()-started;
     const result=await client.execute({sql:`${base} SELECT run_id,code,day,signal_names,
-      close_price,supply_distance_pct,${splitCharts?"json_remove(record_json,'$.chart.bars') AS record_json":"record_json"},${metrics}
+      close_price,supply_distance_pct,${(splitCharts||basic)?"json_remove(record_json,'$.chart.bars') AS record_json":"record_json"},${metrics}
       row_sha256 FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`,
       args:[...args,full?Math.max(1,n):limit,full?0:(page-1)*limit]});
     const rowsMs=Date.now()-started-auditMs;
     // Read exact-day audited candles for the ranking universe, in bounded larger batches.
     const candleMatches=new Set<string>();
     const candleFeatures=new Map<string,string[]>();
-    const candidates=result.rows.filter(r=>aiSummary||aiOnly||String(r.day)>RECENT_ASOF);
+    const candidates=basic?[]:result.rows.filter(r=>pageEvidence||aiSummary||aiOnly||String(r.day)>RECENT_ASOF);
     for(let i=0;i<candidates.length;i+=200){
       const chunk=candidates.slice(i,i+200);
       const byKey=new Map(chunk.map(r=>[String(r.day)+':'+String(r.code),r]));
@@ -385,6 +387,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       delete extras.rhythm_observation_v1;
       delete extras.recent_candle_match;
       delete extras.audited_candle_features;
+      if(basic)delete extras.stock_card_classification;
       const features=candleFeatures.get(String(r.day)+':'+String(r.code));
       if(features)extras.audited_candle_features=features;
       if(candleMatches.has(String(r.day)+':'+String(r.code)))extras.recent_candle_match='ENV20_BULL_CLOSE_MID_20261123';
@@ -437,14 +440,14 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       }
     }
     const chartMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs;
-    if(p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
+    if(!basic&&p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
     const classificationMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs;
     const capturedAt=new Date().toISOString();
-    for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY');if(rhythm)row.extras.rhythm_observation_v1=rhythm;}
+    if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY');if(rhythm)row.extras.rhythm_observation_v1=rhythm;}
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,page,limit,items:ordered,daily_counts,
-      high_complete:false,timing_ms,
+      high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
       note:'Turso 감사 완료 연구 신호만 조회합니다. 이후 최고·최저가는 현재 저장된 후속 KRX 일봉의 부분 관측이며, 장중 시세가 아닙니다.'};
   },factory);
 }
