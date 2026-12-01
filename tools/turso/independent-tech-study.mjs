@@ -66,11 +66,13 @@ export function summarize(days,prices,states,breadth){
 export async function study(client,source){
  const {verifyIndicatorSnapshot}=await import('./indicator-snapshot-import.mjs');
  need(source.format==='BLUE_TURSO_EXIT_SOURCE_V1'&&source.audits_readback_verified===true,'INDICATOR_COMMON_SOURCE');
+ need(Array.isArray(source.eod_days)&&source.eod_days.every(x=>Number.isSafeInteger(x.expected)&&x.expected>=1700&&x.expected===x.actual),'INDICATOR_COMMON_AUDIT');
  const days=source.eod_days.slice(-28).map(x=>x.day);
  need(days.length&&days.at(-1)===source.asof_day&&JSON.stringify(days)===JSON.stringify([...new Set(days)].sort()),'INDICATOR_DATES');
  const expected=new Map(source.eod_days.map(x=>[x.day,x.expected]));
+ need(expected.size===source.eod_days.length,'INDICATOR_DUPLICATE_EOD_AUDIT');
  const tables=await client.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('blue_indicators_daily_v1','blue_indicators_audit_v1')");
- const report={schema:'BLUE_INDEPENDENT_TECH_STUDY_V1',asof:source.asof_day,days,coverage:[],windows:[],status:'NO_INDICATOR_TABLES',limits:['ELIGIBLE_FULL_MARKET_ONLY','AUDITED_OBSERVATIONS_NOT_PROVEN_CONSECUTIVE_SESSIONS','NO_INDEPENDENT_PRICE_OR_CORPORATE_ACTION_PROOF','CLOSE_KNOWN_NOT_EXECUTED_ENTRY','NO_PROMOTION','MA_TO_UP_NOT_STORED','NO_RAW_ROWS_EXPORTED']};
+ const report={schema:'BLUE_INDEPENDENT_TECH_STUDY_V1',asof:source.asof_day,days,coverage:[],windows:[],status:'NO_INDICATOR_TABLES',limits:['ELIGIBLE_FULL_MARKET_ONLY','CROSS_FLAGS_FROM_EXISTING_SCANNER_NOT_INDEPENDENTLY_RECOMPUTED','AUDITED_OBSERVATIONS_NOT_PROVEN_CONSECUTIVE_SESSIONS','NO_INDEPENDENT_PRICE_OR_CORPORATE_ACTION_PROOF','CLOSE_KNOWN_NOT_EXECUTED_ENTRY','NO_PROMOTION','MA_TO_UP_NOT_STORED','NO_RAW_ROWS_EXPORTED']};
  if(tables.rows.length!==2){report.coverage=days.map(day=>({day,status:'INDICATOR_TABLES_UNAVAILABLE'}));return report}
  const aud=await client.execute({sql:'SELECT trade_day,row_count,matched_stocks,source_payload_sha256,source_audit_sha256 FROM blue_indicators_audit_v1 WHERE trade_day BETWEEN ? AND ? ORDER BY trade_day',args:[days[0],days.at(-1)]});
  const audits=new Map(aud.rows.map(x=>[String(x.trade_day),x]));
