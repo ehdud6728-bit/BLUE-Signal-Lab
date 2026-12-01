@@ -31,3 +31,8 @@
 
 ## 과거 날짜 확대 1단계
 기존 pilot의 날짜 제한만 엄격한 ISO 날짜 검증으로 확장. 명시적 날짜별 승인 및 main 실행, 기존 source audit/hash/독립 EOD/parity/readback/성능 기준, append-only compact 저장 유지. 운영 routing은 27/30 고정 그대로. 최초 추가 후보 2026-11-26 (원본 감사 존재 여부는 실행 시 검증). 기존 byte/row limits 유지; 0 rows 또는 제한 초과는 실패. 새 테스트 작성, CI/실 DB 미실행. 다음: 실제 날짜별 검증 성공 후 audit 목록 기반 batch 및 routing 설계, 신규 수집 자동화. 실제 PWA 확인은 미완료.
+
+## 11/26 실제 생성 검증 run46664135211
+9/9 tests, 185 signals, audited EOD 2658, raw14767639/compact1313144 bytes, 20 conditions/24 pages parity, full readback, projection SHA 4f0e655cd7e88b16301f1f425aecda99b517fe3b9f935359a11182abeebd471e. Live pilot 440/446/734ms. Original unchanged; production routing unchanged. Earlier run46663045785 failed authorization only (day27 vs confirm26).
+## 일괄 생성 2단계
+기존 검증된 pilot subprocess를 재사용; inventory 모드 read-only audited 날짜 및 published/missing/conflict 집계; batch 모드 명시 승인으로 최신 미발행일 최대10개 순차 생성, 35분 시작 예산 및 child timeout, conflict/검증 실패 시 중단. 재실행 시 published는 건너뜀(단, audit 발행 후 속도 실패한 날짜도 published로 분류되므로 routing 활성화 전 별도 성능/동등성 검증 필수). 기본 범위 2026-01-01~2026-12-01은 사용자 전체 범위 확정이 아니라 초기 인벤토리용 선택. DB 원본 수정 금지, routing 27/30 그대로. CI/실행 미검증. 다음 inventory/batch 결과 확인, 전체 routing 별도 PR 및 운영 검증.
