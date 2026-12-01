@@ -382,9 +382,22 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     // Retain the record identity and chart as-of check; retrieve actual bars for the final page.
     const splitCharts=(full&&n>limit)||(compact&&!basic);
     const auditMs=Date.now()-started;
-    const result=await client.execute({sql:`${base} SELECT run_id,code,day,signal_names,
+    // Window/sort only narrow keys, not large JSON payloads. Fetch the compact
+    // record by the exact audited key after pagination; compact already omits bars.
+    const pageSql=combined?`${base}, page_keys AS MATERIALIZED (
+      SELECT day,code,row_sha256,source_payload_sha256,${metrics}
+        COUNT(*) OVER() AS compact_total FROM verified WHERE ${where}
+        ORDER BY ${ordering} LIMIT ? OFFSET ?)
+      SELECT p.*,s.run_id,s.signal_names,s.close_price,s.record_json,
+        json_extract(s.record_json,'$.supply_distance_pct') AS supply_distance_pct
+      FROM page_keys p JOIN blue_search_compact_rows_v1 s
+        ON s.trade_day=p.day AND s.code=p.code AND s.row_sha256=p.row_sha256
+        AND s.source_payload_sha256=p.source_payload_sha256
+      ORDER BY ${ordering.replace(/\bday\b/g,'p.day').replace(/\bcode\b/g,'p.code')}`:
+      `${base} SELECT run_id,code,day,signal_names,
       close_price,supply_distance_pct,${(splitCharts||basic)?"json_remove(record_json,'$.chart.bars') AS record_json":"record_json"},${metrics}
-      row_sha256${combined?',COUNT(*) OVER() AS compact_total':''} FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`,
+      row_sha256 FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`;
+    const result=await client.execute({sql:pageSql,
       args:[...args,full?Math.max(1,n):limit,full?0:(page-1)*limit]});
     if(combined)n=result.rows.length?Number(result.rows[0].compact_total):await countRows();
     const rowsMs=Date.now()-started-auditMs;
