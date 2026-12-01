@@ -28,6 +28,9 @@ def run_task(name, args, output, timeout=900):
     try:
         p=subprocess.run([sys.executable,*map(str,args)], capture_output=True,
                          text=True, timeout=timeout, check=False)
+        for line in p.stdout.splitlines():
+            if line.startswith('BLUE_'):
+                print(line,flush=True)
         if p.returncode:
             return {"name":name,"status":"FAILED","exit_code":p.returncode,
                     "seconds":round(time.monotonic()-start,2)}
