@@ -106,3 +106,34 @@ test('old search response and original basket record remain distinct from correc
  assert.ok(detail.includes('기준 고점 정정 필요'));
  assert.ok(detail.includes('최초 V1 기록 보존'));
 });
+
+test('individual case details agree with actual stored candles',()=>{
+ assert.equal(record.sampleDetails.length,record.sampleDays.length);
+ for(const s of record.sampleDetails){
+  const a=bars.findIndex(x=>x.t===s.day),j=a-record.elapsed;
+  assert.equal(s.highDay,bars[j].t);assert.equal(s.high,bars[j].c);
+  assert.equal(s.close,bars[a].c);assert.equal(s.endDay,bars[a+10].t);
+  assert.deepEqual(s.path,bars.slice(a,a+11).map(x=>100*(x.c/s.close-1)));
+  assert.equal(s.ret3,s.path[3]);assert.equal(s.ret5,s.path[5]);assert.equal(s.ret10,s.path[10]);
+ }
+ const {sampleDetails,priorLowDay,...original}=record;
+ assert.ok(validRhythmRecord(original,day,base));
+ assert.equal(validRhythmRecord({...record,sampleDetails:[{...record.sampleDetails[0],ret3:999},...record.sampleDetails.slice(1)]},day,base),false);
+});
+test('one or two historical cases remain visible without generating a reference band',()=>{
+ let found=false;
+ for(let seed=1;seed<=120&&!found;seed++){
+  let state=seed,c=10000;
+  const input=Array.from({length:180},(_,i)=>{
+   state=(Math.imul(1664525,state)+1013904223)>>>0;
+   c+=Math.floor(state/4294967296*1001)-500;
+   return {t:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:c,h:c+1,l:c-1,c};
+  });
+  const q=create(input,input.at(-1).t,input.at(-1).c);
+  if(q&&q.sampleDays.length>0&&q.sampleDays.length<3){
+   assert.equal(q.band.length,0);assert.equal(q.sampleDetails.length,q.sampleDays.length);
+   assert.ok(validRhythmRecord(q,q.asof,q.baseline));found=true;
+  }
+ }
+ assert.ok(found,'sparse fixture required');
+});
