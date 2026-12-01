@@ -8,7 +8,7 @@ on:
         type: choice
         required: true
         default: plan
-        options: [plan, turso_recent, search_latency]
+        options: [plan, turso_recent, search_latency, search_plan]
       search_day:
         description: 'Existing confirmed research date for search_latency only (YYYY-MM-DD)'
         required: false
@@ -34,28 +34,28 @@ jobs:
         run: |
           test "$GITHUB_REPOSITORY" = 'ehdud6728-bit/BLUE-Signal-Lab'
           test "$GITHUB_REF" = 'refs/heads/main'
-          [[ "$MODE" = 'plan' || "$MODE" = 'turso_recent' || "$MODE" = 'search_latency' ]]
+          [[ "$MODE" = 'plan' || "$MODE" = 'turso_recent' || "$MODE" = 'search_latency' || "$MODE" = 'search_plan' ]]
           echo "BLUE_TURSO_PRIMARY_READINESS mode=$MODE d1_queries=0 mutations=0"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Install Turso client without running package scripts
-        if: inputs.mode != 'search_latency'
+        if: inputs.mode == 'plan' || inputs.mode == 'turso_recent'
         working-directory: tools/turso
         run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Verify bounded audit with synthetic rows only
-        if: inputs.mode != 'search_latency'
+        if: inputs.mode == 'plan' || inputs.mode == 'turso_recent'
         run: node --test tools/turso/primary-readiness-audit.test.mjs
       - name: Produce D1 dependency plan or bounded Turso status
-        if: inputs.mode != 'search_latency'
+        if: inputs.mode == 'plan' || inputs.mode == 'turso_recent'
         env:
           AUDIT_MODE: ${{ inputs.mode }}
           TURSO_DATABASE_URL: ${{ inputs.mode == 'turso_recent' && secrets.TURSO_DATABASE_URL || '' }}
           TURSO_AUTH_TOKEN: ${{ inputs.mode == 'turso_recent' && secrets.TURSO_AUTH_TOKEN || '' }}
         run: node tools/turso/primary-readiness-audit.mjs
       - name: Install deployed API dependencies for search diagnostic
-        if: inputs.mode == 'search_latency'
+        if: inputs.mode == 'search_latency' || inputs.mode == 'search_plan'
         working-directory: worker
         run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Run exact basic and page evidence search (read only)
@@ -65,3 +65,10 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: timeout 180s node --experimental-strip-types worker/src/search-latency-diagnostic.mts
+      - name: Compare actual indexes and audit query plans (read only)
+        if: inputs.mode == 'search_plan'
+        env:
+          SEARCH_DIAG_DAY: ${{ inputs.search_day }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: timeout 180s node worker/src/search-audit-plan.mjs
