@@ -61,3 +61,19 @@ test('missing, stale and altered compact proof fails closed; original chart hash
   await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:days[0][0],page_evidence:'1',min_amount_eok:'300'}),x.factory,true),/CHART_CHANGED/);
  }finally{x.db.close();}
 });
+
+test('compact basic range reuses proof ledger and returns exact paginated counts',async()=>{
+ const x=setup();try{
+  const base={mode:'range',start:days[0][0],end:days[1][0],basic:'1',min_amount_eok:'300',limit:'3'};
+  for(const opts of [{page:'1'},{page:'2'},{page:'3'},{page:'4'},{page:'1',min_amount_eok:'50000'},{page:'1',sort:'amount_surge'},{page:'1',sort:'highest_gain'},{page:'1',sort:'lowest_return'}]){
+   const p=new URLSearchParams({...base,...opts});
+   const raw=await tursoResearchSearch(env,p,x.factory);
+   x.calls.length=0;
+   const fast=await tursoResearchSearch(env,p,x.factory,true);
+   assert.deepEqual(normalized(fast),normalized(raw));
+   assert.equal(x.calls.length,fast.items.length?2:3);
+   assert.ok(x.calls[0].includes('compact_count'));
+   assert.ok(x.calls[1].includes('COUNT(*) OVER()'));
+  }
+ }finally{x.db.close();}
+});
