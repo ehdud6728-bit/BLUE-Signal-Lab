@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {DAY,ROWS,AUDIT,ROW_DDL,HASH_INDEX_DDL,AMOUNT_INDEX_DDL,sha,validateDay,projectRow,mapPilotSql,sameRow} from './search-compact-projection.mjs';
+import {DAY,ROWS,AUDIT,ROW_DDL,HASH_INDEX_DDL,AMOUNT_INDEX_DDL,sha,validCompactDay,validateDay,projectRow,mapPilotSql,sameRow} from './search-compact-projection.mjs';
 function fixture(){
  const raw={trade_day:DAY,code:'005930',run_id:'blue_market_20261127',signal_names:'BB20,ENV20_LOWER_TOUCH',close_price:1000,supply_distance_pct:null,
  extras:{name:'삼성전자',traded_amount_krw:'30000000000',slow_12_5_5_gc:true,ma20:'100',ma40:'200',ma60:'300'},
@@ -76,4 +76,14 @@ test('repeated transport failures terminate after three reads',async()=>{
  let calls=0;const reconnects=[];const error={code:'ECONNRESET'};
  await assert.rejects(recoverPilotRead({write:false,run:async()=>{calls++;throw error;},reconnect:async n=>reconnects.push(n)}),e=>e===error);
  assert.equal(calls,3);assert.deepEqual(reconnects,[1,2]);
+});
+
+test('historical date expansion requires valid exact dates and source identity',()=>{
+ const {raw,row,audit}=fixture(),day='2026-11-26';
+ const next={...raw,trade_day:day,run_id:'blue_market_20261126',chart:{...raw.chart,asof:day,bars:[{t:day,c:raw.close_price,unused:'x'.repeat(1000)}]}};
+ const record_json=JSON.stringify(next),source_payload_sha256=sha(record_json+'\n');
+ const a={...audit,trade_day:day,source_payload_sha256},r={...row,trade_day:day,run_id:next.run_id,record_json,row_sha256:sha(record_json),source_payload_sha256};
+ assert.equal(validateDay([r],a).rows[0].trade_day,day);
+ for(const bad of ['2026-02-30','2026-13-01','2026-1-01','2026-11-26;DROP',''])assert.equal(validCompactDay(bad),false);
+ assert.throws(()=>validateDay([row],a));
 });
