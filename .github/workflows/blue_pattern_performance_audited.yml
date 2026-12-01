@@ -147,8 +147,13 @@ jobs:
           trap 'rm -rf "$private_dir"' EXIT
           chart_args=()
           case "$PRIVATE_CHARTS_MODE" in off) ;; inspect|apply) chart_args=(--private-charts "$private_dir/bundle.json");; *) exit 1;; esac
-          python3 research/pattern_performance_audited.py --input output/pattern/source.json --output output/pattern/all-pattern-selection-report.json --recent-window 28
-          python3 research/pattern_performance_web_snapshot.py --input output/pattern/all-pattern-selection-report.json --output output/pattern/all-pattern-selection.json
+          if [[ -s output/pattern/recent-report.json && -s output/pattern/web-snapshot.json ]]; then
+            cp output/pattern/recent-report.json output/pattern/all-pattern-selection-report.json
+            cp output/pattern/web-snapshot.json output/pattern/all-pattern-selection.json
+          else
+            python3 research/pattern_performance_audited.py --input output/pattern/source.json --output output/pattern/all-pattern-selection-report.json --recent-window 28
+            python3 research/pattern_performance_web_snapshot.py --input output/pattern/all-pattern-selection-report.json --output output/pattern/all-pattern-selection.json
+          fi
           python3 research/pattern_performance_landmark.py --source output/pattern/source.json --snapshot output/pattern/all-pattern-selection.json --out output/pattern/all-pattern-landmark.json "${chart_args[@]}"
           if [[ "$PRIVATE_CHARTS_MODE" != off ]]; then node tools/turso/private-pattern-charts.mjs "$PRIVATE_CHARTS_MODE" "$private_dir/bundle.json"; fi
       - uses: actions/upload-artifact@v4
