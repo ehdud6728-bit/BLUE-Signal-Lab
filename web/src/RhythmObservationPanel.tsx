@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
-import {makeRhythmRecord,compareRhythm,validRhythmRecord,type RhythmRecord,type RhythmComparison} from './rhythm-observation.mjs';
+import {makeRhythmRecord,compareRhythm,validRhythmRecord,type RhythmRecord,type RhythmComparison,type RhythmBar} from './rhythm-observation.mjs';
 import {fetchResearchChartTursoFirst,type ResearchChart} from './turso-research-reader';
 import './rhythm-observation.css';
 
@@ -19,6 +19,22 @@ export async function loadRhythmChart(code:string,day:string):Promise<ResearchCh
  const p=fetchResearchChartTursoFirst(code,day).then(x=>{if(x)rememberRhythmChart(code,day,x);return x;})
  .catch(()=>null).finally(()=>pending.delete(k));
  pending.set(k,p);return p;
+}
+const API=(import.meta.env.VITE_API_BASE||'https://blue-signal-lab-api-v2.ehdud6728.workers.dev').replace(/\/+$/,'');
+type PathReply={status:string;storage:string;code:string;day:string;through:string;asof:string;truncated:boolean;basis:string;bars:RhythmBar[]};
+const pathPending=new Map<string,Promise<PathReply|null>>();
+async function loadRhythmPath(code:string,day:string,through:string):Promise<PathReply|null>{
+ const key=[code,day,through].join(':');
+ const existing=pathPending.get(key);if(existing)return existing;
+ const url=new URL(API+'/api/eod/rhythm-path');
+ url.searchParams.set('code',code);url.searchParams.set('day',day);url.searchParams.set('through',through);
+ const p=fetch(url.toString(),{credentials:'include',cache:'no-store'}).then(async r=>{
+  if(!r.ok)return null;
+  const x=await r.json() as PathReply;
+  if(x.status!=='READY'||x.storage!=='TURSO'||x.code!==code||x.day!==day||x.through!==through||x.basis!=='AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR'||typeof x.truncated!=='boolean'||!Array.isArray(x.bars)||x.bars.length<1||x.bars.length>11||x.bars[0]?.t!==day||x.bars.at(-1)?.t!==x.asof||x.asof>through||(x.truncated&&x.bars.length!==11))return null;
+  return x;
+ }).catch(()=>null).finally(()=>pathPending.delete(key));
+ pathPending.set(key,p);return p;
 }
 const fmt=(n:number|null)=>n===null?'미확인':n.toFixed(2)+'배';
 const money=(n:number)=>Math.round(n).toLocaleString('ko-KR')+'원';
@@ -43,7 +59,7 @@ function RhythmPlot({record,comparison}:{record:RhythmRecord;comparison?:RhythmC
 }
 function RecordBody({record,comparison}:{record:RhythmRecord;comparison?:RhythmComparison|null}){
  const band=record.band.at(-1);
- return <><div className="rhythm-grid"><div><small>평소 대비 상승 속도</small><b>{fmt(record.up)}</b></div><div><small>평소 대비 하락 속도</small><b>{fmt(record.down)}</b></div></div>
+ return <><div className="rhythm-grid"><div><small>평소 대비 상승 속도</small><b>{fmt(record.up)}</b></div><div><small>평소 대비 하락 속도</small><b>{record.down!==null&&record.down<0?'고점 상회':fmt(record.down)}</b></div></div>
  <p className="rhythm-muted">확정 고점 {record.highDay??'미확인'} {record.high===null?'':money(record.high)} · 이전 저점 {record.priorLow===null?'미확인':money(record.priorLow)} · 고점 이후 {record.elapsed??'—'}봉</p>
  <p className="rhythm-muted">저장 {record.bars}봉 · 완료 파동 {record.waveCount}회 · 과거 유사 구간 {record.sampleDays.length}개</p>
  <RhythmPlot record={record} comparison={comparison}/>
@@ -64,24 +80,28 @@ export default function BasketRhythmPanel({code,day,baseline,record,provisional,
  const [open,setOpen]=useState(false),[result,setResult]=useState<{day:string;data:RhythmComparison|null}|null>(null),[loading,setLoading]=useState(false),[retry,setRetry]=useState(0);
  // The observed quote continues to update through the existing basket polling.
  // Request the exact EOD chart only for an expanded row, once per new date.
+ const throughDay=latestDay&&confirmedDay?(latestDay>confirmedDay?latestDay:confirmedDay):(latestDay??confirmedDay);
  useEffect(()=>{
-  if(!active||!open||!saved||!confirmedDay||confirmedDay<=day)return;
+  if(!active||!open||!saved||!saved.band.length||!throughDay||throughDay<=day)return;
   let live=true;setLoading(true);
-  loadRhythmChart(code,confirmedDay).then(chart=>{
-   if(live)setResult({day:confirmedDay,data:chart?compareRhythm(saved,chart.chart.bars,confirmedDay):null});
+  loadRhythmPath(code,day,throughDay).then(path=>{
+   if(!live)return;
+   const q=path?compareRhythm(saved,path.bars,path.asof):null;
+   setResult({day:throughDay,data:q&&path?.truncated?{...q,state:'UNAVAILABLE'}:q});
   }).finally(()=>{if(live)setLoading(false);});
   return()=>{live=false;};
- },[active,open,saved,code,day,confirmedDay,retry]);
- const comp=result?.day===confirmedDay?result?.data??null:null;
+ },[active,open,saved,code,day,throughDay,confirmedDay,retry]);
+ const comp=result?.day===throughDay?result?.data??null:null;
  const status=!saved?'최초 기록 없음':!saved.band.length?'참고 경로 자료 부족':!comp?'후속 확정봉 비교 대기':({UNAVAILABLE:'비교기간 종료 또는 자료 부족',START:'기준일',BELOW:'과거 참고 하단 하회 · 재검토',ABOVE:'과거 참고 상단 상회',WITHIN:'과거 참고 범위 내'} as const)[comp.state];
  return <details className="rhythm-panel" open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>리듬 추적 · {status}</summary>
  {provisional?<p>잠정 발견 기록은 확정 일봉으로 소급 대체하지 않습니다. 최초 리듬 미기록.</p>:!saved?<><p>기존 장바구니는 최초 리듬 기록이 없습니다. 발견일 자료만 복원할 수 있습니다. 복원 시각을 별도 기록합니다.</p><button type="button" disabled={busy} onClick={onCapture}>{busy?'조회 중':'발견일 참고 리듬 복원'}</button></>:<>
  <p className="rhythm-muted">{saved.capture==='AT_ADD'?'장바구니 추가 시 계산':'발견일 자료 사후 복원'} · 기준일 {saved.asof} · 기록 시각 {new Date(saved.capturedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</p>
  <strong className="rhythm-decision">{status}</strong>
  <RecordBody record={saved} comparison={comp}/>
+ {comp&&<p className="rhythm-muted">후속 확정봉 최종 확인 {comp.actual.at(-1)?.day} · 감사 저장봉 기준, 거래일 연속성 미인증</p>}
  {latestPrice!==null&&latestDay&&<p>최근 관측가 {money(latestPrice)} · {latestDay} · {pct(100*(latestPrice/baseline-1))} (장중 포함, 봉 경로 판단과 분리)</p>}
  {loading&&<p>확정 일봉 비교 중…</p>}
- {!loading&&confirmedDay&&confirmedDay>day&&!comp&&<><p>기준일 가격과 연결되는 후속 확정 차트 미확인. 다른 날짜·가격으로 대체하지 않습니다.</p><button type="button" onClick={()=>setRetry(x=>x+1)}>후속 차트 다시 확인</button></>}
+ {!loading&&saved.band.length>0&&throughDay&&throughDay>day&&!comp&&<><p>기준일 가격과 연결되는 후속 확정 차트 미확인. 다른 날짜·가격으로 대체하지 않습니다.</p><button type="button" onClick={()=>setRetry(x=>x+1)}>후속 차트 다시 확인</button></>}
  <p className="rhythm-muted">현재 대응: 참고 경로 관찰 및 진입 근거 재검토. 자동 탈출·매매 판단은 아직 검증되지 않았습니다.</p></>}
  </details>;
 }
