@@ -8,3 +8,5 @@
 .rhythm-sample-details{border-top:1px solid #e3e9f0;padding-top:6px;margin-top:3px;color:#435873}
 .rhythm-sample-details summary{cursor:pointer;font-size:12px;font-weight:700;line-height:1.5}
 .rhythm-sample-details p{font-size:12px;line-height:1.6;margin:5px 0;overflow-wrap:anywhere}
+
+.rhythm-evidence{display:grid;gap:5px;min-width:0}.rhythm-evidence p{font-size:12px;line-height:1.5;margin:3px 0}.rhythm-case-row{border:1px solid #dbe4ef;border-radius:8px;padding:8px;display:grid;gap:4px;min-width:0}.rhythm-case-row small{display:block;overflow-wrap:anywhere}.rhythm-case-returns{display:flex;flex-wrap:wrap;gap:5px 10px;font-size:12px}.rhythm-case-row svg{width:100%;height:auto;max-height:90px}.rhythm-case-row .r1593-delta-up{color:#c44b3c}.rhythm-case-row .r1593-delta-down{color:#296ab9}
