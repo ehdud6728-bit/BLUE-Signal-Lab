@@ -618,15 +618,20 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
      <div className="basket-record-stats r153-price-grid basket-price-focus" aria-label="장바구니 주요 가격 지표">
        <div className="basket-price-high"><span>{it.discovery?'다음 거래일부터 관측 최고가':'검색 이후 관측 최고가'}</span><b>{maxHigh?`${cash(maxHigh)}원`:'—'}</b>
          <small>{maxHigh?<>최고 수익률 <strong className="basket-extreme-up">{pctText(pctChange(maxHigh,it.baseline))}</strong>
-          {' · '}{maxHighDay||''} · {highest?.source==='KRX_VERIFIED_EOD_HIGH'||highest?.source==='KIS_TURSO_DAY_HIGH'?sourceName(highest.source):highest?.source} · 부분 관측</>:pending?'수집 중':'기간 고가 미확인'}</small></div>
+          {' · '}{maxHighDay||''} · 부분</>:pending?'수집 중':'기간 고가 미확인'}</small></div>
        <div className="basket-price-low"><span>{it.discovery?'다음 거래일부터 관측 최저가':'검색 이후 관측 최저가'}</span><b>{minLow?`${cash(minLow)}원`:'—'}</b>
          <small>{minLow?<>최저 수익률 <strong className="basket-extreme-down">{pctText(pctChange(minLow,it.baseline))}</strong>
-          {' · '}{minLowDay||''} · {sourceName(comp?.period_low_source)} · {comp?.low_complete?'확인 구간':'부분 관측'}</>:pending?'수집 중':'기간 저가 미확인'}</small></div>
+          {' · '}{minLowDay||''} · {comp?.low_complete?'확인 구간':'부분'}</>:pending?'수집 중':'기간 저가 미확인'}</small></div>
        <div className="basket-price-recent"><span>최근시세</span><b>{shownRecent?`${cash(shownRecent)}원`:'—'}</b>
-         <small>{shownRecentDay?`${shownRecentDay}${observedAt?' '+observedAt:''} · ${shownSource}`:'후속 시세 미수집'} · 실시간 체결가 아님</small></div>
+         <small>{shownRecentDay?`${shownRecentDay}${observedAt?' '+observedAt:''}`:'후속 시세 미수집'} · 실시간 체결가 아님</small></div>
        <div className="basket-price-return"><span>현재수익률 <small>발견가 기준</small></span><b className={growth==null?'':growth>=0?'basket-rise':'basket-fall'}>{pctText(growth)}</b>
          <small>{maxHigh&&shownRecent?`최고가 대비 ${pctText(pctChange(shownRecent,maxHigh))}`:state}</small></div>
      </div>
+     <details className="price-summary-source" onClick={e=>e.stopPropagation()}><summary>시세 출처 · 확인 범위</summary>
+       <small>최근가: {shownSource} · 실시간 체결가 아님</small>
+       <small>최고가: {highest?.source?sourceName(highest.source):'미확인'} · 부분 관측</small>
+       <small>최저가: {sourceName(comp?.period_low_source)} · {comp?.low_complete?'확인 구간':'부분 관측'}</small>
+     </details>
      <div className="basket-discovery-signals" aria-label="선택 기준일 기술 신호">
        <span className="basket-discovery-signals-title">{it.selectionOrigin==='ANALYSIS'?'분석 기준일 기술 신호':'발견 당시 기술 신호'}</span>
        <div className="basket-discovery-signals-list">{(signalChips.length||it.technicalBadges?.length)?<>
