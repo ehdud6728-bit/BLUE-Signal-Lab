@@ -2,10 +2,8 @@
  * All eligible stocks on verified full-market indicator dates, not search hits.
  * Only aggregated output; no price or raw indicator export.
  */
-import {createClient} from '@libsql/client';
 import {createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
-import {verifyIndicatorSnapshot} from './indicator-snapshot-import.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const need=(ok,reason)=>{if(!ok)throw Error(reason)};
 const H=[1,3,5,10,20];
@@ -66,6 +64,7 @@ export function summarize(days,prices,states,breadth){
  return reports;
 }
 export async function study(client,source){
+ const {verifyIndicatorSnapshot}=await import('./indicator-snapshot-import.mjs');
  need(source.format==='BLUE_TURSO_EXIT_SOURCE_V1'&&source.audits_readback_verified===true,'INDICATOR_COMMON_SOURCE');
  const days=source.eod_days.slice(-28).map(x=>x.day);
  need(days.length&&days.at(-1)===source.asof_day&&JSON.stringify(days)===JSON.stringify([...new Set(days)].sort()),'INDICATOR_DATES');
@@ -110,6 +109,7 @@ export async function study(client,source){
  return report;
 }
 async function main(){
+ const {createClient}=await import('@libsql/client');
  const src=JSON.parse(await readFile(process.argv[2],'utf8'));
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
  need(/^(libsql|https):\/\//.test(url||'')&&authToken,'INDICATOR_CONFIG');
