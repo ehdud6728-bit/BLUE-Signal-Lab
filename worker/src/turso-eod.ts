@@ -93,10 +93,11 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
   today:string,factory?:ClientFactory){
   const pairs=decodePairs(params.get('items')||'',today);
   if(!pairs||!pairs.length)throw new InvalidEodQuery();
+  const includeRhythm=params.get('include_rhythm')==='1';
   return withTurso(env,async client=>{
     const codes=[...new Set(pairs.map(p=>p.code))];
     const earliest=pairs.reduce((a,b)=>a<b.day?a:b.day,pairs[0].day);
-    const result=await client.execute({sql:`SELECT e.trade_day,e.code,e.close,e.high,e.low
+    const result=await client.execute({sql:`SELECT e.trade_day,e.code,e.close,e.high,e.low${includeRhythm?',e.open,e.market':''}
       FROM blue_eod_daily_v1 e
       JOIN blue_eod_ingest_audit_v1 a ON a.trade_day=e.trade_day AND a.row_count>=1700
       WHERE e.code IN (${codes.map(()=>'?').join(',')}) AND e.trade_day>=?
@@ -119,6 +120,36 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         !Number.isSafeInteger(low)||low<=0||low>close)throw Error('TURSO_EOD_COMPARE_INVALID_PRICE');
       const rows=byCode.get(code)||[];rows.push({day,close,high,low});byCode.set(code,rows);
     }
+    // Optional basket-only path: one audit-calendar read per existing batch.
+    // Failure must not hide the already verified price comparison.
+    let rhythmDays:string[]|null=null;
+    const rhythmRows=new Map<string,typeof result.rows>();
+    if(includeRhythm){
+      try{
+        const a=await client.execute({sql:`SELECT trade_day AS day FROM blue_eod_ingest_audit_v1
+          WHERE row_count>=1700 AND trade_day>=? AND trade_day<=?
+          ORDER BY trade_day ASC LIMIT 501`,args:[earliest,today]});
+        const days=a.rows.map(x=>String(x.day));
+        if(days.length<=500&&days.every((d,i)=>validDay(d)&&d>=earliest&&d<=today&&(i===0||days[i-1]<d))){
+          rhythmDays=days;
+          for(const x of result.rows){const key=String(x.code)+':'+String(x.trade_day);const group=rhythmRows.get(key)||[];group.push(x);rhythmRows.set(key,group);}
+        }
+      }catch{/* Optional reference path remains unavailable. */}
+    }
+    const rhythmPath=(code:string,day:string)=>{
+      if(!rhythmDays)return null;
+      const days=rhythmDays.filter(d=>d>=day).slice(0,12);
+      if(!days.length||days[0]!==day)return null;
+      let market='';const bars=[];
+      for(const t of days.slice(0,11)){
+        const rows=rhythmRows.get(code+':'+t);
+        if(!rows||rows.length!==1)return null;
+        const x=rows[0],m=String(x.market),o=Number(x.open),h=Number(x.high),l=Number(x.low),c=Number(x.close);
+        if(!['KOSPI','KOSDAQ'].includes(m)||(market&&market!==m)||![o,h,l,c].every(n=>Number.isSafeInteger(n)&&n>0)||h<Math.max(o,l,c)||l>Math.min(o,h,c))return null;
+        market=m;bars.push({t,o,h,l,c});
+      }
+      return {basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR',asof:bars[bars.length-1].t,truncated:days.length===12,bars};
+    };
     type QuoteSnapshot={day:string;price:number;high:number;low:number;at:string;market:string};
     const quotesByCode=new Map<string,QuoteSnapshot[]>();
     for(const r of snapshots.rows){
@@ -197,8 +228,9 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         low_coverage_to:observedDays.at(-1)??null,
         // Import range is currently short; it cannot establish complete
         // coverage for arbitrary older local basket discovery dates.
-        high_complete:false,low_complete:false} satisfies PriceCompareRow & {
-          high_coverage_from:string|null;low_coverage_from:string|null};
+        high_complete:false,low_complete:false,
+        ...(includeRhythm?{rhythm_path:rhythmPath(code,day)}:{})} satisfies PriceCompareRow & {
+          high_coverage_from:string|null;low_coverage_from:string|null;rhythm_path?:ReturnType<typeof rhythmPath>};
     });
     const hasSavedQuotes=[...quotesByCode.values()].some(rows=>rows.length>0);
     return {status:'OK',storage:'TURSO',
