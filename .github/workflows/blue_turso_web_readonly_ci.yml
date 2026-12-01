@@ -50,6 +50,8 @@ on:
       - 'web/src/TursoProvisionalToday.tsx'
       - 'web/src/turso-provisional-today.css'
       - 'tests/test_turso_research_api.mjs'
+      - 'tests/test_turso_compact_search_cutover.mjs'
+      - 'worker/src/search-compact-cutover-diagnostic.mts'
       - 'tests/test_turso_basket_prices.mjs'
       - 'tests/test_turso_research_reader.mjs'
       - 'tests/test_turso_research_request.mjs'
@@ -96,6 +98,10 @@ jobs:
         run: npm install --no-package-lock --no-audit --no-fund
       - name: Verify Turso-first browser API read contracts (no credentials)
         run: node --experimental-strip-types --test tests/test_compact_research_summary.mjs tests/test_moving_average_summary.mjs tests/test_stock_card_classification_reader.mjs tests/test_exploratory_search_tip.mjs tests/test_research_gold_highlight.mjs tests/test_stock_research_reference.mjs tests/test_stock_research_synthesis.mjs tests/test_stock_observation_context.mjs tests/test_combined_pattern_match.mjs tests/test_turso_research_reader.mjs tests/test_turso_research_api.mjs tests/test_turso_private_combined_cases.mjs tests/test_turso_research_request.mjs tests/test_turso_research_request_route.mjs tests/test_turso_research_progress.mjs tests/test_turso_basket_browser.mjs tests/test_turso_tracking_registry.mjs tests/test_basket_tracking_limits.mjs tests/test_basket_compact_actions.mjs tests/test_basket_immediate_quick_add.mjs tests/test_turso_basket_prices.mjs tests/test_turso_provisional_search.mjs tests/test_turso_market_rotation.mjs tests/test_basket_top_basis.mjs tests/test_stop_loss_r15107.mjs tests/test_basket_observed_low.mjs tests/test_turso_market_ai.mjs tests/test_turso_forward_view.mjs
+      - name: Verify compact routing, source proof and original chart parity (no credentials)
+        run: |
+          node --experimental-strip-types --test tests/test_turso_compact_search_cutover.mjs
+          node --experimental-strip-types --check worker/src/search-compact-cutover-diagnostic.mts
       - name: Verify exact search date response scope (no credentials)
         run: node --experimental-strip-types --test tests/test_search_date_scope.mjs
       - name: Verify weekly pattern card matching (no credentials)
