@@ -16,6 +16,7 @@ on:
   pull_request:
     paths:
       - 'tools/turso/private-pattern-charts*'
+      - 'tools/turso/independent-tech-study*'
       - 'research/pattern_performance*.py'
       - 'research/pattern_entry_timing.py'
       - 'research/price_path_readiness.py'
@@ -30,7 +31,7 @@ concurrency:
 jobs:
   study:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - name: Offline price-path readiness and metric test
@@ -45,6 +46,10 @@ jobs:
           node --test tools/turso/private-pattern-charts.test.mjs
       - name: Weekly mature-window test
         run: python3 research/test_pattern_performance_weekly.py
+      - name: Parallel research and independent technical cohort tests
+        run: |
+          python3 research/test_pattern_performance_parallel.py
+          node --test tools/turso/independent-tech-study.test.mjs
       - name: Recommendation threshold test
         run: python3 research/test_pattern_performance_web_snapshot.py
       - name: Web export and change history test
@@ -84,14 +89,42 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts --no-package-lock
           cd ../..
           node tools/turso/pattern-exit-export.mjs --mode=study --sessions="$SESSIONS" --out=output/pattern/source.json
-          python3 research/price_path_readiness.py --source output/pattern/source.json --output output/pattern/price-path-readiness.json
-          python3 research/pattern_performance_audited.py --input output/pattern/source.json --output output/pattern/report.json
-          python3 research/pattern_performance_windows.py --input output/pattern/source.json --output output/pattern/windows.json
-          python3 research/pattern_performance_market_regime.py --input output/pattern/source.json --output output/pattern/market-regime.json
-          python3 research/pattern_performance_structure.py --input output/pattern/source.json --output output/pattern/price-structure.json
-          python3 research/pattern_performance_discovery.py --input output/pattern/source.json --output output/pattern/discovery.json
-          python3 research/pattern_performance_high_returns.py --input output/pattern/source.json --output output/pattern/high-return-profiles.json
-          python3 research/pattern_performance_high_returns_audit.py --source output/pattern/source.json --report output/pattern/high-return-profiles.json --output output/pattern/high-return-audit.json
+          python3 research/pattern_performance_parallel.py --source output/pattern/source.json --out output/pattern --workers 2
+      - name: Independent full-market technical signal research (manual)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
+        continue-on-error: true
+        timeout-minutes: 18
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          mkdir -p output/pattern
+          if [[ ! -s output/pattern/source.json ]]; then
+            printf '%s\n' '{"status":"BLOCKED_BY_COMMON_SOURCE"}' > output/pattern/independent-tech.json
+            exit 1
+          fi
+          if ! node tools/turso/independent-tech-study.mjs output/pattern/source.json output/pattern/independent-tech.json; then
+            printf '%s\n' '{"status":"FAILED_READ_OR_VALIDATION"}' > output/pattern/independent-tech.json
+            echo "::warning::Independent technical research failed; existing research remains separate"
+            exit 1
+          fi
+      - name: Preserve independent and parallel research summaries
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_PARALLEL_RESEARCH
+          path: |
+            output/pattern/parallel-study-manifest.json
+            output/pattern/independent-tech.json
+            output/pattern/report.json
+            output/pattern/windows.json
+            output/pattern/market-regime.json
+            output/pattern/price-structure.json
+            output/pattern/discovery.json
+            output/pattern/high-return-profiles.json
+            output/pattern/high-return-audit.json
+            output/pattern/price-path-readiness.json
+          if-no-files-found: warn
       - name: Generate short-window web snapshot candidate
         if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || github.event_name == 'schedule')
         run: |
@@ -114,8 +147,13 @@ jobs:
           trap 'rm -rf "$private_dir"' EXIT
           chart_args=()
           case "$PRIVATE_CHARTS_MODE" in off) ;; inspect|apply) chart_args=(--private-charts "$private_dir/bundle.json");; *) exit 1;; esac
-          python3 research/pattern_performance_audited.py --input output/pattern/source.json --output output/pattern/all-pattern-selection-report.json --recent-window 28
-          python3 research/pattern_performance_web_snapshot.py --input output/pattern/all-pattern-selection-report.json --output output/pattern/all-pattern-selection.json
+          if [[ -s output/pattern/recent-report.json && -s output/pattern/web-snapshot.json ]]; then
+            cp output/pattern/recent-report.json output/pattern/all-pattern-selection-report.json
+            cp output/pattern/web-snapshot.json output/pattern/all-pattern-selection.json
+          else
+            python3 research/pattern_performance_audited.py --input output/pattern/source.json --output output/pattern/all-pattern-selection-report.json --recent-window 28
+            python3 research/pattern_performance_web_snapshot.py --input output/pattern/all-pattern-selection-report.json --output output/pattern/all-pattern-selection.json
+          fi
           python3 research/pattern_performance_landmark.py --source output/pattern/source.json --snapshot output/pattern/all-pattern-selection.json --out output/pattern/all-pattern-landmark.json "${chart_args[@]}"
           if [[ "$PRIVATE_CHARTS_MODE" != off ]]; then node tools/turso/private-pattern-charts.mjs "$PRIVATE_CHARTS_MODE" "$private_dir/bundle.json"; fi
       - uses: actions/upload-artifact@v4
