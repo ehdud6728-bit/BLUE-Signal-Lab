@@ -36,7 +36,7 @@ function makeRhythmRecord(bars,day,baseline,capturedAt,capture){
  }
  // Exploratory analogue only: prior confirmed highs at the same elapsed
  // stored-bar offset and same side of high; outcomes never used to select.
- const paths=[],sampleDays=[],elapsed=h===undefined?null:i-h;
+ const paths=[],sampleDays=[],sampleDetails=[],elapsed=h===undefined?null:i-h;
  if(elapsed!==null&&up!==null&&down!==null){
   let nextStart=i;
   for(const [j,t] of [...piv].reverse()){
@@ -45,12 +45,15 @@ function makeRhythmRecord(bars,day,baseline,capturedAt,capture){
    if(a+10>=nextStart||a+10>i||Math.sign(c[a]-c[j])!==Math.sign(c[i]-c[h]))continue;
    // At the analogue's own date, only pivots confirmed by that date are known.
    if(piv.some(([q,kind])=>kind==="H"&&j<q&&q<=a-3))continue;
-   paths.push(c.slice(a,a+11).map(x=>100*(x/c[a]-1)));sampleDays.push(b[a].t);nextStart=a;
+   const path=c.slice(a,a+11).map(x=>100*(x/c[a]-1));
+   paths.push(path);sampleDays.push(b[a].t);
+   sampleDetails.push({day:b[a].t,highDay:b[j].t,high:c[j],close:c[a],endDay:b[a+10].t,relativeHigh:100*(c[a]/c[j]-1),ret3:path[3],ret5:path[5],ret10:path[10],path});
+   nextStart=a;
    if(paths.length===5)break;
   }
  }
  const band=paths.length>=3?Array.from({length:11},(_,k)=>{const v=paths.map(p=>p[k]);return {step:k,low:Math.min(...v),mid:median(v),high:Math.max(...v)}}):[];
- return {version:2,asof:day,baseline,capturedAt,capture,bars:b.length,source:"STORED_EOD_UNADJUSTED",waveCount:waves.length,up,down,highDay:h===undefined?null:b[h].t,high:h===undefined?null:c[h],priorLow:l===undefined?null:c[l],elapsed,sampleDays,band};
+ return {version:2,asof:day,baseline,capturedAt,capture,bars:b.length,source:"STORED_EOD_UNADJUSTED",waveCount:waves.length,up,down,highDay:h===undefined?null:b[h].t,high:h===undefined?null:c[h],priorLow:l===undefined?null:c[l],elapsed,sampleDays,band,sampleDetails,priorLowDay:l===undefined?null:b[l].t};
 }
 
 function validRhythmRecord(x,day,baseline){
@@ -58,6 +61,11 @@ function validRhythmRecord(x,day,baseline){
  if(!(x.up===null&&x.down===null)&&!(positive(x.up)&&Number.isFinite(x.down)))return false;
  if(x.highDay!==null&&(!validDay(x.highDay)||x.highDay>=day)||x.high!==null&&!positive(x.high)||x.priorLow!==null&&!positive(x.priorLow)||x.elapsed!==null&&(!Number.isInteger(x.elapsed)||x.elapsed<3||x.elapsed>56))return false;
  if(!Array.isArray(x.sampleDays)||x.sampleDays.length>5||new Set(x.sampleDays).size!==x.sampleDays.length||!x.sampleDays.every(t=>validDay(t)&&t<day)||!Array.isArray(x.band))return false;
+ if(x.priorLowDay!==undefined&&x.priorLowDay!==null&&(!validDay(x.priorLowDay)||!x.highDay||x.priorLowDay>=x.highDay))return false;
+ if(x.sampleDetails!==undefined){
+  if(!Array.isArray(x.sampleDetails)||x.sampleDetails.length!==x.sampleDays.length)return false;
+  if(!x.sampleDetails.every((v,i)=>v&&v.day===x.sampleDays[i]&&validDay(v.highDay)&&v.highDay<v.day&&validDay(v.endDay)&&v.endDay>v.day&&v.endDay<x.asof&&positive(v.high)&&positive(v.close)&&Number.isFinite(v.relativeHigh)&&Math.abs(v.relativeHigh-100*(v.close/v.high-1))<1e-8&&Array.isArray(v.path)&&v.path.length===11&&v.path[0]===0&&v.path.every(n=>Number.isFinite(n)&&n>-100)&&v.ret3===v.path[3]&&v.ret5===v.path[5]&&v.ret10===v.path[10]))return false;
+ }
  if(x.band.length===0)return x.sampleDays.length<3;
  if(x.band.length!==11||x.sampleDays.length<3||x.up===null||x.down===null)return false;
  return x.band.every((v,i)=>v&&v.step===i&&[v.low,v.mid,v.high].every(n=>Number.isFinite(n)&&n>-100)&&v.low<=v.mid&&v.mid<=v.high&&(i!==0||v.low===0&&v.mid===0&&v.high===0));
