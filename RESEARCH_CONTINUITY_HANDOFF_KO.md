@@ -240,3 +240,6 @@ verify_and_deploy job142753047535 success. Gateway Node tests17/17, API dry-run,
 
 ## 경량화 배치 오류 격리 실제 검증 — run46683356405 (2026-12-02 KST)
 PR367 적용 후 verify job142770523143 12/12 통과. batch job142770807568: 초기46일, published9, missing33, blocked4(11/10,13,16,17 각각 관측수50 불일치). 정상 10일 11/12(122),11/11(283),11/09(155),11/06(302),11/05(176),11/04(212),11/03(104),11/02(235),10/30(128),10/29(116) 모두 PILOT_PARITY_AND_SPEED_PASSED 및 day_complete, failed=[], fatal=null. 누적19/46, 정상 미처리23, 격리4. blocked 존재에 따른 의도된 exit1, 신규 실패 아님. 결과 artifact15507961587 SHA256 e5a3c2c611f004ba633ba7a78703e224babad7cf36905949e81f4e07151fc135 업로드 로그 확인(내부 ZIP 별도 열람 없음). 운영 routing 변경 없음. 동일 설정 batch 10 재실행(정상23일은 최소3회 필요), 4일 원본 복구 별도. 이번 링크는 PR368 통합 연구 실행이 아님. 연구 결과 별도 확인 필요.
+
+## 경량화 후속 배치 — run46685426925 (2026-12-02 KST)
+verify142777973767 12/12 pass. batch142778220834: 시작 published19/missing23/blocked4, 10/28,27,26,23,22,21,20,19,16,15 모두 PILOT_PARITY_AND_SPEED_PASSED (1833 아닌 이번 1908행), 원본144441909 bytes→12553915 bytes, 300억 검색453~682ms, 전체 첫 페이지593~808ms, 각 20개 조건 검증. 누적29/46, 정상 미처리13, 기존 4일 격리 유지, failed=[] fatal=null. blocked에 따른 의도된 exit1. artifact15508731845 SHA256 71de9ea287f312362f13a31980b1e3fc5fa368445103c9037963b18cdde56640 (metadata 확인, ZIP 내부 미열람). 운영 routing 변경 없음. 동일 배치 최대10으로 2회 더 실행하면 현재 정상 후보13일 처리 가능(새 오류 없을 경우). 통합 연구 별도 실행 확인 필요.
