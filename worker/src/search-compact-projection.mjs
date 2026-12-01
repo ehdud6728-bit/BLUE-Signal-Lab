@@ -3,6 +3,11 @@ import {createHash} from 'node:crypto';
 export const VERSION='BLUE_SEARCH_COMPACT_V1';
 export const DAY='2026-11-27';
 export const PILOT_DAYS=['2026-11-27','2026-11-30'];
+export function validCompactDay(day){
+ if(typeof day!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(day))return false;
+ const d=new Date(day+'T00:00:00Z');
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===day;
+}
 export const ROWS='blue_search_compact_rows_v1';
 export const AUDIT='blue_search_compact_audit_v1';
 export const ROW_DDL=`CREATE TABLE IF NOT EXISTS ${ROWS} (
@@ -44,7 +49,7 @@ function compactSetup(s){
  return out;
 }
 export function projectRow(row,audit){
- const day=audit.trade_day;assert(PILOT_DAYS.includes(day),'PILOT_DAY_NOT_ALLOWED');
+ const day=audit.trade_day;assert(validCompactDay(day),'PILOT_DAY_NOT_ALLOWED');
  const raw=String(row.record_json);
  assert(HASH.test(String(row.row_sha256))&&sha(raw)===row.row_sha256,'SOURCE_ROW_HASH_MISMATCH');
  assert(row.source_payload_sha256===audit.source_payload_sha256,'SOURCE_PAYLOAD_REFERENCE_MISMATCH');
@@ -67,7 +72,7 @@ export function projectRow(row,audit){
   row_sha256:row.row_sha256,source_payload_sha256:row.source_payload_sha256,record_json:compact,compact_sha256:sha(compact)};
 }
 export function validateDay(rows,audit){
- assert(PILOT_DAYS.includes(audit.trade_day)&&HASH.test(String(audit.source_payload_sha256))&&HASH.test(String(audit.source_audit_sha256))&&
+ assert(validCompactDay(audit.trade_day)&&HASH.test(String(audit.source_payload_sha256))&&HASH.test(String(audit.source_audit_sha256))&&
   Number.isSafeInteger(Number(audit.row_count))&&Number(audit.row_count)>0&&Number(audit.row_count)<=2000&&
   rows.length===Number(audit.row_count)&&Number(audit.observed_stocks)>=1700,'INVALID_SOURCE_AUDIT');
  let prior='',events=0,bytes=0;const payload=createHash('sha256');

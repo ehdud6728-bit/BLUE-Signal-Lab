@@ -28,3 +28,6 @@
 
 ## 실제 운영 API 배포 성공 run46660621144
 - 2026-12-01 22:51:30 KST deploy success, Worker blue-signal-lab-api-v2 version abe774e9-e690-41ae-b879-bc3cdaa3d29b. 116/116 tests, dry-run, 50 read queries, preflight passed, mutations=0 during preflight. Secrets installation and deploy steps success; original DB unchanged. 27/30 basic 4499/2278ms; evidence 4930/5926ms; recommended 3186/2336ms; AI-only 2892/2216ms (0 matches both); amount sort 1500/1160ms; range 57 rows 2584ms. 180-bar original chart/rhythm sampled on both days. All preflight thresholds passed. Existing 27/30-only routing and outside range fallback unchanged. No deletion/recollection. Next verify actual authenticated web/PWA date, counts, charts, AI/filter/pagination, search latency; separate Cloudflare deployment from end-user verification. Wider historical compact publication and automatic new-day generation remain unimplemented. Do not expand routing until real web verification and audited per-day publication.
+
+## 과거 날짜 확대 1단계
+기존 pilot의 날짜 제한만 엄격한 ISO 날짜 검증으로 확장. 명시적 날짜별 승인 및 main 실행, 기존 source audit/hash/독립 EOD/parity/readback/성능 기준, append-only compact 저장 유지. 운영 routing은 27/30 고정 그대로. 최초 추가 후보 2026-11-26 (원본 감사 존재 여부는 실행 시 검증). 기존 byte/row limits 유지; 0 rows 또는 제한 초과는 실패. 새 테스트 작성, CI/실 DB 미실행. 다음: 실제 날짜별 검증 성공 후 audit 목록 기반 batch 및 routing 설계, 신규 수집 자동화. 실제 PWA 확인은 미완료.
