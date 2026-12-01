@@ -1,16 +1,18 @@
 /** Explicit pilot only. Reads immutable originals, writes only isolated pilot tables.
  * Existing search function is exercised against original and compact data.
  */
-import {createClient} from '@libsql/client/web';
+import {createClient as createNodeClient} from '@libsql/client';
+import {createClient as createWebClient} from '@libsql/client/web';
 import {DatabaseSync} from 'node:sqlite';
 import {tursoResearchSearch} from './turso-research.ts';
 import {DAY as DEFAULT_DAY,PILOT_DAYS,VERSION,ROWS,AUDIT,ROW_DDL,AUDIT_DDL,HASH_INDEX_DDL,AMOUNT_INDEX_DDL,COLUMNS,sha,assert,validateDay,sameRow,mapPilotSql} from './search-compact-projection.mjs';
-const url=process.env.TURSO_DATABASE_URL||'',authToken=process.env.TURSO_AUTH_TOKEN||'';
+const url=(process.env.TURSO_DATABASE_URL||'').trim(),authToken=(process.env.TURSO_AUTH_TOKEN||'').trim();
 const DAY=process.env.PILOT_DAY||DEFAULT_DAY;
-assert(PILOT_DAYS.includes(DAY)&&process.env.PILOT_CONFIRM==='BUILD_SEARCH_PILOT_'+DAY.replaceAll('-','')&&url&&authToken,'PILOT_AUTH_REQUIRED');
+assert(PILOT_DAYS.includes(DAY)&&process.env.PILOT_CONFIRM==='BUILD_SEARCH_PILOT_'+DAY.replaceAll('-','')&&/^(libsql|https):\/\//.test(url)&&authToken,'PILOT_AUTH_REQUIRED');
 const env={TURSO_DATABASE_URL:url,TURSO_AUTH_TOKEN:authToken};
-let client=createClient({url,authToken,intMode:'string'});
-function rotateClient(){try{client.close();}catch{}client=createClient({url,authToken,intMode:'string'});}
+let client=createNodeClient({url,authToken,intMode:'string'});
+let clientKind='node';
+function rotateClient(kind='node'){try{client.close();}catch{}clientKind=kind;client=(kind==='web'?createWebClient:createNodeClient)({url,authToken,intMode:'string'});}
 const log=x=>console.log('BLUE_SEARCH_PILOT '+JSON.stringify(x));
 const started=performance.now(),sourceCols=COLUMNS.filter(k=>k!=='compact_sha256').join(',');
 const sourceAuditSql='SELECT trade_day,row_count,observed_stocks,signal_events,source_payload_sha256,source_audit_sha256 FROM blue_research_signal_audit_v1 WHERE trade_day=?';
@@ -24,10 +26,11 @@ async function execute(stage,sql,args=[],write=false){
  assert(write?allowed:readOnly(sql),'PILOT_SQL_DENIED');
  assert(performance.now()-started<1_050_000,'PILOT_TOTAL_DEADLINE');
  const t=performance.now();let timer;
+ if(write)assert(clientKind==='node','WRITE_REQUIRES_NODE_CLIENT');
  try{
   const out=await Promise.race([client.execute({sql,args}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('SQL_DEADLINE')),30000)})]);
   return {rows:out.rows,ms:Math.round(performance.now()-t)};
- }catch(e){const code=e?.code??e?.cause?.code;log({stage,event:'failed',ms:Math.round(performance.now()-t),kind:e?.message==='SQL_DEADLINE'?'TIMEOUT':'DB_ERROR',code:typeof code==='string'&&/^[A-Z0-9_]{1,64}$/.test(code)?code:null});throw Error('PILOT_SQL_FAILED');}
+ }catch(e){const code=e?.code??e?.cause?.code;log({stage,client:clientKind,event:'failed',ms:Math.round(performance.now()-t),kind:e?.message==='SQL_DEADLINE'?'TIMEOUT':'DB_ERROR',code:typeof code==='string'&&/^[A-Z0-9_]{1,64}$/.test(code)?code:null});throw Error('PILOT_SQL_FAILED');}
  finally{clearTimeout(timer);}
 }
 async function sourceAudit(){
@@ -87,9 +90,20 @@ const scenarios=[
 ];
 let local;
 try{
- log({event:'start',day:DAY,version:VERSION});
+ log({event:'start',day:DAY,version:VERSION,writer:'@libsql/client',reader_benchmark:'@libsql/client/web',url_scheme:url.startsWith('libsql:')?'libsql':'https'});
  const a=await sourceAudit(),expected=Number(a.row_count);
  assert(Number.isSafeInteger(expected)&&expected>0&&expected<=2000,'SOURCE_COUNT_LIMIT');
+ // Schema only: fail early before rereading 48 MB. No original table is touched.
+ // Previously verified 11/27 source/parity; for both dates row insertion remains gated below.
+ const existingSchema=await execute('schema_before',"SELECT type,name,tbl_name FROM sqlite_master WHERE name IN (?,?,?,?) ORDER BY name",[ROWS,AUDIT,'blue_search_compact_day_hash_v1','blue_search_compact_day_amount_v1']);
+ log({event:'schema_before',objects:existingSchema.rows.map(r=>({type:String(r.type),name:String(r.name)}))});
+ for(const [stage,ddl] of [['create_compact_rows',ROW_DDL],['create_compact_audit',AUDIT_DDL],['create_hash_index',HASH_INDEX_DDL],['create_amount_index',AMOUNT_INDEX_DDL]]){
+  const result=await execute(stage,ddl,[],true);log({event:'schema_step_done',stage,ms:result.ms,client:clientKind});
+ }
+ const schemaAfter=await execute('schema_after',"SELECT type,name,tbl_name FROM sqlite_master WHERE name IN (?,?,?,?) ORDER BY name",[ROWS,AUDIT,'blue_search_compact_day_hash_v1','blue_search_compact_day_amount_v1']);
+ const expectedObjects=new Map([[ROWS,['table',ROWS]],[AUDIT,['table',AUDIT]],['blue_search_compact_day_hash_v1',['index',ROWS]],['blue_search_compact_day_amount_v1',['index',ROWS]]]);
+ assert(schemaAfter.rows.length===4&&schemaAfter.rows.every(r=>expectedObjects.has(r.name)&&expectedObjects.get(r.name)[0]===r.type&&expectedObjects.get(r.name)[1]===r.tbl_name),'PILOT_SCHEMA_READBACK_FAILED');
+ log({event:'schema_verified',objects:4});
  const raw=await readPages('blue_research_signals_v1',sourceCols,5,expected);
  const projection=validateDay(raw,a);
  assert(auditKey(await sourceAudit())===auditKey(a),'SOURCE_AUDIT_CHANGED');
@@ -114,13 +128,9 @@ try{
   log({event:'local_parity',scenario:name,total});
  }
  log({event:'local_parity_complete',scenarios:scenarios.length,pages});
- // Only now create the isolated tables. No writes to the source or original indexes.
- // The previous pilot failed immediately after an idle local parity phase (socket error).
- // Start a fresh connection for DDL; no blind retry of ambiguous writes.
- rotateClient();
- await execute('create_compact_rows',ROW_DDL,[],true);await execute('create_compact_audit',AUDIT_DDL,[],true);
- await execute('create_hash_index',HASH_INDEX_DDL,[],true);
- await execute('create_amount_index',AMOUNT_INDEX_DDL,[],true);
+ // Only now insert verified rows. Recheck the source audit after local work.
+ rotateClient('node');
+ assert(auditKey(await sourceAudit())===auditKey(a),'SOURCE_AUDIT_CHANGED');
  const expectedRows=new Map(projection.rows.map(x=>[x.code,x]));
  const before=await readPages(ROWS,COLUMNS.join(','),20,expected);
  assert(before.every(x=>expectedRows.has(x.code)&&sameRow(x,expectedRows.get(x.code))),'PILOT_EXISTING_ROW_CONFLICT');
@@ -141,7 +151,7 @@ try{
  const published=await execute('pilot_audit_after','SELECT * FROM '+AUDIT+' WHERE trade_day=?',[DAY]);
  assert(published.rows.length===1&&sameAudit(published.rows[0]),'PILOT_AUDIT_READBACK_MISMATCH');
  log({event:'pilot_verified',rows:after.length,projection_sha256:projection.projection_sha256});
- rotateClient();
+ rotateClient('web');
  const planQueries=[['audit_recount',`SELECT s.trade_day,COUNT(*) AS n FROM ${ROWS} s JOIN ${AUDIT} a ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256 WHERE s.trade_day BETWEEN ? AND ? GROUP BY s.trade_day ORDER BY s.trade_day DESC`,[DAY,DAY]],['amount_filter',`SELECT COUNT(*) AS n FROM ${ROWS} s JOIN ${AUDIT} a ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256 WHERE s.trade_day BETWEEN ? AND ? AND CAST(json_extract(json_extract(s.record_json,'$.extras'),'$.traded_amount_krw') AS REAL)>=?`,[DAY,DAY,30000000000]]];
  for(const [stage,sql,args] of planQueries){
   const plan=await execute('plan_'+stage,'EXPLAIN QUERY PLAN '+sql,args);
@@ -149,13 +159,13 @@ try{
  }
  const timings=[];
  for(const opts of [{min_amount_eok:'300'},{min_amount_eok:'300'},{}]){
-  rotateClient();
+  rotateClient('web');
   const t=performance.now();
   const actual=await tursoResearchSearch(env,params(opts),remoteFactory());
   const original=await tursoResearchSearch(env,params(opts),localFactory(local,false));
   assert(comparable(actual)===comparable(original),'REMOTE_SEARCH_PARITY_FAILED');
   const ms=actual.timing_ms.total;timings.push(ms);
-  log({event:'live_search_parity',amount_eok:Number(opts.min_amount_eok||0),total:actual.total,returned:actual.items.length,ms,timing_ms:actual.timing_ms});
+  log({event:'live_search_parity',client:clientKind,wall_ms:Math.round(performance.now()-t),amount_eok:Number(opts.min_amount_eok||0),total:actual.total,returned:actual.items.length,ms,timing_ms:actual.timing_ms});
  }
  assert(auditKey(await sourceAudit())===auditKey(a),'SOURCE_AUDIT_CHANGED');
  const fast=timings.every(x=>x<=5000);
