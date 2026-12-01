@@ -1,5 +1,7 @@
 name: BLUE R10 Forward Risk Validation (READ ONLY)
 on:
+  schedule:
+    - cron: '40 9 * * 1-5' # 18:40 KST, exact EOD source must pass existing checks
   workflow_dispatch:
     inputs:
       asof_date:
@@ -23,15 +25,23 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Resolve scheduled prior evidence
+        id: auto
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/blue_r10_auto_prior.mjs
       - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' || steps.auto.outputs.ready == 'true'
         with:
           python-version: '3.11'
       - name: Guard repository
         run: test "$GITHUB_REPOSITORY" = "ehdud6728-bit/BLUE-Signal-Lab"
       - name: Install existing source dependencies
+        if: github.event_name == 'workflow_dispatch' || steps.auto.outputs.ready == 'true'
         run: pip install 'pandas==2.3.3' numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
       - name: Download immutable R8 baseline
-        if: inputs.prior_run == ''
+        if: github.event_name == 'workflow_dispatch' && inputs.prior_run == ''
         uses: actions/download-artifact@v4
         with:
           name: BLUE_WAVE_R8_FIXED_COHORT
@@ -39,7 +49,7 @@ jobs:
           run-id: '46541897428'
           github-token: ${{ github.token }}
       - name: Download immutable index baseline
-        if: inputs.prior_run == ''
+        if: github.event_name == 'workflow_dispatch' && inputs.prior_run == ''
         uses: actions/download-artifact@v4
         with:
           name: BLUE_REBOUND_INDEX_HISTORY
@@ -47,17 +57,36 @@ jobs:
           run-id: '46458897948'
           github-token: ${{ github.token }}
       - name: Download previous forward evidence
-        if: inputs.prior_run != ''
+        if: (github.event_name == 'workflow_dispatch' && inputs.prior_run != '') || steps.auto.outputs.ready == 'true'
         uses: actions/download-artifact@v4
         with:
           name: BLUE_R10_FORWARD_EVIDENCE
           path: input/prior
-          run-id: ${{ inputs.prior_run }}
+          run-id: ${{ github.event_name == 'schedule' && steps.auto.outputs.prior_run || inputs.prior_run }}
           github-token: ${{ github.token }}
-      - name: Capture and evaluate verified EOD data
+      - name: Check scheduled target against prior audit
+        id: target
+        if: steps.auto.outputs.ready == 'true'
         env:
-          ASOF: ${{ inputs.asof_date }}
-          PRIOR_RUN: ${{ inputs.prior_run }}
+          ASOF: ${{ steps.auto.outputs.asof }}
+          PRIOR_RUN: ${{ steps.auto.outputs.prior_run }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          a=json.loads(Path('input/prior/audit.json').read_text())
+          if a['status']!='COMPUTED_RESEARCH_ONLY' or a['run_id']!=os.environ['PRIOR_RUN']:
+              raise ValueError('INVALID_PRIOR_AUDIT')
+          if a['asof']>os.environ['ASOF']: raise ValueError('PRIOR_FROM_FUTURE')
+          ready=a['asof']<os.environ['ASOF']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('ready='+str(ready).lower()+'\n')
+          print('R10_AUTO_NEW_TARGET' if ready else 'R10_AUTO_ALREADY_CAPTURED')
+          PY
+      - name: Capture and evaluate verified EOD data
+        if: github.event_name == 'workflow_dispatch' || steps.target.outputs.ready == 'true'
+        env:
+          ASOF: ${{ github.event_name == 'schedule' && steps.auto.outputs.asof || inputs.asof_date }}
+          PRIOR_RUN: ${{ github.event_name == 'schedule' && steps.auto.outputs.prior_run || inputs.prior_run }}
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
@@ -65,7 +94,7 @@ jobs:
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
         run: python scripts/BLUE_wave_r10_forward_run.py
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && (github.event_name == 'workflow_dispatch' || steps.target.outputs.ready == 'true')
         with:
           name: BLUE_R10_FORWARD_EVIDENCE
           path: output/r10-forward/
