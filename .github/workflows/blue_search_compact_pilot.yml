@@ -1,0 +1,64 @@
+name: BLUE Compact Search Pilot (EXPLICIT)
+on:
+  pull_request:
+    paths:
+      - 'worker/src/search-compact-*'
+      - '.github/workflows/blue_search_compact_pilot.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [plan, apply]
+        default: plan
+        required: true
+      confirm:
+        description: 'Apply only: BUILD_SEARCH_PILOT_20261127'
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: blue-turso-primary-readiness
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify projection and source hash guards without credentials
+        run: node --test worker/src/search-compact-projection.test.mjs
+  pilot:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'apply'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Require explicit pilot authorization
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = ehdud6728-bit/BLUE-Signal-Lab
+          test "$GITHUB_REF" = refs/heads/main
+          test "$CONFIRM" = BUILD_SEARCH_PILOT_20261127
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing API dependencies
+        working-directory: worker
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Verify originals, build isolated pilot and measure same-query parity
+        env:
+          PILOT_CONFIRM: ${{ inputs.confirm }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: timeout 1200s node --experimental-strip-types worker/src/search-compact-pilot.mts
