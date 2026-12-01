@@ -25,7 +25,7 @@ async function main(){
   return res.json();
  }
  const asof=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- if(!/^20\\d{2}-\\d{2}-\\d{2}$/.test(asof))throw Error('INVALID_KST_DATE');
+ if(!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(asof))throw Error('INVALID_KST_DATE');
  const data=await get('/actions/workflows/blue_wave_r10_forward.yml/runs?branch=main&status=success&per_page=30');
  if(!Array.isArray(data.workflow_runs))throw Error('INVALID_RUN_RESPONSE');
  const runs=data.workflow_runs.filter(r=>String(r.id)!==process.env.GITHUB_RUN_ID);
