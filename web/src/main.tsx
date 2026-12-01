@@ -1,3 +1,4 @@
+import {responseMatchesSearchScope,provisionalMatchesDay} from './search-date-scope';
 import RhythmCardSummary from './RhythmCardSummary';
 import {matchedRecent} from './recent-match';
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
@@ -252,6 +253,18 @@ function App(){
   const searchVersion=useRef(0);
   const searchAbort=useRef<AbortController|null>(null);
   const evidenceAbort=useRef<AbortController|null>(null);
+  // Initialize dates once; refreshing metadata must not override a user selection.
+  const dateSelectionLocked=useRef(false);
+  const invalidateDateResults=()=>{
+    dateSelectionLocked.current=true;
+    ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();
+    setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setSelected(null);
+    setPage(1);setDataStatus('');setProvisionalResult(null);setBusy(false);setError('');setStatus('');setSearchReadStatus('');
+  };
+  const chooseDate=(value:string)=>{invalidateDateResults();setDate(value);};
+  const chooseStart=(value:string)=>{invalidateDateResults();setStart(value);};
+  const chooseEnd=(value:string)=>{invalidateDateResults();setEnd(value);};
+  const chooseMode=(value:'single'|'range')=>{if(value!==mode){invalidateDateResults();setMode(value);}};
   // READY is terminal for automatic requests in this browser session. A read
   // failure is surfaced separately; it must not restart an already stored scan.
   const tursoReadyDays=useRef(new Set<string>());
@@ -387,7 +400,7 @@ function App(){
         throw Error('D1 분석 데이터 없음');
       setStorageMode('d1');setTursoDays([]);setLatest(body.latest);
       setPatternBackend('d1');setPatternStatus('ready');
-      setDate(body.latest);setStart(body.latest);setEnd(body.latest);
+      if(!dateSelectionLocked.current){dateSelectionLocked.current=true;setDate(body.latest);setStart(body.latest);setEnd(body.latest);}
       setError(`${message} · 기존 D1 분석 데이터로 전환했습니다. D1에도 일부 기능 제한이 있을 수 있습니다.`);
       return body.latest;
     }catch(e){
@@ -436,7 +449,8 @@ function App(){
       }
       setPatternBackend(source);
       setPatternSourceError(source==='d1'?tursoError:'');
-      setLatest(latestDay);setDate(latestDay);setStart(latestDay);setEnd(latestDay);
+      setLatest(latestDay);
+      if(!dateSelectionLocked.current){dateSelectionLocked.current=true;setDate(latestDay);setStart(latestDay);setEnd(latestDay);}
       setPatternStatus('ready');
     }catch(e){
       setPatternStatus('unavailable');
@@ -539,6 +553,7 @@ function App(){
     const selectedResearchTip=researchTipOnlyRef.current;
     const researchTip=selectedResearchTip?'stoch12_5_5_gc':'off';
     let confirmedTodayReady=confirmedReadOnly;
+    dateSelectionLocked.current=true;
     const serial=++searchVersion.current;
     const effectiveAiOnly=(source==='turso'||todaySearch)&&(queryOverride?.aiOnly??aiOnly);
     const queryAmountEok=patternOverride?.amountEok??amountEok;
@@ -553,7 +568,9 @@ function App(){
     const started=Date.now();
     const readTimer=window.setTimeout(()=>readController.abort(),30000);
     setBusy(true);setError('');setStatus('');setSearchReadStatus('검색 결과 조회 중');setProvisionalResult(null);
+    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setSelected(null);
     const queryMode=requestedDay?'single':mode,queryDate=requestedDay||date;
+    const dateScope={mode:queryMode,start:queryMode==='single'?queryDate:start,end:queryMode==='single'?queryDate:end} as const;
     if(requestedDay){setMode('single');setDate(requestedDay);}
     let searchStage='검색 준비';
     try{
@@ -604,7 +621,7 @@ function App(){
         if(!response.ok)throw Error('당일 잠정 기술패턴 조회 실패: '+response.status);
         const live=await response.json() as ProvisionalSnapshot;
         if(serial!==searchVersion.current)return;
-        if(live.storage!=='TURSO'||live.day!==queryDate||live.pattern_confirmed!==false||live.complete_market!==false||!Array.isArray(live.items)||
+        if(live.storage!=='TURSO'||!provisionalMatchesDay(live,queryDate)||live.pattern_confirmed!==false||live.complete_market!==false||!Array.isArray(live.items)||
           !['KIS_PROVISIONAL_PATTERNS','NOT_PUBLISHED','VERIFIED_EOD_AVAILABLE'].includes(live.data_status))
           throw Error('당일 잠정 패턴 응답 검증 실패');
         if(live.data_status==='KIS_PROVISIONAL_PATTERNS'){
@@ -676,6 +693,7 @@ function App(){
       if(d.q!==queryName||d.sort!==querySort)
         throw new Error('전체페이지 종목명 검색·정렬용 API Worker가 아직 배포되지 않았습니다. API 배포 후 다시 검색해 주세요.');
       if(serial!==searchVersion.current)return;
+      if(!responseMatchesSearchScope(d,dateScope))throw Error('검색 날짜와 응답 거래일이 일치하지 않습니다. 다른 날짜의 결과를 표시하지 않습니다.');
       // No imported daily candles is NOT a genuine zero-signal scan.
       if(fastPage&&d.storage==='TURSO'&&d.basic!==true)throw Error('빠른 검색 API 배포가 필요합니다.');
       if(effectiveAiOnly&&d.ai_only!==true)throw Error('AI 추천 필터 API 배포가 필요합니다.');
@@ -718,7 +736,7 @@ function App(){
             const response=await fetch(evidenceUrl.toString(),{credentials:'include',cache:'no-store',signal:ctrl.signal});
             if(!response.ok)throw Error('EVIDENCE_HTTP_'+response.status);
             const e=await response.json();
-            if(e.storage!=='TURSO'||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
+            if(e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
             if(ctrl.signal.aborted||serial!==searchVersion.current)return;
             setRows(previous=>basis(previous)===key?e.items:previous);
             setSearchReadStatus(baseStatus+' · 상세 정보 반영'+(e.timing_ms?.total!=null?' (서버 '+(Number(e.timing_ms.total)/1000).toFixed(1)+'초)':''));
@@ -1114,9 +1132,9 @@ function App(){
               </button>
             </details>}
           <p className="latest-label"><Database size={14}/> 저장된 최신 거래일 <strong>{latest||'확인 중'}</strong></p>
-          <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>setMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" onClick={()=>setMode('range')}>기간 검색</button></div>
-          {mode==='single'?<><label htmlFor="scan-date">검색 날짜</label><input id="scan-date" type="date" value={date} onChange={e=>{setDate(e.target.value);setDataStatus('');}}/></>:
-          <><label htmlFor="scan-start">시작일</label><input id="scan-start" type="date" value={start} onChange={e=>setStart(e.target.value)}/><label htmlFor="scan-end">종료일</label><input id="scan-end" type="date" value={end} onChange={e=>setEnd(e.target.value)}/></>}
+          <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>chooseMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" onClick={()=>chooseMode('range')}>기간 검색</button></div>
+          {mode==='single'?<><label htmlFor="scan-date">검색 날짜</label><input id="scan-date" type="date" value={date} onChange={e=>chooseDate(e.target.value)}/></>:
+          <><label htmlFor="scan-start">시작일</label><input id="scan-start" type="date" value={start} onChange={e=>chooseStart(e.target.value)}/><label htmlFor="scan-end">종료일</label><input id="scan-end" type="date" value={end} onChange={e=>chooseEnd(e.target.value)}/></>}
           <label>기술 신호</label><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
           <p className="small">하단 돌파도 기본 검색에 포함됩니다. B30 하단 반등은 기존 B30 하락선 돌파와 구분한 별도 탐색 신호이며, 과거 날짜는 재분석 후 표시될 수 있습니다.</p>
           <label htmlFor="scan-logic">신호 조합</label><select id="scan-logic" value={logic} onChange={e=>setLogic(e.target.value)}><option value="any">하나라도 충족 (OR)</option><option value="all">모두 충족 (AND)</option></select>
@@ -1147,10 +1165,10 @@ function App(){
           <div className="r15108-quick-controls">
             {mode==='single'?<label className="r15108-quick-field r15108-date-field">
               <span>기준일</span><input type="date" aria-label="빠른 검색 기준일 변경" value={date}
-                onChange={e=>{setDate(e.target.value);setDataStatus('');}}/>
+                onChange={e=>chooseDate(e.target.value)}/>
             </label>:<div className="r15108-range-fields" aria-label="기간 검색 날짜 변경">
-              <label className="r15108-quick-field"><span>시작일</span><input aria-label="빠른 검색 시작일" type="date" value={start} onChange={e=>setStart(e.target.value)}/></label>
-              <label className="r15108-quick-field"><span>종료일</span><input aria-label="빠른 검색 종료일" type="date" value={end} onChange={e=>setEnd(e.target.value)}/></label>
+              <label className="r15108-quick-field"><span>시작일</span><input aria-label="빠른 검색 시작일" type="date" value={start} onChange={e=>chooseStart(e.target.value)}/></label>
+              <label className="r15108-quick-field"><span>종료일</span><input aria-label="빠른 검색 종료일" type="date" value={end} onChange={e=>chooseEnd(e.target.value)}/></label>
             </div>}
             <label className="r15108-quick-field r15108-amount-field"><span>거래대금</span>
               <select aria-label="빠른 검색 최소 거래대금 (억원)" value={amountChoice} onChange={e=>setAmountChoice(e.target.value)}>

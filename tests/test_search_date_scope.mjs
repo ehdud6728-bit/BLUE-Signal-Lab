@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {responseMatchesSearchScope,provisionalMatchesDay} from '../web/src/search-date-scope.ts';
+const day='2026-11-30',today='2026-12-01';
+const scope={mode:'single',start:day,end:day};
+const result={...scope,data_status:'AVAILABLE',items:[{day,code:'005930'}],daily_counts:[{day}]};
+test('confirmed results must match request and ledger dates',()=>{
+ assert.equal(responseMatchesSearchScope(result,scope),true);
+ assert.equal(responseMatchesSearchScope(result,{mode:'single',start:today,end:today}),false);
+ assert.equal(responseMatchesSearchScope({...result,items:[{day:today}]},scope),false);
+ assert.equal(responseMatchesSearchScope({...result,daily_counts:[{day:today}]},scope),false);
+ assert.equal(responseMatchesSearchScope({...result,items:[{day,provisional:true}]},scope),false);
+ assert.equal(responseMatchesSearchScope({...result,data_status:'NOT_IMPORTED',items:[],daily_counts:[]},scope),true);
+ assert.equal(responseMatchesSearchScope({...result,data_status:'NOT_IMPORTED'},scope),false);
+});
+test('range can omit unimported dates but cannot return rows outside range or unaudited dates',()=>{
+ const s={mode:'range',start:'2026-11-26',end:today};
+ const r={...result,...s};
+ assert.equal(responseMatchesSearchScope(r,s),true);
+ assert.equal(responseMatchesSearchScope({...r,items:[{day:'2026-11-27'}]},s),false);
+ assert.equal(responseMatchesSearchScope({...r,daily_counts:[{day},{day}]},s),false);
+});
+test('provisional response header and observation must match the Korean trading date',()=>{
+ const item={observed_at_utc:'2026-12-01T01:00:00Z'};
+ assert.equal(provisionalMatchesDay({day:today,items:[item]},today),true);
+ assert.equal(provisionalMatchesDay({day:today,items:[{...item,day}]},today),false);
+ assert.equal(provisionalMatchesDay({day:today,items:[{observed_at_utc:'2026-11-30T05:00:00Z'}]},today),false);
+ assert.equal(provisionalMatchesDay({day,items:[]},today),false);
+ assert.equal(provisionalMatchesDay({day:today,items:[]},today),true);
+});
