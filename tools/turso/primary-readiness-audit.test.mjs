@@ -83,10 +83,11 @@ test('manual audit workflow cannot query D1, issue tokenP, or deploy Workers',()
   const source=readFileSync(path,'utf8');
   assert.match(source,/workflow_dispatch:/);
   assert.match(source,/default: plan/);
-  assert.match(source,/options: \[plan, turso_recent, search_latency, search_plan\]/);
+  assert.match(source,/options: \[plan, turso_recent, search_latency, search_plan, db_health\]/);
   assert.doesNotMatch(source,/CLOUDFLARE_API_TOKEN|wrangler d1|tokenP|wrangler deploy/);
   assert.match(source,/timeout 180s node --experimental-strip-types worker\/src\/search-latency-diagnostic\.mts/);
   assert.match(source,/timeout 180s node worker\/src\/search-audit-plan\.mjs/);
+  assert.match(source,/timeout 150s node worker\/src\/search-db-health\.mjs/);
   const diagnostic=readFileSync(new URL('../../worker/src/search-audit-plan.mjs',import.meta.url),'utf8');
   assert.match(diagnostic,/EXPLAIN QUERY PLAN/);
   assert.doesNotMatch(diagnostic,/\b(?:INSERT INTO|UPDATE SET|DELETE FROM|CREATE INDEX|DROP TABLE)\b/i);

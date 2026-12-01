@@ -8,7 +8,7 @@ on:
         type: choice
         required: true
         default: plan
-        options: [plan, turso_recent, search_latency, search_plan]
+        options: [plan, turso_recent, search_latency, search_plan, db_health]
       search_day:
         description: 'Existing confirmed research date for search_latency only (YYYY-MM-DD)'
         required: false
@@ -34,7 +34,7 @@ jobs:
         run: |
           test "$GITHUB_REPOSITORY" = 'ehdud6728-bit/BLUE-Signal-Lab'
           test "$GITHUB_REF" = 'refs/heads/main'
-          [[ "$MODE" = 'plan' || "$MODE" = 'turso_recent' || "$MODE" = 'search_latency' || "$MODE" = 'search_plan' ]]
+          [[ "$MODE" = 'plan' || "$MODE" = 'turso_recent' || "$MODE" = 'search_latency' || "$MODE" = 'search_plan' || "$MODE" = 'db_health' ]]
           echo "BLUE_TURSO_PRIMARY_READINESS mode=$MODE d1_queries=0 mutations=0"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,7 +55,7 @@ jobs:
           TURSO_AUTH_TOKEN: ${{ inputs.mode == 'turso_recent' && secrets.TURSO_AUTH_TOKEN || '' }}
         run: node tools/turso/primary-readiness-audit.mjs
       - name: Install deployed API dependencies for search diagnostic
-        if: inputs.mode == 'search_latency' || inputs.mode == 'search_plan'
+        if: inputs.mode == 'search_latency' || inputs.mode == 'search_plan' || inputs.mode == 'db_health'
         working-directory: worker
         run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Run exact basic and page evidence search (read only)
@@ -72,3 +72,13 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: timeout 180s node worker/src/search-audit-plan.mjs
+      - name: Verify bounded health diagnostic (synthetic)
+        if: inputs.mode == 'db_health'
+        run: node --test worker/src/search-db-health.test.mjs
+      - name: Compare index-only and payload reads (read only)
+        if: inputs.mode == 'db_health'
+        env:
+          SEARCH_DIAG_DAY: ${{ inputs.search_day }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: timeout 150s node worker/src/search-db-health.mjs
