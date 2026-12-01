@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import {tursoResearchSearch,tursoResearchChart} from '../worker/src/turso-research.ts';
+import {ROW_DDL,AUDIT_DDL,HASH_INDEX_DDL,AMOUNT_INDEX_DDL,projectRow,COLUMNS} from '../worker/src/search-compact-projection.mjs';
+const env={TURSO_DATABASE_URL:'libsql://unit.invalid',TURSO_AUTH_TOKEN:'dummy'};
+const days=[['2026-11-27',599,'ec045ce812c137e6c8f56ec20a256cccc416c0efa1c24dd6818e6e940a9f18ee'],['2026-11-30',506,'04db022a4fb5af004951bbac07cd599ac787c206aa834a3136e485c1acaf50bf']];
+function setup(){
+ const db=new DatabaseSync(':memory:');db.exec(ROW_DDL);db.exec(AUDIT_DDL);db.exec(HASH_INDEX_DDL);db.exec(AMOUNT_INDEX_DDL);
+ db.exec('CREATE TABLE blue_research_signals_v1(trade_day TEXT,code TEXT,run_id TEXT,signal_names TEXT,close_price INTEGER,row_sha256 TEXT,source_payload_sha256 TEXT,record_json TEXT,PRIMARY KEY(trade_day,code)); CREATE TABLE blue_research_signal_audit_v1(trade_day TEXT PRIMARY KEY,row_count INT,observed_stocks INT,signal_events INT,source_payload_sha256 TEXT,source_audit_sha256 TEXT); CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,open INT,high INT,low INT,close INT,PRIMARY KEY(trade_day,code)); CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT PRIMARY KEY,row_count INT)');
+ const sha=x=>createHash('sha256').update(x).digest('hex');
+ for(const [day,count,pin] of days){
+  const a={trade_day:day,row_count:count,observed_stocks:2656,signal_events:count,source_payload_sha256:sha(day),source_audit_sha256:sha(day+'audit')};
+  db.prepare('INSERT INTO blue_research_signal_audit_v1 VALUES (?,?,?,?,?,?)').run(...Object.values(a));
+  db.prepare('INSERT INTO blue_search_compact_audit_v1 VALUES (?,?,?,?,?,?,?,?)').run(...Object.values(a),pin,'BLUE_SEARCH_COMPACT_V1');
+  db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES (?,?)').run(day,2656);
+  const bars=Array.from({length:180},(_,i)=>{const t=new Date(Date.parse(day+'T00:00:00Z')+(i-179)*86400000).toISOString().slice(0,10);const c=i===179?10000:10000+Math.round(Math.sin(i/4)*600);return {t,o:c-10,h:c+20,l:c-20,c,v:1000};});
+  const insert=db.prepare('INSERT INTO blue_research_signals_v1 VALUES (?,?,?,?,?,?,?,?)');
+  const compact=db.prepare('INSERT INTO blue_search_compact_rows_v1 ('+COLUMNS.join(',')+') VALUES ('+COLUMNS.map(()=>'?').join(',')+')');
+  for(let i=0;i<count;i++){
+   const code=String(100000+i),signal_names=i%2?'BB20':'ENV20_LOWER_TOUCH',run_id='blue_market_'+day.replaceAll('-','');
+   const record_json=JSON.stringify({trade_day:day,code,run_id,signal_names,close_price:10000,supply_distance_pct:3.1,
+    extras:{name:'fixture'+i,traded_amount_krw:i<4?30000000000:10000000000,amount_ratio20:i/10,rsi_gc:i%2===0},
+    chart:{version:'R10_CHART_V1',asof:day,bars},
+    stats:{setups:[{label:'synthetic',horizons:{'10':{n:8,up_pct:80,mean_return_pct:2,median_return_pct:1,cases:[{signal_day:'2026-11-10'}]},'20':{n:10}}}]}});
+   const row={trade_day:day,code,run_id,signal_names,close_price:10000,row_sha256:sha(record_json),source_payload_sha256:a.source_payload_sha256,record_json};
+   insert.run(...Object.values(row));const p=projectRow(row,a);compact.run(...COLUMNS.map(k=>p[k]));
+   db.prepare('INSERT INTO blue_eod_daily_v1 VALUES (?,?,?,?,?,?)').run(day,code,9800,10200,9700,10000);
+  }
+ }
+ const calls=[];
+ const factory=()=>({execute:async cmd=>{const sql=typeof cmd==='string'?cmd:cmd.sql,args=typeof cmd==='string'?[]:cmd.args||[];calls.push(sql);return {rows:db.prepare(sql).all(...args)};},close(){}});
+ return {db,factory,calls};
+}
+function normalized(r){const {timing_ms,search_source,...out}=r;return JSON.parse(JSON.stringify(out,(k,v)=>k==='capturedAt'?undefined:v));}
+test('compact route preserves basic, evidence, AI, ranking, range and original chart data',async()=>{
+ const x=setup();try{
+  for(const q of [{basic:'1'},{page_evidence:'1',include_classification:'1'},{sort:'recommended',ai_summary:'1'},{ai_only:'1',ai_summary:'1'},{basic:'1',sort:'amount_surge'},{basic:'1',sort:'highest_gain'},{basic:'1',sort:'lowest_return'},{basic:'1',mode:'range',start:days[0][0],end:days[1][0]}]){
+   const params=new URLSearchParams({date:days[0][0],min_amount_eok:'300',...q});
+   const raw=await tursoResearchSearch(env,params,x.factory),fast=await tursoResearchSearch(env,params,x.factory,true);
+   assert.equal(fast.search_source,'VERIFIED_COMPACT_V1');assert.deepEqual(normalized(fast),normalized(raw));
+  }
+  const p=new URLSearchParams({date:days[1][0],code:'100000'});
+  assert.deepEqual(await tursoResearchChart(env,p,x.factory,true),await tursoResearchChart(env,p,x.factory));
+  const evidence=await tursoResearchSearch(env,new URLSearchParams({date:days[1][0],page_evidence:'1',min_amount_eok:'300'}),x.factory,true);
+  assert.ok(evidence.items.every(r=>r.extras.rhythm_observation_v1&&r.extras.audited_candle_features));
+  assert.ok(x.calls.some(sql=>sql.includes('AS bars_json')&&sql.includes('blue_research_signals_v1')));
+  const outside=await tursoResearchSearch(env,new URLSearchParams({date:'2026-11-26',basic:'1'}),x.factory,true);
+  assert.equal(outside.data_status,'NOT_IMPORTED');assert.equal(outside.search_source,undefined);
+ }finally{x.db.close();}
+});
+test('missing, stale and altered compact proof fails closed; original chart hash must match',async()=>{
+ const x=setup();try{
+  const p=new URLSearchParams({date:days[0][0],basic:'1'}),search=()=>tursoResearchSearch(env,p,x.factory,true);
+  for(const sql of ["UPDATE blue_search_compact_audit_v1 SET projection_sha256='bad' WHERE trade_day='2026-11-27'","UPDATE blue_search_compact_rows_v1 SET source_payload_sha256='bad' WHERE trade_day='2026-11-27' AND code='100000'","DELETE FROM blue_search_compact_audit_v1 WHERE trade_day='2026-11-27'","DELETE FROM blue_search_compact_rows_v1 WHERE trade_day='2026-11-27' AND code='100000'"]){
+   x.db.exec('SAVEPOINT mutation');x.db.exec(sql);await assert.rejects(search,/COMPACT_PROOF_MISMATCH/);x.db.exec('ROLLBACK TO mutation; RELEASE mutation');
+  }
+  x.db.exec("UPDATE blue_research_signals_v1 SET row_sha256='bad' WHERE trade_day='2026-11-27' AND code='100000'");
+  await assert.rejects(()=>tursoResearchChart(env,new URLSearchParams({date:days[0][0],code:'100000'}),x.factory,true),/CHART_CHANGED/);
+  await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:days[0][0],page_evidence:'1',min_amount_eok:'300'}),x.factory,true),/CHART_CHANGED/);
+ }finally{x.db.close();}
+});
