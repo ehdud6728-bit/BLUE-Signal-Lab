@@ -59,3 +59,50 @@ test('search card exposes hold and real sample dates without fabricating similar
  assert.ok(card.includes('onClick={e=>e.stopPropagation()}'));
  assert.match(detail,/className="rhythm-entry-status"><strong>진입 판단 보류/);
 });
+
+test('reject old high when a newer high was already confirmed on analogue day',()=>{
+ let state=6,c=10000;
+ const input=Array.from({length:180},(_,i)=>{
+  state=(Math.imul(1664525,state)+1013904223)>>>0;
+  c+=Math.floor(state/4294967296*1001)-500;
+  return {t:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:c,h:c+1,l:c-1,c};
+ });
+ const out=create(input,input.at(-1).t,input.at(-1).c);
+ assert.ok(out);
+ assert.equal(out.version,2);
+ assert.equal(out.elapsed,21);
+ assert.deepEqual(out.sampleDays,[]);
+ assert.deepEqual(out.band,[]);
+});
+test('every selected sample uses its own latest confirmed high',()=>{
+ assert.equal(record.version,2);
+ for(const d of record.sampleDays){
+  const a=bars.findIndex(b=>b.t===d);
+  const highs=[];
+  for(let j=3;j<=a-3;j++){
+   if(bars.slice(j-3,j+4).every((b,i)=>i===3||b.c<bars[j].c))highs.push(j);
+  }
+  assert.equal(highs.at(-1),a-record.elapsed);
+ }
+});
+test('legacy record remains valid archival evidence but cannot drive tracking',()=>{
+ const old={...record,version:1};
+ const original=JSON.stringify(old);
+ assert.ok(validRhythmRecord(old,day,base));
+ assert.equal(compareRhythm(old,bars,day),null);
+ assert.equal(compareRhythm(old,[...bars,next],next.t),null);
+ assert.equal(JSON.stringify(old),original);
+ assert.equal(compareRhythm(record,bars,day).state,'START');
+});
+test('old search response and original basket record remain distinct from correction',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const card=await readFile(new URL('../web/src/RhythmCardSummary.tsx',import.meta.url),'utf8');
+ const basket=await readFile(new URL('../web/src/SmartBasket.tsx',import.meta.url),'utf8');
+ const detail=await readFile(new URL('../web/src/RhythmObservationPanel.tsx',import.meta.url),'utf8');
+ assert.ok(card.includes('raw.version!==2'));
+ assert.ok(basket.includes('preview.version===2'));
+ assert.ok(basket.includes('correctedRhythmRecord:{...rhythm,capture:'));
+ assert.ok(basket.includes('rhythmRecord:original.rhythmRecord'));
+ assert.ok(detail.includes('기준 고점 정정 필요'));
+ assert.ok(detail.includes('최초 V1 기록 보존'));
+});

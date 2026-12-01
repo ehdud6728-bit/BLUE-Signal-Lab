@@ -43,16 +43,18 @@ function makeRhythmRecord(bars,day,baseline,capturedAt,capture){
    if(t!=="H"||j>=h)continue;
    const a=j+elapsed;
    if(a+10>=nextStart||a+10>i||Math.sign(c[a]-c[j])!==Math.sign(c[i]-c[h]))continue;
+   // At the analogue's own date, only pivots confirmed by that date are known.
+   if(piv.some(([q,kind])=>kind==="H"&&j<q&&q<=a-3))continue;
    paths.push(c.slice(a,a+11).map(x=>100*(x/c[a]-1)));sampleDays.push(b[a].t);nextStart=a;
    if(paths.length===5)break;
   }
  }
  const band=paths.length>=3?Array.from({length:11},(_,k)=>{const v=paths.map(p=>p[k]);return {step:k,low:Math.min(...v),mid:median(v),high:Math.max(...v)}}):[];
- return {version:1,asof:day,baseline,capturedAt,capture,bars:b.length,source:"STORED_EOD_UNADJUSTED",waveCount:waves.length,up,down,highDay:h===undefined?null:b[h].t,high:h===undefined?null:c[h],priorLow:l===undefined?null:c[l],elapsed,sampleDays,band};
+ return {version:2,asof:day,baseline,capturedAt,capture,bars:b.length,source:"STORED_EOD_UNADJUSTED",waveCount:waves.length,up,down,highDay:h===undefined?null:b[h].t,high:h===undefined?null:c[h],priorLow:l===undefined?null:c[l],elapsed,sampleDays,band};
 }
 
 function validRhythmRecord(x,day,baseline){
- if(!x||x.version!==1||x.asof!==day||!validDay(day)||!positive(baseline)||x.baseline!==baseline||x.source!=="STORED_EOD_UNADJUSTED"||!["AT_ADD","RESTORED","DISPLAY"].includes(x.capture)||typeof x.capturedAt!=="string"||!Number.isFinite(Date.parse(x.capturedAt))||!Number.isInteger(x.bars)||x.bars<1||x.bars>5000||!Number.isInteger(x.waveCount)||x.waveCount<0||x.waveCount>x.bars)return false;
+ if(!x||![1,2].includes(x.version)||x.asof!==day||!validDay(day)||!positive(baseline)||x.baseline!==baseline||x.source!=="STORED_EOD_UNADJUSTED"||!["AT_ADD","RESTORED","DISPLAY"].includes(x.capture)||typeof x.capturedAt!=="string"||!Number.isFinite(Date.parse(x.capturedAt))||!Number.isInteger(x.bars)||x.bars<1||x.bars>5000||!Number.isInteger(x.waveCount)||x.waveCount<0||x.waveCount>x.bars)return false;
  if(!(x.up===null&&x.down===null)&&!(positive(x.up)&&Number.isFinite(x.down)))return false;
  if(x.highDay!==null&&(!validDay(x.highDay)||x.highDay>=day)||x.high!==null&&!positive(x.high)||x.priorLow!==null&&!positive(x.priorLow)||x.elapsed!==null&&(!Number.isInteger(x.elapsed)||x.elapsed<3||x.elapsed>56))return false;
  if(!Array.isArray(x.sampleDays)||x.sampleDays.length>5||new Set(x.sampleDays).size!==x.sampleDays.length||!x.sampleDays.every(t=>validDay(t)&&t<day)||!Array.isArray(x.band))return false;
@@ -62,7 +64,7 @@ function validRhythmRecord(x,day,baseline){
 }
 
 function compareRhythm(record,bars,day){
- if(!validRhythmRecord(record,record?.asof,record?.baseline)||!validBars(bars,day)||day<record.asof)return null;
+ if(record?.version!==2||!validRhythmRecord(record,record?.asof,record?.baseline)||!validBars(bars,day)||day<record.asof)return null;
  const at=bars.findIndex(v=>v.t===record.asof);
  if(at<0||bars[at].c!==record.baseline)return null;
  const after=bars.slice(at);
