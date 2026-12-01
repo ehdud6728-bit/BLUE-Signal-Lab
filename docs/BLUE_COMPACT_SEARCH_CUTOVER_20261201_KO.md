@@ -11,3 +11,7 @@
 - 실제 SQLite 합성 fixture: 기본/상세/AI/정렬/두 날짜 범위/원본 chart 동등성 비교, stale marker/행 누락/잘못된 원본 SHA 차단. 테스트 작성, 아직 실행 전.
 - 수동 기존 blue_turso_api_eod_deploy.yml의 deploy_api 전에 실제 DB read-only preflight: 27/30 각각 basic 300억 5초, evidence/AI 20초, chart/rhythm 원본 일치, amount sort 및 range 57건 5초. 실제 API 함수 실행, Cloudflare 변경 전에 실패하면 중단. 실제 사용자 화면 및 Cloudflare runtime 검증은 배포 후 별도. 기존 CI 빌드 및 regression 통과 후 병합. API만 배포 필요. 신규 테이블/인덱스 생성 및 데이터 쓰기 없음. 
 - 원복 필요하면 PR의 routing 옵션 true를 false로 변경하여 기존 API 배포(기존 데이터 보존). 사전시험은 기본 검색 기준 5초, 상세/AI는 초기 20초 한도(기존 30초 UI 제한보다 낮음, 별도 실측)로 설정. 사용자 환경에서 1~3초 목표는 기본 검색에 한정. 실제 결과 없이는 정상화 완료 보고 금지.
+
+## 후속 실데이터 사전검증 — run46655915003
+- 115/115 모듈 테스트 및 dry-run 성공. 11/27 basic 4842ms, evidence 3715ms, 11/30 basic 2415ms, evidence 4924ms; 양일 180봉 chart/rhythm 검증. range 57건 7184ms (audit 4241, rows 2940, rank 3), PREFLIGHT_SPEED_LIMIT. mutations=0, secrets/deploy skipped. AI-only 0건은 검증 당시 결과이며 AI 성과 검증 아님.
+- 후속 개선: 기존 proof 원장 결과 재사용, compact basic만 COUNT(*) OVER()로 전체 count/page 통합. 빈 페이지는 별도 정확한 count 조회. 기존 proof/hash/건수 검증, 원본 경로, 5초/20초 기준 유지. 일반 basic nonempty SQL 4회→2회, empty 3회. 합성 pagination/sort/empty parity 및 호출수 테스트 추가. 실제 DB 속도 개선은 미검증, CI 실행 전. 병합 후 기존 수동 preflight 재실행, 통과 시 배포 및 실제 사용자 화면 확인. 원본 데이터 변경 없음.
