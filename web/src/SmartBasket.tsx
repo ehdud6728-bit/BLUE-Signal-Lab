@@ -68,7 +68,7 @@ type BasketItem={discovery?:ProvisionalDiscovery;id:string;source:'MANUAL'|'AI';
   selectionOrigin?:BasketSelectionOrigin;analysisMatched?:boolean;
   protected?:boolean;protected_at?:string;precise?:boolean;
   patternUp10d?:number;patternN10d?:number;patternLabel10d?:string;patternDays10d?:string[];
-  stopMethod?:StopMethod; supplyRecord?:BasketSupplyRecord; supplyMemo?:string; rhythmRecord?:RhythmRecord};
+  stopMethod?:StopMethod; supplyRecord?:BasketSupplyRecord; supplyMemo?:string; rhythmRecord?:RhythmRecord; correctedRhythmRecord?:RhythmRecord};
 type Quote={code:string;market:string;trade_date_kst:string;price:number;received_at_utc:string;exchange_tick_time_verified?:boolean};
 type Quotes={status:string;items:Quote[];age_minutes?:number|null;latest_received_at_utc?:string|null};
 const cash=(v:number|null|undefined)=>typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('ko-KR'):'—';
@@ -322,7 +322,8 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
     if(snapshot||rhythm)setItems(old=>old.map(it=>{
      if(it.id!==id||it.added_at!==target.added_at||it.baseline!==baseline||it.discovery)return it;
      return {...it,...(snapshot&&it.supplyRecord?.status!=='READY'?{supplyRecord:snapshot}:{}),
-      ...(rhythm&&!validRhythmRecord(it.rhythmRecord,it.day,it.baseline)?{rhythmRecord:rhythm}:{})};
+      ...(rhythm&&!validRhythmRecord(it.rhythmRecord,it.day,it.baseline)?{rhythmRecord:rhythm}:{}),
+      ...(rhythm?.version===2&&validRhythmRecord(it.rhythmRecord,it.day,it.baseline)&&it.rhythmRecord.version===1&&!(validRhythmRecord(it.correctedRhythmRecord,it.day,it.baseline)&&it.correctedRhythmRecord.version===2)?{correctedRhythmRecord:{...rhythm,capture:'RESTORED' as const}}:{})};
     }));
     if(capture==='RESTORED'&&!rhythm)setMessage('발견일 확정 일봉 또는 가격 일치 자료를 확인하지 못했습니다.');
    }catch{/* Preserve initial evidence on failed reads. */}
@@ -340,7 +341,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
   const p=source==='AI'?data as AiPick:null;
   const initialSupply=source==='MANUAL'?supplyFromSearchExtras((data as SearchRow).extras,data.day):undefined;
   const preview=source==='MANUAL'&&!discovery?(data as SearchRow).extras?.rhythm_observation_v1:undefined;
-  const initialRhythm=validRhythmRecord(preview,data.day,data.close_price)&&preview.capture==='DISPLAY'?{...preview,capture:'AT_ADD' as const,capturedAt:new Date().toISOString()}:undefined;
+  const initialRhythm=validRhythmRecord(preview,data.day,data.close_price)&&preview.version===2&&preview.capture==='DISPLAY'?{...preview,capture:'AT_ADD' as const,capturedAt:new Date().toISOString()}:undefined;
   const technicalBadges=source==='MANUAL'?
     (validDiscoveryTechnicalBadges((data as SearchRow).technicalBadges)?(data as SearchRow).technicalBadges!:
       discoveryTechnicalBadges((data as SearchRow).extras)):[];
@@ -404,7 +405,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
      // Never clear an existing long-term protection through an older backup.
      const imported=original?.protected&&!x.protected?{...x,protected:true,protected_at:original.protected_at}:x;
      if(original&&validRhythmRecord(original.rhythmRecord,original.day,original.baseline)){
-      all.set(x.id,original.baseline!==x.baseline?original:{...imported,rhythmRecord:original.rhythmRecord});
+      all.set(x.id,original.baseline!==x.baseline?original:{...imported,rhythmRecord:original.rhythmRecord,...(validRhythmRecord(original.correctedRhythmRecord,original.day,original.baseline)&&original.correctedRhythmRecord.version===2?{correctedRhythmRecord:original.correctedRhythmRecord}:{})});
      }else all.set(x.id,imported);
    }
    const merged=dedupeRecords([...all.values()].map(x=>preciseCodes(current).has(x.code)?{...x,precise:true}:x));
@@ -649,7 +650,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
        onFetch={()=>{if(!it.discovery)void captureSupply(it.id,it.code,it.day,it.baseline);else setMessage('잠정 발견 시점의 매물대 기록을 보존합니다.');}}
        onNoteChange={value=>setItems(old=>old.map(x=>x.id===it.id?{...x,supplyMemo:value}:x))}/>}
      <BasketRhythmPanel key={'rhythm:'+it.id} code={it.code} day={it.day} baseline={it.baseline}
-        record={it.rhythmRecord} provisional={!!it.discovery} busy={supplyBusy.includes(it.id)} active={active}
+        record={it.rhythmRecord} correctedRecord={it.correctedRhythmRecord} provisional={!!it.discovery} busy={supplyBusy.includes(it.id)} active={active}
         latestDay={shownRecentDay} latestPrice={shownRecent}
         path={comp?.rhythm_path}
         onCapture={()=>{if(!it.discovery)void captureSupply(it.id,it.code,it.day,it.baseline,'RESTORED');}}/>
