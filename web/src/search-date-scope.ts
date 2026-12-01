@@ -24,5 +24,8 @@ export function provisionalMatchesDay(value:unknown,day:string):boolean{
  if(!value||typeof value!=='object'||!validDay(day))return false;
  const d=value as Record<string,unknown>;
  if(d.day!==day||!Array.isArray(d.items))return false;
- return d.items.every(row=>row&&row.day===day);
+ // Older provisional API omits row.day but verifies the raw row date server-side.
+ return d.items.every(row=>row&&(row.day===undefined||row.day===day)&&
+  typeof row.observed_at_utc==='string'&&Number.isFinite(Date.parse(row.observed_at_utc))&&
+  new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.observed_at_utc))===day);
 }
