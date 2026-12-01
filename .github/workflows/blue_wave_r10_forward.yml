@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      - name: Verify prior selection guards
+        run: node --test tests/test_r10_auto_prior.mjs
       - name: Resolve scheduled prior evidence
         id: auto
         if: github.event_name == 'schedule'
