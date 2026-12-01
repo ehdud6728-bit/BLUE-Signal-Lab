@@ -1,3 +1,4 @@
+import {SearchRhythmPanel} from './RhythmObservationPanel';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {dailySupplyProfile} from './supply-profile';
 import SupplyProfilePanel from './SupplyProfilePanel';
@@ -216,6 +217,7 @@ export default function StockChart({code,day,name,lineCandidates,highlightThresh
     {data?.status==='READY'&&data.chart&&validChartBars&&<>
       {data.message&&<p className="r15108-recovered-chart-note">{data.message}</p>}
       <PriceChart bars={data.chart.bars} day={day} lineCandidates={lineCandidates}/>
+      {provisionalSnapshot?<p className="blue-chart-note">리듬 분석은 확정 일봉만 사용합니다. 장중 잠정 캔들은 최초 리듬 기록으로 저장하지 않습니다.</p>:<SearchRhythmPanel code={code} day={day} asof={data.chart.asof} bars={data.chart.bars}/>} 
       <IndicatorChart bars={data.chart.bars} type="volume"/>
       <IndicatorChart bars={data.chart.bars} type="rsi"/>
       <IndicatorChart bars={data.chart.bars} type="slow"/>
