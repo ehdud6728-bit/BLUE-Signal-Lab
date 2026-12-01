@@ -41,9 +41,10 @@ export default function PriceCompareMini({data,baseline,loading=false,compact=fa
  const highReturn=hasHigh?difference(data!.period_high,baseline):null;
  const drawdown=hasLatest&&hasHigh&&data!.period_high!>=data!.latest_price!&&!sameDayLatest?difference(data!.latest_price,data!.period_high):null;
  return <div className={'r1593-compare price-summary-v11'+(compact?' r1593-compare-compact':'')}>
+  <small className="price-summary-basis">발견가 대비 수익률 · 저장 시세</small>
   <div className="price-summary-grid">
    <div><span>최근 확인가</span><strong>{hasLatest?cash(data!.latest_price):'—'}</strong><b>{recentReturn??'—'}</b>
-    <small>{hasLatest?data!.latest_at?received(data!.latest_at):data!.latest_day:loading?'조회 중':'미수집'}</small>
+    <small>{hasLatest?data!.latest_day:loading?'조회 중':'미수집'}</small>
     {sameDayLatest&&<small>발견일 관측</small>}</div>
    <div><span>기간 내 관측 최고가</span><strong>{hasHigh?cash(data!.period_high):'—'}</strong><b>{highReturn??'—'}</b>
     <small>{hasHigh?data!.period_high_day:loading?'조회 중':'미확인'}{hasHigh&&!data!.high_complete?' · 부분':''}</small></div>
