@@ -1374,7 +1374,17 @@ function App(){
               <div className="stock-card" role="button" tabIndex={0} onClick={()=>openDetail(r)}
                 onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(r);}}}
                 aria-label={`${displayName(r)} 상세 분석 보기`}>
-              <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras}/></div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
+              <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras}/></div><div className="stock-header-actions"><div className="stock-basket-action" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+<button type="button" className={'r151-mobile-add '+(inBasket(r)?'saved':'')}
+                title={inBasket(r)?'장바구니에 담김':basketBlocked(r)}
+                aria-label={`${displayName(r)} ${inBasket(r)?'장바구니에 담김':basketBlocked(r)}`}
+                disabled={inBasket(r)||!canBasket(r)||basketAtLimit(r.code)}
+                onClick={e=>{e.stopPropagation();quickBasket(r);}}
+                onKeyDown={e=>e.stopPropagation()}>
+                {inBasket(r)?<CheckCircle2 size={17}/>:<ShoppingBasket size={19}/>}
+                <span>{basketLabel(r)}</span>
+              </button>
+</div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'종가'}</span></div></div><ChevronRight size={19} className="stock-chevron"/></div>
               {r.provisional?<div className="r1599-mobile-meta">{observedKst(r.observed_at_utc)} 수신 · 미확정</div>:<PriceCompareMini compact data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
@@ -1393,14 +1403,6 @@ function App(){
               {techBadges(r).length>0&&<div className="r1591-mobile-tech">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
                <div className="stock-quick"><div><small>RSI</small><strong>{fmt(r,'rsi',1)}</strong></div><div><small>Slow GC</small><strong className={flag(r,'slow_14_3_3_gc')?'positive':''}>{crossed(r,'slow_14_3_3_gc')}</strong></div><div><small>MACD GC</small><strong className={flag(r,'macd_gc')?'positive':''}>{crossed(r,'macd_gc')}</strong></div><div><small>매물대 기준가</small><strong>{supplyGrade(r)==='미확인'?'미확인':money(num(r,'supply_reference_price'))+'원'}</strong></div></div>
             </div>
-              <button type="button" className={'r151-mobile-add '+(inBasket(r)?'saved':'')}
-                title={inBasket(r)?'장바구니에 담김':basketBlocked(r)}
-                aria-label={`${displayName(r)} ${inBasket(r)?'장바구니에 담김':basketBlocked(r)}`}
-                disabled={inBasket(r)||!canBasket(r)||basketAtLimit(r.code)}
-                onClick={()=>quickBasket(r)}>
-                {inBasket(r)?<CheckCircle2 size={19}/>:<ShoppingBasket size={19}/>}
-                <span>{basketLabel(r)}</span>
-              </button>
               {/* Quote refresh is now visible directly beside the saved quote above. */}
               </div>):<div className="mobile-empty"><Search size={30}/><strong>{appliedNameQuery?'전체 검색 결과에서 일치하는 종목이 없습니다.':total===0?'해당 조건의 종목이 없습니다.':'검색 조건을 선택해 주세요.'}</strong><p>{onlyPattern?'토마토 조건은 10거래일 패턴·최소 표본 수에 더해 선택한 골든크로스와 거래대금 조건도 모두 충족해야 합니다. GC 전체 종목 및 거래대금 전체로 비교해 보세요.':gcFields.length?'선택한 골든크로스 조건을 만족하는 종목이 없습니다.':'과거 거래일을 선택한 다음 검색 버튼을 누르세요.'}</p><button onClick={()=>nav('search')}>검색 조건 열기</button></div>}
           </div>
