@@ -1,0 +1,73 @@
+name: BLUE R10 Forward Risk Validation (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      asof_date:
+        description: 'Verified EOD date YYYY-MM-DD, today only after 15:40 KST'
+        required: true
+        type: string
+      prior_run:
+        description: 'Previous successful R10 forward run ID; empty for initial run only'
+        required: false
+        default: ''
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: blue-r10-forward-readonly
+  cancel-in-progress: false
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Guard repository
+        run: test "$GITHUB_REPOSITORY" = "ehdud6728-bit/BLUE-Signal-Lab"
+      - name: Install existing source dependencies
+        run: pip install 'pandas==2.3.3' numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+      - name: Download immutable R8 baseline
+        if: inputs.prior_run == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_WAVE_R8_FIXED_COHORT
+          path: input/cohort
+          run-id: '46541897428'
+          github-token: ${{ github.token }}
+      - name: Download immutable index baseline
+        if: inputs.prior_run == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_REBOUND_INDEX_HISTORY
+          path: input/index
+          run-id: '46458897948'
+          github-token: ${{ github.token }}
+      - name: Download previous forward evidence
+        if: inputs.prior_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: BLUE_R10_FORWARD_EVIDENCE
+          path: input/prior
+          run-id: ${{ inputs.prior_run }}
+          github-token: ${{ github.token }}
+      - name: Capture and evaluate verified EOD data
+        env:
+          ASOF: ${{ inputs.asof_date }}
+          PRIOR_RUN: ${{ inputs.prior_run }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/BLUE_wave_r10_forward_run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_R10_FORWARD_EVIDENCE
+          path: output/r10-forward/
+          if-no-files-found: warn
+          retention-days: 90
