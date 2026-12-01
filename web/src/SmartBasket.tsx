@@ -4,7 +4,6 @@ import {makeRhythmRecord,validRhythmRecord,type RhythmRecord,type RhythmCapture}
  * No brokerage orders, no synthetic entries or invented real-time prices.
  * Stored in this browser only until user exports/imports a backup.
  */
-import {ForwardSymbolResearch} from './ForwardResearch';
 import {useEffect,useRef,useState} from 'react';
 import {basketReadDue} from './basket-polling';
 import {Bot,Download,Upload,Trash2,RefreshCw,AlertCircle,ShoppingBasket,Bookmark,BookmarkCheck,Lock,LockOpen,ChevronDown} from 'lucide-react';
@@ -188,7 +187,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
  useEffect(()=>{
   if(!active||!idsKey)return;const ctrl=new AbortController();let loading=false,lastStarted:number|null=null;
   const load=async()=>{if(loading||ctrl.signal.aborted||document.visibilityState==='hidden'||!basketReadDue('COMPARE',lastStarted))return;loading=true;lastStarted=Date.now();
-   try{const apply=(partial:Record<string,PriceCompare>)=>{if(!ctrl.signal.aborted)setR1593Prices(prev=>({...prev,...partial}));};const result={...await fetchComparedTursoOnly(items.filter(x=>x.discovery),ctrl.signal,apply),...await fetchComparedTursoFirst(items.filter(x=>!x.discovery),ctrl.signal,apply)};if(!ctrl.signal.aborted){setR1593Prices(prev=>({...prev,...result}));setCompareChecked(new Date().toISOString());setR1593Error('');}}
+   try{const apply=(partial:Record<string,PriceCompare>)=>{if(!ctrl.signal.aborted)setR1593Prices(prev=>({...prev,...partial}));};const result={...await fetchComparedTursoOnly(items.filter(x=>x.discovery),ctrl.signal,apply),...await fetchComparedTursoFirst(items.filter(x=>!x.discovery),ctrl.signal,apply,true)};if(!ctrl.signal.aborted){setR1593Prices(prev=>({...prev,...result}));setCompareChecked(new Date().toISOString());setR1593Error('');}}
    catch(e){if(!ctrl.signal.aborted)setR1593Error(e instanceof Error?e.message:'최근 시세 확인 실패');}
    finally{loading=false;}
   };
@@ -340,12 +339,14 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
   if(!canAddCode(itemsRef.current,data.code)||itemsRef.current.filter(x=>!x.protected).length>=MAX_REGULAR){const msg='전체 50종목 또는 일반 발견 기록 100건 한도입니다. 기존 종목을 정리하세요.';setError(msg);onAddFeedback?.(msg);return;}
   const p=source==='AI'?data as AiPick:null;
   const initialSupply=source==='MANUAL'?supplyFromSearchExtras((data as SearchRow).extras,data.day):undefined;
+  const preview=source==='MANUAL'&&!discovery?(data as SearchRow).extras?.rhythm_observation_v1:undefined;
+  const initialRhythm=validRhythmRecord(preview,data.day,data.close_price)&&preview.capture==='DISPLAY'?{...preview,capture:'AT_ADD' as const,capturedAt:new Date().toISOString()}:undefined;
   const technicalBadges=source==='MANUAL'?
     (validDiscoveryTechnicalBadges((data as SearchRow).technicalBadges)?(data as SearchRow).technicalBadges!:
       discoveryTechnicalBadges((data as SearchRow).extras)):[];
   setItems(prev=>appendTracked(prev,{id,source,code:data.code,name:data.name||data.code,day:data.day,
     baseline:data.close_price as number,added_at:new Date().toISOString(),signals:data.signals||[],memo:'',
-    technicalBadges,...(discovery?{discovery}:{}),
+    technicalBadges,...(initialRhythm?{rhythmRecord:initialRhythm}:{}),...(discovery?{discovery}:{}),
     ...(source==='MANUAL'?{selectionOrigin,...(selectionOrigin==='ANALYSIS'&&typeof analysisMatched==='boolean'?{analysisMatched}:{})}:{}),
     reason:p?.reason,risk:p?.risk,watch:p?.watch,...patternEvidence(data),
     ...(initialSupply?{supplyRecord:initialSupply}:{}),supplyMemo:''},MAX_REGULAR));
@@ -645,9 +646,8 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
      <BasketRhythmPanel key={'rhythm:'+it.id} code={it.code} day={it.day} baseline={it.baseline}
         record={it.rhythmRecord} provisional={!!it.discovery} busy={supplyBusy.includes(it.id)} active={active}
         latestDay={shownRecentDay} latestPrice={shownRecent}
-        confirmedDay={comp?.latest_source==='KRX_VERIFIED_EOD_CLOSE'||comp?.latest_source==='VERIFIED_CHART_EOD'?comp.latest_day:comp?.high_complete?comp.high_coverage_to:null}
+        path={comp?.rhythm_path}
         onCapture={()=>{if(!it.discovery)void captureSupply(it.id,it.code,it.day,it.baseline,'RESTORED');}}/>
-      <ForwardSymbolResearch key={it.code+":"+it.day} code={it.code} day={it.day}/>
      <div className="r153-row-state" title={pr?.checked_at||''}>{state}{pr?.checked_at&&` · 최종 확인 ${new Date(pr.checked_at).toLocaleString('ko-KR')}`}</div>
      <details className="r152-record-more"><summary>메모 · 관찰 근거</summary>
        {it.source==='AI'&&<p className="basket-insight">AI 관찰 근거: {it.reason||'미기재'} · 위험: {it.risk||'미기재'}</p>}
