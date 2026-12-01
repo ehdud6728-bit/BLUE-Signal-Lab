@@ -364,13 +364,13 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
           candleMatches.add(String(b.trade_day)+':'+String(b.code));
       }
     }
-    const charts=new Map<string,unknown>();
+    const rawCharts=new Map<string,string>();
     const items=result.rows.map(r=>{
       const record=JSON.parse(String(r.record_json)) as {trade_day:string;code:string;close_price:number;
         extras:Record<string,unknown>;stats:{setups?:Array<any>};chart:{asof:string;bars?:unknown}};
       if(record.trade_day!==r.day||record.code!==r.code||record.close_price!==Number(r.close_price)||
         record.chart?.asof!==r.day)throw Error('TURSO_RESEARCH_ROW_CONFLICT');
-      charts.set(String(r.day)+':'+String(r.code),record.chart.bars);
+      rawCharts.set(String(r.day)+':'+String(r.code),String(r.record_json));
       const extras={...record.extras};
       delete extras.rhythm_observation_v1;
       delete extras.recent_candle_match;
@@ -412,7 +412,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if(p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
     // Compute only returned rows, using the already loaded audited chart. No new SELECT or chart request.
     const capturedAt=new Date().toISOString();
-    for(const row of ordered){const rhythm=makeRhythmRecord(charts.get(row.day+':'+row.code),row.day,row.close_price,capturedAt,'DISPLAY');if(rhythm)row.extras.rhythm_observation_v1=rhythm;}
+    for(const row of ordered){const raw=rawCharts.get(row.day+':'+row.code);if(!raw)continue;const chart=JSON.parse(raw).chart;const rhythm=makeRhythmRecord(chart?.bars,row.day,row.close_price,capturedAt,'DISPLAY');if(rhythm)row.extras.rhythm_observation_v1=rhythm;}
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,page,limit,items:ordered,daily_counts,
       high_complete:false,
