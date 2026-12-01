@@ -3,6 +3,7 @@ import {matchedRecent} from './recent-match';
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
 import RecentPatternReference from './RecentPatternReference';
 import StockResearchReference from './StockResearchReference';
+import WeeklyPatternCard from './WeeklyPatternCard';
 import ExploratorySearchTip from './ExploratorySearchTip';
 import StockCardClassification from './StockCardClassification';
 import MovingAverageSummary from './MovingAverageSummary';
@@ -1331,6 +1332,7 @@ function App(){
                    {inBasket(r)?<CheckCircle2 size={16}/>:<ShoppingBasket size={16}/>}
                  </button>
                   </div>
+                  {!r.provisional&&storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<WeeklyPatternCard day={r.day} signals={r.signals} features={researchFeatures(r)}/>}
                   <div className="blue-pc-stock-amount">{amountLabel(r)}</div>
                   <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
                   <div className="blue-pc-stock-signals">{r.signals.map(s=><span className="tag" key={s}>{showSignal(s)}</span>)}{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}{supplyTag(r)}</div>
@@ -1379,6 +1381,7 @@ function App(){
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
                 requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
+              {!r.provisional&&storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<WeeklyPatternCard day={r.day} signals={r.signals} features={researchFeatures(r)}/>}
               <div className="stock-tags">{r.signals.slice(0,4).map(s=><span className="tag" key={s}>{showSignal(s)}</span>)}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
