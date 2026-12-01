@@ -133,9 +133,23 @@ def main():
                 require(np.allclose(pd.to_numeric(comp[k+'_old']),pd.to_numeric(comp[k+'_new']),equal_nan=True,rtol=1e-12,atol=1e-12),'SETTLED_CHANGED_'+k)
         for name,df in [('extension',ext),('index_extension',iex),('ledger',ledger),('coverage',cov),('outcomes',o)]:
             df.to_csv(OUT/(name+'.csv'),index=False)
+        matched=[];offsets=[];pos={t:i for i,t in enumerate(cal)}
         for label in ['SAME_DAY_EOD','REPLAY']:
             sub=o[o.capture.eq(label)]
             summary(sub).to_csv(OUT/('summary_'+label.lower()+'.csv'),index=False)
+            k=sub[sub.status.eq('MATURE') & sub.rhythm.ne('UNKNOWN') & sub.market_warn.eq(True)]
+            for (h,day,market),g in k.groupby(['h','day','market']):
+                a=g[g.rhythm.eq('FAST')];b=g[g.rhythm.eq('OTHER')]
+                if len(a) and len(b):
+                    matched.append(dict(capture=label,h=h,day=day,market=market,fast_n=len(a),other_n=len(b),ret_diff=a.ret.mean()-b.ret.mean(),risk_diff=a.risk.eq(True).mean()-b.risk.eq(True).mean(),success_diff=a.success.eq(True).mean()-b.success.eq(True).mean()))
+            for h in (5,10,20):
+                t=sub[sub.h.eq(h)]
+                for off in range(h):
+                    q=t[t.day.map(pos).mod(h).eq(off)]
+                    for row in summary(q).query('h == @h').to_dict('records'):
+                        offsets.append(dict(capture=label,offset=off,**row))
+        pd.DataFrame(matched,columns=['capture','h','day','market','fast_n','other_n','ret_diff','risk_diff','success_diff']).to_csv(OUT/'matched.csv',index=False)
+        pd.DataFrame(offsets).to_csv(OUT/'offsets.csv',index=False)
         audit.update(status='COMPUTED_RESEARCH_ONLY',cohort=len(codes),new_days=newdays,source=source,signals=len(ledger),same_day=int(ledger.capture.eq('SAME_DAY_EOD').sum()),replay=int(ledger.capture.eq('REPLAY').sum()),file_sha256={str(p.relative_to(OUT)):sha(p.read_bytes()) for p in OUT.rglob('*') if p.is_file() and p.name!='audit.json'},limits=['unadjusted same-source data, independent corporate actions and fill/cost checks pending','missing and 40 percent gap outcomes censored; no trading/DB writes','same-day timestamp is capture evidence, not independent provider certification'])
         record()
         print(json.dumps({k:audit[k] for k in ['status','asof','cohort','signals','same_day','replay']}))
