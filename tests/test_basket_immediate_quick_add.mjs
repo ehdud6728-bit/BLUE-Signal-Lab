@@ -58,3 +58,18 @@ test('Turso mounts the basket while the search tab is visible, without idle watc
  assert.match(basket,/if\(!active\)return;\s*let mounted=true;/);
  assert.match(basket,/onItemsChange\?\.\(items\.map\(x=>x\.id\),items\.filter\(x=>!x\.protected\)\.length\)/);
 });
+
+test('mobile quick-add belongs to its own card header and does not open detail',()=>{
+ const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const start=main.indexOf('<div className="mobile-results">'),end=main.indexOf('<div className="mobile-empty">',start);
+ assert.ok(start>=0&&end>start);
+ const mobile=main.slice(start,end);
+ assert.equal((mobile.match(/className=\{'r151-mobile-add /g)||[]).length,1);
+ assert.match(mobile,/className="stock-top"[\s\S]*?className="stock-header-actions"[\s\S]*?className=\{'r151-mobile-add [\s\S]*?<\/button>[\s\S]*?className="stock-price"/);
+ assert.ok(mobile.indexOf('r151-mobile-add')<mobile.indexOf('<PriceCompareMini'));
+ assert.ok(mobile.includes('onClick={e=>{e.stopPropagation();quickBasket(r);}}'));
+ assert.ok(mobile.includes('onKeyDown={e=>e.stopPropagation()}'));
+ assert.ok(mobile.includes('disabled={inBasket(r)||!canBasket(r)||basketAtLimit(r.code)}'));
+ assert.ok(mobile.includes('{basketLabel(r)}'));
+ assert.ok(mobile.includes("aria-label={`\${displayName(r)} \${inBasket(r)?'장바구니에 담김':basketBlocked(r)}`}"));
+});
