@@ -1,0 +1,54 @@
+name: BLUE Search Audit Index (EXPLICIT MAINTENANCE)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        default: inspect
+        options: [inspect, apply]
+        required: true
+      confirm:
+        description: 'For apply only, enter CREATE_SEARCH_AUDIT_INDEX'
+        type: string
+        required: false
+        default: ''
+      search_day:
+        type: string
+        default: '2026-11-27'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: blue-turso-primary-readiness
+  cancel-in-progress: false
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Require explicit authorization
+        env:
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = ehdud6728-bit/BLUE-Signal-Lab
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$MODE" = inspect || ( "$MODE" = apply && "$CONFIRM" = CREATE_SEARCH_AUDIT_INDEX ) ]]
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        working-directory: worker
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Inspect or explicitly add one audit covering index
+        env:
+          INDEX_MODE: ${{ inputs.mode }}
+          INDEX_CONFIRM: ${{ inputs.confirm }}
+          SEARCH_DIAG_DAY: ${{ inputs.search_day }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: timeout 480s node worker/src/search-audit-index.mjs
