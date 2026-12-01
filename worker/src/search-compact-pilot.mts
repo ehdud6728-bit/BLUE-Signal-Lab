@@ -4,6 +4,8 @@
 import {createClient as createNodeClient} from '@libsql/client';
 import {createClient as createWebClient} from '@libsql/client/web';
 import {DatabaseSync} from 'node:sqlite';
+import {setImmediate as yieldIO,setTimeout as sleep} from 'node:timers/promises';
+import {recoverPilotRead,isRetryableTransport} from './search-compact-transport.mjs';
 import {tursoResearchSearch} from './turso-research.ts';
 import {DAY as DEFAULT_DAY,PILOT_DAYS,VERSION,ROWS,AUDIT,ROW_DDL,AUDIT_DDL,HASH_INDEX_DDL,AMOUNT_INDEX_DDL,COLUMNS,sha,assert,validateDay,sameRow,mapPilotSql} from './search-compact-projection.mjs';
 const url=(process.env.TURSO_DATABASE_URL||'').trim(),authToken=(process.env.TURSO_AUTH_TOKEN||'').trim();
@@ -21,7 +23,7 @@ const auditKey=a=>JSON.stringify(auditFields.map(k=>String(a[k])));
 const readOnly=sql=>/^\s*(SELECT|WITH|EXPLAIN QUERY PLAN SELECT)\s/i.test(sql)&&!sql.includes(';');
 const insertRows=n=>`INSERT INTO ${ROWS} (${COLUMNS.join(',')}) VALUES ${Array.from({length:n},()=>'(?,?,?,?,?,?,?,?,?)').join(',')} ON CONFLICT(trade_day,code) DO NOTHING`;
 const insertAudit=`INSERT INTO ${AUDIT} (${auditFields.join(',')},projection_sha256,projection_version) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(trade_day) DO NOTHING`;
-async function execute(stage,sql,args=[],write=false){
+async function executeOnce(stage,sql,args=[],write=false){
  const allowed=sql===ROW_DDL||sql===AUDIT_DDL||sql===HASH_INDEX_DDL||sql===AMOUNT_INDEX_DDL||sql===insertAudit||Array.from({length:10},(_,i)=>insertRows(i+1)).includes(sql);
  assert(write?allowed:readOnly(sql),'PILOT_SQL_DENIED');
  assert(performance.now()-started<1_050_000,'PILOT_TOTAL_DEADLINE');
@@ -30,8 +32,18 @@ async function execute(stage,sql,args=[],write=false){
  try{
   const out=await Promise.race([client.execute({sql,args}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('SQL_DEADLINE')),30000)})]);
   return {rows:out.rows,ms:Math.round(performance.now()-t)};
- }catch(e){const code=e?.code??e?.cause?.code;log({stage,client:clientKind,event:'failed',ms:Math.round(performance.now()-t),kind:e?.message==='SQL_DEADLINE'?'TIMEOUT':'DB_ERROR',code:typeof code==='string'&&/^[A-Z0-9_]{1,64}$/.test(code)?code:null});throw Error('PILOT_SQL_FAILED');}
+ }catch(e){const code=e?.code??e?.cause?.code;log({stage,client:clientKind,event:'failed',ms:Math.round(performance.now()-t),kind:e?.message==='SQL_DEADLINE'?'TIMEOUT':'DB_ERROR',code:typeof code==='string'&&/^[A-Z0-9_]{1,64}$/.test(code)?code:null});throw e;}
  finally{clearTimeout(timer);}
+}
+async function execute(stage,sql,args=[],write=false){
+ const t=performance.now();
+ // Only transient read failures can be retried. Every write remains single-attempt.
+ try{
+  const result=await recoverPilotRead({write,run:()=>executeOnce(stage,sql,args,write),
+   reconnect:async attempt=>{const kind=clientKind;await sleep(500*attempt);rotateClient(kind);await sleep(100);},
+   onRetry:(attempt,code)=>log({event:'read_transport_retry',stage,client:clientKind,attempt,code})});
+  return {...result,ms:Math.round(performance.now()-t)};
+ }catch(e){if(!write&&isRetryableTransport(e))log({event:'read_transport_exhausted',stage,client:clientKind});throw Error('PILOT_SQL_FAILED');}
 }
 async function sourceAudit(){
  const out=await execute('source_audit',sourceAuditSql,[DAY]);
@@ -98,6 +110,9 @@ try{
  const existingSchema=await execute('schema_before',"SELECT type,name,tbl_name FROM sqlite_master WHERE name IN (?,?,?,?) ORDER BY name",[ROWS,AUDIT,'blue_search_compact_day_hash_v1','blue_search_compact_day_amount_v1']);
  log({event:'schema_before',objects:existingSchema.rows.map(r=>({type:String(r.type),name:String(r.name)}))});
  for(const [stage,ddl] of [['create_compact_rows',ROW_DDL],['create_compact_audit',AUDIT_DDL],['create_hash_index',HASH_INDEX_DDL],['create_amount_index',AMOUNT_INDEX_DDL]]){
+  // Previously created schema is reused, not rewritten. Metadata is verified below.
+  const name=stage==='create_compact_rows'?ROWS:stage==='create_compact_audit'?AUDIT:stage==='create_hash_index'?'blue_search_compact_day_hash_v1':'blue_search_compact_day_amount_v1';
+  if(existingSchema.rows.some(r=>r.name===name)){log({event:'schema_step_existing',stage});continue;}
   const result=await execute(stage,ddl,[],true);log({event:'schema_step_done',stage,ms:result.ms,client:clientKind});
  }
  const schemaAfter=await execute('schema_after',"SELECT type,name,tbl_name FROM sqlite_master WHERE name IN (?,?,?,?) ORDER BY name",[ROWS,AUDIT,'blue_search_compact_day_hash_v1','blue_search_compact_day_amount_v1']);
@@ -124,13 +139,17 @@ try{
    const compact=await tursoResearchSearch(env,params(opts,p),localFactory(local,true));
    assert(comparable(original)===comparable(compact),'LOCAL_SEARCH_PARITY_'+name);
    total=original.total;pages++;p++;
+   // Synchronous SQLite work otherwise starves socket close/timer events.
+   await yieldIO();
   }while((p-1)*100<total);
   log({event:'local_parity',scenario:name,total});
  }
  log({event:'local_parity_complete',scenarios:scenarios.length,pages});
  // Only now insert verified rows. Recheck the source audit after local work.
- rotateClient('node');
+ // Let queued socket-close events run before the first post-parity read.
+ await yieldIO();
  assert(auditKey(await sourceAudit())===auditKey(a),'SOURCE_AUDIT_CHANGED');
+ log({event:'post_parity_source_audit_verified'});
  const expectedRows=new Map(projection.rows.map(x=>[x.code,x]));
  const before=await readPages(ROWS,COLUMNS.join(','),20,expected);
  assert(before.every(x=>expectedRows.has(x.code)&&sameRow(x,expectedRows.get(x.code))),'PILOT_EXISTING_ROW_CONFLICT');
@@ -165,9 +184,10 @@ try{
   const wallMs=Math.round(performance.now()-t);
   const original=await tursoResearchSearch(env,params(opts),localFactory(local,false));
   assert(comparable(actual)===comparable(original),'REMOTE_SEARCH_PARITY_FAILED');
-  const ms=actual.timing_ms.total;timings.push(ms);
+  const ms=actual.timing_ms.total;timings.push(Math.max(ms,wallMs));
   log({event:'live_search_parity',client:clientKind,wall_ms:wallMs,amount_eok:Number(opts.min_amount_eok||0),total:actual.total,returned:actual.items.length,ms,timing_ms:actual.timing_ms});
  }
+ rotateClient('node');
  assert(auditKey(await sourceAudit())===auditKey(a),'SOURCE_AUDIT_CHANGED');
  const fast=timings.every(x=>x<=5000);
  log({event:'complete',status:fast?'PILOT_PARITY_AND_SPEED_PASSED':'PILOT_PARITY_PASSED_SPEED_NOT_MET',rows:expected,scenarios:scenarios.length,pages,timings_ms:timings,production_routing_changed:false});
