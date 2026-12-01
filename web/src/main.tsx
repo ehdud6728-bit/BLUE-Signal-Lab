@@ -620,6 +620,7 @@ function App(){
           setTotal(live.total);setAllCount(live.unfiltered_total??live.total);setPage(p);setDataStatus('');
           setAppliedNameQuery(queryName);setAppliedAmountEok(queryAmountEok);
           setAppliedSort(liveSort);setResultSort(liveSort);setProvisionalResult(live);
+          setSearchReadStatus('잠정 검색 '+((Date.now()-started)/1000).toFixed(1)+'초');
           if(effectiveOnlyPattern&&!live.pattern_filter_applied)setOnlyPattern(false);
           setStatus(!liveAiReady?
             '당일 KIS 잠정 패턴 · AI 조건 판정용 캔들 증거가 아직 부족합니다. 패턴 저장을 다시 실행해 주세요.':
@@ -632,6 +633,7 @@ function App(){
         }
         if(live.data_status==='VERIFIED_EOD_AVAILABLE')confirmedTodayReady=true;
         if(live.data_status==='NOT_PUBLISHED'){
+          setSearchReadStatus('잠정 자료 미게시');
           setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setPage(1);setSelected(null);
           setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
           setAppliedAmountEok(queryAmountEok);
@@ -644,6 +646,7 @@ function App(){
       // cannot already have a Turso pattern result. Do not wait for a costly
       // missing-day SQL search before showing the real collection status.
       if(!confirmedTodayReady&&queryMode==='single'&&source==='turso'&&latest&&queryDate>latest){
+        setSearchReadStatus('확정 자료 미저장');
         setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setPage(1);setSelected(null);
         setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
         setAppliedSort(querySort);setAppliedAmountEok(queryAmountEok);
