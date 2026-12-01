@@ -36,6 +36,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install existing API dependencies for client smoke test
+        working-directory: worker
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Verify Node and web client entrypoints without credentials
+        working-directory: worker
+        run: |
+          node --input-type=module -e 'import {createClient as n} from "@libsql/client"; import {createClient as w} from "@libsql/client/web"; if(typeof n!=="function"||typeof w!=="function")process.exit(1)'
+          node --experimental-strip-types --check src/search-compact-pilot.mts
       - name: Verify projection and source hash guards without credentials
         run: node --test worker/src/search-compact-projection.test.mjs
   pilot:
