@@ -4,21 +4,23 @@
 import {createClient} from '@libsql/client/web';
 import {DatabaseSync} from 'node:sqlite';
 import {tursoResearchSearch} from './turso-research.ts';
-import {DAY,VERSION,ROWS,AUDIT,ROW_DDL,AUDIT_DDL,COLUMNS,sha,assert,validateDay,sameRow,mapPilotSql} from './search-compact-projection.mjs';
+import {DAY as DEFAULT_DAY,PILOT_DAYS,VERSION,ROWS,AUDIT,ROW_DDL,AUDIT_DDL,HASH_INDEX_DDL,AMOUNT_INDEX_DDL,COLUMNS,sha,assert,validateDay,sameRow,mapPilotSql} from './search-compact-projection.mjs';
 const url=process.env.TURSO_DATABASE_URL||'',authToken=process.env.TURSO_AUTH_TOKEN||'';
-assert(process.env.PILOT_CONFIRM==='BUILD_SEARCH_PILOT_20261127'&&url&&authToken,'PILOT_AUTH_REQUIRED');
+const DAY=process.env.PILOT_DAY||DEFAULT_DAY;
+assert(PILOT_DAYS.includes(DAY)&&process.env.PILOT_CONFIRM==='BUILD_SEARCH_PILOT_'+DAY.replaceAll('-','')&&url&&authToken,'PILOT_AUTH_REQUIRED');
 const env={TURSO_DATABASE_URL:url,TURSO_AUTH_TOKEN:authToken};
-const client=createClient({url,authToken,intMode:'string'});
+let client=createClient({url,authToken,intMode:'string'});
+function rotateClient(){try{client.close();}catch{}client=createClient({url,authToken,intMode:'string'});}
 const log=x=>console.log('BLUE_SEARCH_PILOT '+JSON.stringify(x));
 const started=performance.now(),sourceCols=COLUMNS.filter(k=>k!=='compact_sha256').join(',');
 const sourceAuditSql='SELECT trade_day,row_count,observed_stocks,signal_events,source_payload_sha256,source_audit_sha256 FROM blue_research_signal_audit_v1 WHERE trade_day=?';
 const auditFields=['trade_day','row_count','observed_stocks','signal_events','source_payload_sha256','source_audit_sha256'];
 const auditKey=a=>JSON.stringify(auditFields.map(k=>String(a[k])));
-const readOnly=sql=>/^\s*(SELECT|WITH)\s/i.test(sql)&&!sql.includes(';');
+const readOnly=sql=>/^\s*(SELECT|WITH|EXPLAIN QUERY PLAN SELECT)\s/i.test(sql)&&!sql.includes(';');
 const insertRows=n=>`INSERT INTO ${ROWS} (${COLUMNS.join(',')}) VALUES ${Array.from({length:n},()=>'(?,?,?,?,?,?,?,?,?)').join(',')} ON CONFLICT(trade_day,code) DO NOTHING`;
 const insertAudit=`INSERT INTO ${AUDIT} (${auditFields.join(',')},projection_sha256,projection_version) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(trade_day) DO NOTHING`;
 async function execute(stage,sql,args=[],write=false){
- const allowed=sql===ROW_DDL||sql===AUDIT_DDL||sql===insertAudit||Array.from({length:10},(_,i)=>insertRows(i+1)).includes(sql);
+ const allowed=sql===ROW_DDL||sql===AUDIT_DDL||sql===HASH_INDEX_DDL||sql===AMOUNT_INDEX_DDL||sql===insertAudit||Array.from({length:10},(_,i)=>insertRows(i+1)).includes(sql);
  assert(write?allowed:readOnly(sql),'PILOT_SQL_DENIED');
  assert(performance.now()-started<1_050_000,'PILOT_TOTAL_DEADLINE');
  const t=performance.now();let timer;
@@ -49,7 +51,7 @@ function insertLocal(db,table,columns,records){
  db.exec('BEGIN');try{for(const row of records)stmt.run(...columns.map(k=>row[k]));db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}
 }
 function localSource(db,raw,audit,projection){
- db.exec(ROW_DDL);db.exec(AUDIT_DDL);
+ db.exec(ROW_DDL);db.exec(AUDIT_DDL);db.exec(HASH_INDEX_DDL);db.exec(AMOUNT_INDEX_DDL);
  db.exec(ROW_DDL.replace(ROWS,'blue_research_signals_v1'));db.exec(AUDIT_DDL.replace(AUDIT,'blue_research_signal_audit_v1'));
  insertLocal(db,'blue_research_signals_v1',COLUMNS,raw.map(x=>({...x,compact_sha256:x.row_sha256})));
  insertLocal(db,ROWS,COLUMNS,projection.rows);
@@ -113,7 +115,12 @@ try{
  }
  log({event:'local_parity_complete',scenarios:scenarios.length,pages});
  // Only now create the isolated tables. No writes to the source or original indexes.
+ // The previous pilot failed immediately after an idle local parity phase (socket error).
+ // Start a fresh connection for DDL; no blind retry of ambiguous writes.
+ rotateClient();
  await execute('create_compact_rows',ROW_DDL,[],true);await execute('create_compact_audit',AUDIT_DDL,[],true);
+ await execute('create_hash_index',HASH_INDEX_DDL,[],true);
+ await execute('create_amount_index',AMOUNT_INDEX_DDL,[],true);
  const expectedRows=new Map(projection.rows.map(x=>[x.code,x]));
  const before=await readPages(ROWS,COLUMNS.join(','),20,expected);
  assert(before.every(x=>expectedRows.has(x.code)&&sameRow(x,expectedRows.get(x.code))),'PILOT_EXISTING_ROW_CONFLICT');
@@ -134,8 +141,15 @@ try{
  const published=await execute('pilot_audit_after','SELECT * FROM '+AUDIT+' WHERE trade_day=?',[DAY]);
  assert(published.rows.length===1&&sameAudit(published.rows[0]),'PILOT_AUDIT_READBACK_MISMATCH');
  log({event:'pilot_verified',rows:after.length,projection_sha256:projection.projection_sha256});
+ rotateClient();
+ const planQueries=[['audit_recount',`SELECT s.trade_day,COUNT(*) AS n FROM ${ROWS} s JOIN ${AUDIT} a ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256 WHERE s.trade_day BETWEEN ? AND ? GROUP BY s.trade_day ORDER BY s.trade_day DESC`,[DAY,DAY]],['amount_filter',`SELECT COUNT(*) AS n FROM ${ROWS} s JOIN ${AUDIT} a ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256 WHERE s.trade_day BETWEEN ? AND ? AND CAST(json_extract(json_extract(s.record_json,'$.extras'),'$.traded_amount_krw') AS REAL)>=?`,[DAY,DAY,30000000000]]];
+ for(const [stage,sql,args] of planQueries){
+  const plan=await execute('plan_'+stage,'EXPLAIN QUERY PLAN '+sql,args);
+  log({event:'query_plan',stage,details:plan.rows.map(r=>String(r.detail).slice(0,250))});
+ }
  const timings=[];
  for(const opts of [{min_amount_eok:'300'},{min_amount_eok:'300'},{}]){
+  rotateClient();
   const t=performance.now();
   const actual=await tursoResearchSearch(env,params(opts),remoteFactory());
   const original=await tursoResearchSearch(env,params(opts),localFactory(local,false));
