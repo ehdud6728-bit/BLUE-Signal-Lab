@@ -1,3 +1,5 @@
+import BasketRhythmPanel, {loadRhythmChart} from './RhythmObservationPanel';
+import {makeRhythmRecord,validRhythmRecord,type RhythmRecord,type RhythmCapture} from './rhythm-observation.mjs';
 /** BLUE R1.5.0 — local-first AI observation basket.
  * No brokerage orders, no synthetic entries or invented real-time prices.
  * Stored in this browser only until user exports/imports a backup.
@@ -16,7 +18,7 @@ import {comparisonKey,fetchComparedTursoFirst,fetchComparedTursoOnly,refreshKisQ
 import StopLossRow from './StopLossRow';
 import type {StopMethod} from './stop-loss';
 import BasketSupplyRecordRow from './BasketSupplyRecordRow';
-import {readSupplyAtDiscovery,supplyFromSearchExtras,validSupplyRecord,type BasketSupplyRecord} from './basket-supply-record';
+import {supplyFromChart,supplyFromSearchExtras,validSupplyRecord,type BasketSupplyRecord} from './basket-supply-record';
 import {fetchResearchEvidenceTursoFirst} from './turso-research-reader';
 import {discoveryTechnicalBadges,validDiscoveryTechnicalBadges,type DiscoveryTechBadge} from './discovery-technical';
 import {pendingBasketQuickAdds} from './basket-quick-queue';
@@ -67,7 +69,7 @@ type BasketItem={discovery?:ProvisionalDiscovery;id:string;source:'MANUAL'|'AI';
   selectionOrigin?:BasketSelectionOrigin;analysisMatched?:boolean;
   protected?:boolean;protected_at?:string;precise?:boolean;
   patternUp10d?:number;patternN10d?:number;patternLabel10d?:string;patternDays10d?:string[];
-  stopMethod?:StopMethod; supplyRecord?:BasketSupplyRecord; supplyMemo?:string};
+  stopMethod?:StopMethod; supplyRecord?:BasketSupplyRecord; supplyMemo?:string; rhythmRecord?:RhythmRecord};
 type Quote={code:string;market:string;trade_date_kst:string;price:number;received_at_utc:string;exchange_tick_time_verified?:boolean};
 type Quotes={status:string;items:Quote[];age_minutes?:number|null;latest_received_at_utc?:string|null};
 const cash=(v:number|null|undefined)=>typeof v==='number'&&Number.isFinite(v)?v.toLocaleString('ko-KR'):'—';
@@ -310,15 +312,23 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
   return()=>{mounted=false;ctrl.abort();window.clearInterval(id);document.removeEventListener('visibilitychange',wake);};
  },[active,confirmedKey,refreshKey]);
  // As-of snapshot is captured once on adding. A successful record is never silently replaced.
- async function captureSupply(id:string,code:string,day:string,baseline:number){
-  if(supplyLoading.current.has(id))return;
-  supplyLoading.current.add(id);setSupplyBusy(list=>list.includes(id)?list:[...list,id]);
-  try{
-   const snapshot=await readSupplyAtDiscovery(code,day,baseline);
-   if(snapshot)setItems(old=>old.map(it=>it.id===id&&it.supplyRecord?.status!=='READY'?{...it,supplyRecord:snapshot}:it));
-  }catch{/* Chart unavailable, Access blocked or data missing: preserve search-time fallback. */}
-  finally{supplyLoading.current.delete(id);setSupplyBusy(list=>list.filter(x=>x!==id));}
- }
+ async function captureSupply(id:string,code:string,day:string,baseline:number,capture:RhythmCapture='RESTORED'){
+   const target=itemsRef.current.find(it=>it.id===id);
+   if(!target||target.discovery||supplyLoading.current.has(id))return;
+   supplyLoading.current.add(id);setSupplyBusy(list=>list.includes(id)?list:[...list,id]);
+   try{
+    const chart=await loadRhythmChart(code,day);
+    const snapshot=supplyFromChart(chart,day,baseline);
+    const rhythm=chart?.chart.asof===day?makeRhythmRecord(chart.chart.bars,day,baseline,new Date().toISOString(),capture):null;
+    if(snapshot||rhythm)setItems(old=>old.map(it=>{
+     if(it.id!==id||it.added_at!==target.added_at||it.baseline!==baseline||it.discovery)return it;
+     return {...it,...(snapshot&&it.supplyRecord?.status!=='READY'?{supplyRecord:snapshot}:{}),
+      ...(rhythm&&!validRhythmRecord(it.rhythmRecord,it.day,it.baseline)?{rhythmRecord:rhythm}:{})};
+    }));
+    if(capture==='RESTORED'&&!rhythm)setMessage('발견일 확정 일봉 또는 가격 일치 자료를 확인하지 못했습니다.');
+   }catch{/* Preserve initial evidence on failed reads. */}
+   finally{supplyLoading.current.delete(id);setSupplyBusy(list=>list.filter(x=>x!==id));}
+  }
  function add(data:SearchRow|AiPick,source:'MANUAL'|'AI',selectionOrigin:BasketSelectionOrigin='SEARCH',analysisMatched?:boolean){
   const discovery=source==='MANUAL'?(data as SearchRow).discovery:undefined;
   if(!validCode(data.code)||!validDay(data.day)||!Number.isFinite(data.close_price)||!data.close_price||data.close_price<=0||(discovery!==undefined&&!validDiscovery(discovery,data.day))){
@@ -339,7 +349,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
     ...(source==='MANUAL'?{selectionOrigin,...(selectionOrigin==='ANALYSIS'&&typeof analysisMatched==='boolean'?{analysisMatched}:{})}:{}),
     reason:p?.reason,risk:p?.risk,watch:p?.watch,...patternEvidence(data),
     ...(initialSupply?{supplyRecord:initialSupply}:{}),supplyMemo:''},MAX_REGULAR));
-  if(!discovery)void captureSupply(id,data.code,data.day,data.close_price as number);
+  if(!discovery)void captureSupply(id,data.code,data.day,data.close_price as number,'AT_ADD');
   setError('');setMessage(`${data.name||data.code} 관찰함에 추가했습니다.`);
   onAddFeedback?.(`${data.name||data.code} · 장바구니에 저장했습니다.`);
  }
@@ -391,7 +401,10 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
    for(const x of obj.items as BasketItem[]){
      const original=all.get(x.id);
      // Never clear an existing long-term protection through an older backup.
-     all.set(x.id,original?.protected&&!x.protected?{...x,protected:true,protected_at:original.protected_at}:x);
+     const imported=original?.protected&&!x.protected?{...x,protected:true,protected_at:original.protected_at}:x;
+     if(original&&validRhythmRecord(original.rhythmRecord,original.day,original.baseline)){
+      all.set(x.id,original.baseline!==x.baseline?original:{...imported,rhythmRecord:original.rhythmRecord});
+     }else all.set(x.id,imported);
    }
    const merged=dedupeRecords([...all.values()].map(x=>preciseCodes(current).has(x.code)?{...x,precise:true}:x));
    if(!withinTrackingLimits(current,merged)||merged.filter(x=>x.protected).length>Math.max(MAX_PROTECTED,current.filter(x=>x.protected).length)||merged.filter(x=>!x.protected).length>Math.max(MAX_REGULAR,current.filter(x=>!x.protected).length))
@@ -629,7 +642,12 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
        note={it.supplyMemo||''} loading={supplyBusy.includes(it.id)}
        onFetch={()=>{if(!it.discovery)void captureSupply(it.id,it.code,it.day,it.baseline);else setMessage('잠정 발견 시점의 매물대 기록을 보존합니다.');}}
        onNoteChange={value=>setItems(old=>old.map(x=>x.id===it.id?{...x,supplyMemo:value}:x))}/>}
-     <ForwardSymbolResearch key={it.code+":"+it.day} code={it.code} day={it.day}/>
+     <BasketRhythmPanel key={'rhythm:'+it.id} code={it.code} day={it.day} baseline={it.baseline}
+        record={it.rhythmRecord} provisional={!!it.discovery} busy={supplyBusy.includes(it.id)} active={active}
+        latestDay={shownRecentDay} latestPrice={shownRecent}
+        confirmedDay={comp?.latest_source==='KRX_VERIFIED_EOD_CLOSE'||comp?.latest_source==='VERIFIED_CHART_EOD'?comp.latest_day:comp?.high_complete?comp.high_coverage_to:null}
+        onCapture={()=>{if(!it.discovery)void captureSupply(it.id,it.code,it.day,it.baseline,'RESTORED');}}/>
+      <ForwardSymbolResearch key={it.code+":"+it.day} code={it.code} day={it.day}/>
      <div className="r153-row-state" title={pr?.checked_at||''}>{state}{pr?.checked_at&&` · 최종 확인 ${new Date(pr.checked_at).toLocaleString('ko-KR')}`}</div>
      <details className="r152-record-more"><summary>메모 · 관찰 근거</summary>
        {it.source==='AI'&&<p className="basket-insight">AI 관찰 근거: {it.reason||'미기재'} · 위험: {it.risk||'미기재'}</p>}
