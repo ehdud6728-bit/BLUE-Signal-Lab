@@ -2,6 +2,7 @@
 import {createHash} from 'node:crypto';
 export const VERSION='BLUE_SEARCH_COMPACT_V1';
 export const DAY='2026-11-27';
+export const PILOT_DAYS=['2026-11-27','2026-11-30'];
 export const ROWS='blue_search_compact_rows_v1';
 export const AUDIT='blue_search_compact_audit_v1';
 export const ROW_DDL=`CREATE TABLE IF NOT EXISTS ${ROWS} (
@@ -9,6 +10,8 @@ export const ROW_DDL=`CREATE TABLE IF NOT EXISTS ${ROWS} (
  signal_names TEXT NOT NULL,close_price INTEGER NOT NULL,row_sha256 TEXT NOT NULL,
  source_payload_sha256 TEXT NOT NULL,record_json TEXT NOT NULL,
  compact_sha256 TEXT NOT NULL,PRIMARY KEY(trade_day,code))`;
+export const HASH_INDEX_DDL=`CREATE INDEX IF NOT EXISTS blue_search_compact_day_hash_v1 ON ${ROWS}(trade_day,source_payload_sha256)`;
+export const AMOUNT_INDEX_DDL=`CREATE INDEX IF NOT EXISTS blue_search_compact_day_amount_v1 ON ${ROWS}(trade_day,CAST(json_extract(json_extract(record_json,'$.extras'),'$.traded_amount_krw') AS REAL))`;
 export const AUDIT_DDL=`CREATE TABLE IF NOT EXISTS ${AUDIT} (
  trade_day TEXT PRIMARY KEY,row_count INTEGER NOT NULL,observed_stocks INTEGER NOT NULL,
  signal_events INTEGER NOT NULL,source_payload_sha256 TEXT NOT NULL,source_audit_sha256 TEXT NOT NULL,
@@ -41,15 +44,16 @@ function compactSetup(s){
  return out;
 }
 export function projectRow(row,audit){
+ const day=audit.trade_day;assert(PILOT_DAYS.includes(day),'PILOT_DAY_NOT_ALLOWED');
  const raw=String(row.record_json);
  assert(HASH.test(String(row.row_sha256))&&sha(raw)===row.row_sha256,'SOURCE_ROW_HASH_MISMATCH');
  assert(row.source_payload_sha256===audit.source_payload_sha256,'SOURCE_PAYLOAD_REFERENCE_MISMATCH');
  const v=JSON.parse(raw);
- assert(row.trade_day===DAY&&v.trade_day===DAY&&CODE.test(String(row.code))&&v.code===row.code&&
+ assert(row.trade_day===day&&v.trade_day===day&&CODE.test(String(row.code))&&v.code===row.code&&
   v.run_id===row.run_id&&v.signal_names===row.signal_names&&v.close_price===Number(row.close_price)&&
   Number.isSafeInteger(v.close_price)&&v.close_price>0&&object(v.extras)&&object(v.stats)&&
-  v.chart?.asof===DAY&&v.chart?.version==='R10_CHART_V1'&&Array.isArray(v.chart.bars)&&v.chart.bars.length>0&&
-  v.chart.bars.at(-1)?.t===DAY&&Number(v.chart.bars.at(-1)?.c)===v.close_price,
+  v.chart?.asof===day&&v.chart?.version==='R10_CHART_V1'&&Array.isArray(v.chart.bars)&&v.chart.bars.length>0&&
+  v.chart.bars.at(-1)?.t===day&&Number(v.chart.bars.at(-1)?.c)===v.close_price,
   'SOURCE_ROW_IDENTITY_MISMATCH');
  assert(v.supply_distance_pct===null||Number.isFinite(v.supply_distance_pct),'SOURCE_SUPPLY_INVALID');
  // Keep exact JSON value types. Only fields not consumed by basic search are removed.
@@ -59,11 +63,11 @@ export function projectRow(row,audit){
   close_price:v.close_price,supply_distance_pct:v.supply_distance_pct,extras:v.extras,stats,
   chart:{version:v.chart.version,asof:v.chart.asof}});
  assert(Buffer.byteLength(compact)<Buffer.byteLength(raw),'PROJECTION_NOT_SMALLER');
- return {trade_day:DAY,code:row.code,run_id:row.run_id,signal_names:row.signal_names,close_price:Number(row.close_price),
+ return {trade_day:day,code:row.code,run_id:row.run_id,signal_names:row.signal_names,close_price:Number(row.close_price),
   row_sha256:row.row_sha256,source_payload_sha256:row.source_payload_sha256,record_json:compact,compact_sha256:sha(compact)};
 }
 export function validateDay(rows,audit){
- assert(audit.trade_day===DAY&&HASH.test(String(audit.source_payload_sha256))&&HASH.test(String(audit.source_audit_sha256))&&
+ assert(PILOT_DAYS.includes(audit.trade_day)&&HASH.test(String(audit.source_payload_sha256))&&HASH.test(String(audit.source_audit_sha256))&&
   Number.isSafeInteger(Number(audit.row_count))&&Number(audit.row_count)>0&&Number(audit.row_count)<=2000&&
   rows.length===Number(audit.row_count)&&Number(audit.observed_stocks)>=1700,'INVALID_SOURCE_AUDIT');
  let prior='',events=0,bytes=0;const payload=createHash('sha256');
