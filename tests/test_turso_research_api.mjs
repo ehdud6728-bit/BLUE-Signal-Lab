@@ -405,3 +405,35 @@ test('large AI-summary search retains exact page and charts without full chart t
  }
  assert.ok(Object.values(out.timing_ms).every(n=>Number.isFinite(n)&&n>=0));
 });
+
+test('ordinary basic page omits optional DB work without changing page identity',async()=>{
+ const query={date:day,sort:'recent',limit:'10',page:'2'};
+ const d=setup({largeUniverse:true,rhythmCharts:true}),base=await tursoResearchSearch(env,new URLSearchParams({...query,basic:'1'}),d.factory);
+ assert.equal(base.basic,true);assert.equal(base.total,405);assert.equal(base.ai_count,null);
+ assert.equal(base.items.length,10);assert.equal(d.calls.length,4);
+ assert.ok(base.items.every(x=>!x.extras.rhythm_observation_v1&&!x.extras.audited_candle_features&&!x.extras.stock_card_classification));
+ const e=setup({largeUniverse:true,rhythmCharts:true}),full=await tursoResearchSearch(env,new URLSearchParams({...query,page_evidence:'1'}),e.factory);
+ assert.equal(full.page_evidence,true);assert.equal(full.ai_count,null);
+ assert.deepEqual(full.items.map(x=>[x.code,x.day,x.close_price,x.signals]),base.items.map(x=>[x.code,x.day,x.close_price,x.signals]));
+ assert.ok(full.items.every(x=>x.extras.rhythm_observation_v1&&x.extras.audited_candle_features));
+ assert.equal(e.calls.length,5);
+ assert.equal(e.calls.find(c=>c.sql.includes('SELECT e.trade_day,e.code,e.open')).args.length,20);
+});
+test('basic mode cannot silently change AI sorting or filtering',async()=>{
+ for(const opts of [{sort:'recommended'},{ai_only:'1'},{ai_summary:'1'},{page_evidence:'1'},{include_classification:'1'}]){
+  const d=setup();await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:day,basic:'1',...opts}),d.factory),InvalidResearchQuery);
+  assert.equal(d.calls.length,0);
+ }
+});
+test('browser first page and enrichment are separated and bounded',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const s=await readFile(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ assert.ok(s.includes("useState<ResultSort>('recent')"));
+ assert.ok(s.includes("if(fastPage)u.searchParams.set('basic','1')"));
+ assert.ok(s.includes("source==='turso'&&!fastPage"));
+ assert.ok(s.indexOf('setRows(d.items||[])')<s.indexOf("evidenceUrl.searchParams.set('page_evidence','1')"));
+ assert.ok(s.includes('basis(e.items)!==key'));
+ assert.ok(s.includes("serial!==searchVersion.current"));
+ assert.ok(s.includes('setTimeout(()=>readController.abort(),30000)'));
+ assert.ok(s.includes('상세 정보 조회 지연/실패 · 검색 결과 유지'));
+});
