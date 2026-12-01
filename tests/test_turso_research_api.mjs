@@ -10,7 +10,7 @@ const nextDay=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')+86400000).toISOStrin
 const env={TURSO_DATABASE_URL:'libsql://unit.invalid',TURSO_AUTH_TOKEN:'dummy'};
 const day='2026-11-18';
 function setup({partial=false,backendError=false,wrongSource=false,additionalDays=false,
-  publishedReport=false,unsafeReport=false,pathReport=false,invalidPath=false,recentCandles=false,recentCandleDay=nextDay,researchTips=false}={}){
+  publishedReport=false,unsafeReport=false,pathReport=false,invalidPath=false,recentCandles=false,recentCandleDay=nextDay,researchTips=false,rhythmCharts=false}={}){
   const db=new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE blue_research_signal_audit_v1 (
     trade_day TEXT,row_count INT,observed_stocks INT,signal_events INT,source_payload_sha256 TEXT);
@@ -19,9 +19,14 @@ function setup({partial=false,backendError=false,wrongSource=false,additionalDay
     row_sha256 TEXT,source_payload_sha256 TEXT,record_json TEXT);
     CREATE TABLE blue_eod_daily_v1 (trade_day TEXT,code TEXT,high INT,low INT,open INT,close INT);
     CREATE TABLE blue_eod_ingest_audit_v1 (trade_day TEXT,row_count INT);`);
+  const candles=(price)=>Array.from({length:180},(_,i)=>{
+    const t=new Date(Date.parse(day+'T00:00:00Z')+(i-179)*86400000).toISOString().slice(0,10);
+    const c=i===179?price:price+Math.round(300*Math.sin(i*Math.PI/5)+3*(i-179));
+    return {t,o:c,h:c+1,l:c-1,c};
+  });
   const make=(code,price,names,extras,up)=>JSON.stringify({trade_day:day,code,
     run_id:'blue_market_20261118',signal_names:names,close_price:price,
-    supply_distance_pct:3.1,extras,chart:{version:'R10_CHART_V1',asof:day,bars:[{t:day,c:price}]},
+    supply_distance_pct:3.1,extras,chart:{version:'R10_CHART_V1',asof:day,bars:rhythmCharts?candles(price):[{t:day,c:price}]},
     stats:{setups:[{label:'반등 패턴',horizons:{'10':{n:4,up_pct:up,
       median_return_pct:3,mean_return_pct:4,cases:[{signal_day:'2026-10-15'}]}}}]}});
   const rows=[
@@ -359,4 +364,14 @@ test('unknown or repeated research tip parameter rejects rather than falling bac
    await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams('date='+day+'&research_tip='+value),db.factory),InvalidResearchQuery);
    assert.equal(db.calls.length,0);
  }
+});
+
+test('returned search page rhythm is derived from archived chart without more SQL',async()=>{
+ const p=new URLSearchParams({date:day});
+ const plain=setup(),a=await tursoResearchSearch(env,p,plain.factory);
+ const full=setup({rhythmCharts:true}),b=await tursoResearchSearch(env,p,full.factory);
+ assert.deepEqual(a.items.map(x=>x.code),b.items.map(x=>x.code));
+ assert.equal(full.calls.length,plain.calls.length);
+ assert.ok(a.items.every(x=>x.extras.rhythm_observation_v1===undefined));
+ assert.ok(b.items.every(x=>x.extras.rhythm_observation_v1?.asof===x.day&&x.extras.rhythm_observation_v1?.baseline===x.close_price&&x.extras.rhythm_observation_v1?.capture==='DISPLAY'));
 });

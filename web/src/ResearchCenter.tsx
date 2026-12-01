@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {ForwardMarketResearch} from './ForwardResearch';
+import {ForwardMarketResearch,ForwardSymbolResearch} from './ForwardResearch';
 import PrivateResearchCases from './PrivateResearchCases';
 import {RECENT_ASOF,RECENT_ROWS,RECENT_SESSIONS,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
 import {PROFITABILITY_DATA} from './research-profitability-data';
@@ -61,6 +61,7 @@ export default function ResearchCenter({onNavigate}:{onNavigate:(tab:ResearchTab
  <header className="rc-title"><div><h2>BLUE 통합 연구센터</h2><small>{RECENT_ASOF} 기준 · 최근 {RECENT_SESSIONS}개 감사 관측일 범위</small></div><span>연구용</span></header>
  <div className="rc-note">기술패턴 성과는 신호일 종가 기준 과거 관측이며 미래 상승 확률이 아닙니다. 기간별 표본이 다르고 독립 검증 전입니다.</div>
  <ForwardMarketResearch/>
+ <ForwardSymbolLookup/>
  <PrivateResearchCases/>
  <Periods value={h} onChange={setH}/>
  <section className="rc-section"><div className="rc-heading"><h3>핵심 상승 관찰 조건</h3><button type="button" className="rc-link" onClick={()=>onNavigate('recommend')}>전체 보기 ›</button></div>
@@ -79,5 +80,20 @@ export default function ResearchCenter({onNavigate}:{onNavigate:(tab:ResearchTab
  </section>
  <section className="rc-section"><div className="rc-heading"><h3>복합 조건 연구</h3><button type="button" className="rc-link" onClick={()=>onNavigate('combined')}>동시 조건 비교 ›</button></div><small>{currentCombined()?'동일 기준일 집계 연결 · 저장 지표 탐색 연구':'동일 기준일 복합 연구 집계 게시 대기'}</small></section>
  <div className="rc-nav-grid">{([['market','시황·순환매','대장주·후발주 / AI 대응'],['radar','시장 변화·이력','상승·하락 방향성 / 신규 조건'],['overview','연구 관리','데이터 확보 / 익절·손절'],['profit','수익성 연구','손익비 / 큰 손실']] as const).map(([tab,title,desc])=><button key={tab} type="button" onClick={()=>onNavigate(tab)}><strong>{title} ›</strong><small>{desc}</small></button>)}</div>
+ </section>;
+}
+
+function ForwardSymbolLookup(){
+ const [code,setCode]=useState(''),[day,setDay]=useState(''),[query,setQuery]=useState<{code:string;day:string}|null>(null);
+ const valid=/^[0-9A-Z]{6}$/.test(code.trim().toUpperCase())&&/^20\d{2}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day))&&new Date(day).toISOString().slice(0,10)===day;
+ return <section className="rc-note"><h3>발견일 성과 · 익절 연구</h3>
+ <p>발견 당시 저장한 관찰 기록과 확정된 후속 결과를 비교합니다. 현재 진입 판단과 별개의 사후 연구입니다.</p>
+ <form className="rc-filter" onSubmit={e=>{e.preventDefault();if(valid)setQuery({code:code.trim().toUpperCase(),day});}}>
+ <label>종목코드<input value={code} maxLength={6} onChange={e=>setCode(e.target.value.toUpperCase())} placeholder="6자리 코드"/></label>
+ <label>발견일<input type="date" value={day} onChange={e=>setDay(e.target.value)}/></label>
+ <button type="submit" disabled={!valid}>확정 성과 확인</button>
+ </form>
+ {query&&<ForwardSymbolResearch key={query.code+':'+query.day} code={query.code} day={query.day}/>}
+ <small>성과가 미확정이거나 저장되지 않은 경우 다른 날짜로 대체하지 않습니다.</small>
  </section>;
 }

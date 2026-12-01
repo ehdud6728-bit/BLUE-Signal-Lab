@@ -245,3 +245,20 @@ test('later-day EOD low supersedes even a lower saved KIS snapshot on the same d
  assert.equal(row.period_low,4350);
  assert.equal(row.period_low_source,'KRX_VERIFIED_EOD_LOW');
 });
+
+test('optional rhythm paths share batch reads and reject missing audited sessions',async()=>{
+ const days=['2026-11-17','2026-11-18','2026-11-19'];
+ const rows=days.map((trade_day,i)=>({trade_day,code:'225190',market:'KOSDAQ',open:4480+i,close:4480+i,high:4550+i,low:4280+i}));
+ let calls=0;
+ const factory=()=>({execute:async q=>{calls++;if(q.sql.includes('FROM blue_kis_live_quotes'))return {rows:[]};if(q.sql.includes('SELECT trade_day AS day'))return {rows:days.map(day=>({day}))};return {rows};},close(){}});
+ const params=new URLSearchParams({items:'225190:2026-11-17',include_rhythm:'1'});
+ const d=await tursoEodCompare(env,params,'2026-11-19',factory);
+ assert.equal(calls,3);
+ assert.deepEqual(d.items[0].rhythm_path.bars.map(x=>x.t),days);
+ assert.equal(d.items[0].rhythm_path.asof,'2026-11-19');
+ assert.equal(d.items[0].latest_price,4482);
+ rows.splice(1,1);
+ const missing=await tursoEodCompare(env,params,'2026-11-19',factory);
+ assert.equal(missing.items[0].rhythm_path,null);
+ assert.equal(missing.items[0].latest_price,4482);
+});

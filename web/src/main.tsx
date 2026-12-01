@@ -1,3 +1,4 @@
+import RhythmCardSummary from './RhythmCardSummary';
 import {matchedRecent} from './recent-match';
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
 import RecentPatternReference from './RecentPatternReference';
@@ -1333,7 +1334,8 @@ function App(){
                   <div className="blue-pc-stock-amount">{amountLabel(r)}</div>
                   <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
                   <div className="blue-pc-stock-signals">{r.signals.map(s=><span className="tag" key={s}>{showSignal(s)}</span>)}{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}{supplyTag(r)}</div>
-                  <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
+                  <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>
+              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
                   {goldEvidenceBlock(r)}
                   {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
                 </section>
@@ -1380,6 +1382,7 @@ function App(){
               <div className="stock-tags">{r.signals.slice(0,4).map(s=><span className="tag" key={s}>{showSignal(s)}</span>)}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
+              <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>
               <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
               {goldEvidenceBlock(r)}
               {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}

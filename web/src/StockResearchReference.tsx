@@ -1,4 +1,3 @@
-import {ForwardSymbolResearch} from './ForwardResearch';
 import {useState} from 'react';
 import {RECENT_ASOF} from './recent-pattern-data';
 import {PROFITABILITY_DATA} from './research-profitability-data';
@@ -88,6 +87,5 @@ export default function StockResearchReference({compact=false,code,day,signals,f
  </details>
  </>}
  </details>
- {!provisional&&<ForwardSymbolResearch key={code+':'+day} code={code} day={day}/>}
  </div>;
 }

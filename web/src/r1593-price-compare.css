@@ -17,3 +17,18 @@
 .r1593-compare-line>small .r1593-delta-up{color:#c44b3c}
 .r1593-compare-line>small .r1593-delta-down{color:#296ab9}
 .r1593-compare-line>small .r1593-delta-flat{color:#718297}
+
+/* V1.1 compact price summary, retain provenance in disclosure. */
+.price-summary-v11{padding:9px;background:#f4f8ff;border-radius:10px;gap:7px;line-height:1.4}
+.price-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.price-summary-grid>div{min-width:0;display:flex;flex-direction:column;gap:2px}
+.price-summary-grid>div+div{border-left:1px solid #dbe5f1;padding-left:9px}
+.price-summary-grid>div>span{font-size:11px;color:#526780}
+.price-summary-grid>div>strong{font-size:clamp(14px,4vw,20px);color:#233b58;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.price-summary-grid>div>b{font-size:17px;font-variant-numeric:tabular-nums}
+.price-summary-grid small,.price-summary-actions small,.price-summary-source{font-size:10px;color:#64758a;overflow-wrap:anywhere}
+.price-summary-v11 .r1593-delta-up{color:#c44b3c}.price-summary-v11 .r1593-delta-down{color:#296ab9}.price-summary-v11 .r1593-delta-flat{color:#64758a}
+.price-summary-actions{border-top:1px solid #dbe5f1;padding-top:6px;display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.price-summary-source summary{cursor:pointer}.price-summary-source small{display:block;font-size:11px;line-height:1.5;margin-top:3px}
+
+.price-summary-basis{font-size:10px;color:#64758a}

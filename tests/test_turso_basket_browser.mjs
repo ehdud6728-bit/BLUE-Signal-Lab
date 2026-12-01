@@ -148,3 +148,16 @@ test('Access denied stops rather than issuing extra D1 reads',async()=>{
   assert.deepEqual(paths,['/api/eod/prices/compare']);
  }finally{globalThis.fetch=prev;}
 });
+
+test('basket rhythm opt-in uses same price batch; ordinary search does not request path',async()=>{
+ const prev=globalThis.fetch,urls=[];
+ try{
+  globalThis.fetch=async url=>{urls.push(new URL(url));return response({storage:'TURSO',items:[{...snapshot,rhythm_path:null}]});};
+  await fetchComparedTursoFirst(request);
+  await fetchComparedTursoFirst(request,undefined,undefined,true);
+  assert.equal(urls.length,2);
+  assert.equal(urls[0].searchParams.has('include_rhythm'),false);
+  assert.equal(urls[1].searchParams.get('include_rhythm'),'1');
+  assert.ok(urls.every(u=>u.pathname==='/api/eod/prices/compare'));
+ }finally{globalThis.fetch=prev;}
+});
