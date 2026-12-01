@@ -547,6 +547,7 @@ function App(){
     setBusy(true);setError('');setStatus('');setProvisionalResult(null);
     const queryMode=requestedDay?'single':mode,queryDate=requestedDay||date;
     if(requestedDay){setMode('single');setDate(requestedDay);}
+    let searchStage='검색 준비';
     try{
       if(selectedResearchTip&&(source!=='turso'||storageMode!=='turso'||searchSource!=='patterns'))
         throw Error('연구 중 패턴 필터는 Turso 확정 기술 패턴 검색에서만 지원됩니다. 필터를 해제하거나 확정 자료를 선택해 주세요.');
@@ -587,6 +588,7 @@ function App(){
         provisionalUrl.searchParams.set('min_pattern_n',String(patternOverride?.minSamples??patternSampleMin));
         provisionalUrl.searchParams.set('highlight_up',effectiveHighlightMin===null?'off':String(effectiveHighlightMin));
         if(effectiveOnlyPattern&&effectiveHighlightMin!==null)provisionalUrl.searchParams.set('only_pattern','1');
+        searchStage='장중 잠정 검색 요청';
         const response=await fetch(provisionalUrl.toString(),{credentials:'include',cache:'no-store'});
         if(!response.ok)throw Error('당일 잠정 기술패턴 조회 실패: '+response.status);
         const live=await response.json() as ProvisionalSnapshot;
@@ -640,15 +642,19 @@ function App(){
         else await requestTursoScan(queryDate);
         return;
       }
+      searchStage=source==='turso'?'Turso 검색 요청':'D1 검색 요청';
       let r=await fetch(u.toString(),{credentials:'include',cache:'no-store'});
       // D1 is only a secondary path. An HTTP 400 means the query was invalid
       // and must not silently turn into a different source/result.
       if(!selectedResearchTip&&!todaySearch&&!confirmedReadOnly&&source==='turso'&&r.status>=500&&querySort!=='recommended'&&!effectiveAiOnly){
         u.pathname='/api/search';
+        searchStage='D1 보조 검색 요청';
         r=await fetch(u.toString(),{credentials:'include',cache:'no-store'});
         if(r.ok){setPatternBackend('d1');setPatternSourceError('Turso 패턴 검색 불가 · D1 보조 DB로 전환됨');}
       }
+      searchStage='검색 응답 읽기 (HTTP '+r.status+')';
       const d=await r.json();
+      searchStage='검색 응답 검증';
       if(!r.ok)throw new Error(d.error||`검색 오류: ${r.status}`);
       // An older API silently ignores q/sort and would show an incorrect
       // page-local-looking result; require the new server to echo both values.
@@ -673,6 +679,8 @@ function App(){
         setPatternBackend('turso');setPatternStatus('ready');setPatternSourceError('');
         if(!latest||queryDate>latest)setLatest(queryDate);
       }
+      searchStage='검색 결과 표시';
+      if(d.timing_ms&&typeof d.timing_ms==='object')console.debug('BLUE_SEARCH_TIMING',d.timing_ms);
       setRows(d.items||[]);setDays(d.daily_counts||[]);
       setTotal(d.data_status==='NOT_IMPORTED'?null:d.total);
       setPage(p);setSelected(null);setDataStatus(d.data_status||'');
@@ -702,7 +710,7 @@ function App(){
           }
         }else setStatus('기간 중 저장된 날짜만 조회했습니다. 미분석 날짜의 일괄 실행은 지원하지 않습니다.');
       }
-    }catch(e){if(serial===searchVersion.current){setError(String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setDataStatus('');}}
+    }catch(e){if(serial===searchVersion.current){setError(e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setDataStatus('');}}
     finally{if(serial===searchVersion.current)setBusy(false);}
   }
   // R1581_SCAN_RESUME: keep polling while navigating; persist and resume after reload.

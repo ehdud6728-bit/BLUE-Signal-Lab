@@ -10,7 +10,7 @@ const nextDay=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')+86400000).toISOStrin
 const env={TURSO_DATABASE_URL:'libsql://unit.invalid',TURSO_AUTH_TOKEN:'dummy'};
 const day='2026-11-18';
 function setup({partial=false,backendError=false,wrongSource=false,additionalDays=false,
-  publishedReport=false,unsafeReport=false,pathReport=false,invalidPath=false,recentCandles=false,recentCandleDay=nextDay,researchTips=false,rhythmCharts=false}={}){
+  publishedReport=false,unsafeReport=false,pathReport=false,invalidPath=false,recentCandles=false,recentCandleDay=nextDay,researchTips=false,rhythmCharts=false,largeUniverse=false}={}){
   const db=new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE blue_research_signal_audit_v1 (
     trade_day TEXT,row_count INT,observed_stocks INT,signal_events INT,source_payload_sha256 TEXT);
@@ -42,6 +42,16 @@ function setup({partial=false,backendError=false,wrongSource=false,additionalDay
     db.prepare(`INSERT INTO blue_research_signals_v1 VALUES (?,?,?,?,?,?,?,?)`)
       .run(day,code,'blue_market_20261118',names,close,'hash',wrongSource&&code==='000660'?'wrong':'abc',
         make(code,close,names,extras,up));
+  }
+  if(largeUniverse){
+    for(let i=0;i<403;i++){
+      const code=String(300000+i);
+      db.prepare('INSERT INTO blue_research_signals_v1 VALUES (?,?,?,?,?,?,?,?)')
+        .run(day,code,'blue_market_20261118','BB20',10000,'hash','abc',make(code,10000,'BB20',{},75));
+      db.prepare('INSERT INTO blue_eod_daily_v1 VALUES (?,?,?,?,?,?)').run(day,code,10200,9800,9900,10000);
+    }
+    db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES (?,?)').run(day,2660);
+    db.prepare('UPDATE blue_research_signal_audit_v1 SET row_count=? WHERE trade_day=?').run(405,day);
   }
   if(researchTips){
     const valid={diagnostic_status:'R08_RESEARCH_EOD',slow_12_5_5_last_gc:day};
@@ -374,4 +384,24 @@ test('returned search page rhythm is derived from archived chart without more SQ
  assert.equal(full.calls.length,plain.calls.length);
  assert.ok(a.items.every(x=>x.extras.rhythm_observation_v1===undefined));
  assert.ok(b.items.every(x=>x.extras.rhythm_observation_v1?.asof===x.day&&x.extras.rhythm_observation_v1?.baseline===x.close_price&&x.extras.rhythm_observation_v1?.capture==='DISPLAY'&&x.extras.rhythm_observation_v1?.version===2));
+});
+
+test('large AI-summary search retains exact page and charts without full chart transfer',async()=>{
+ const p=new URLSearchParams({date:day,sort:'recent',ai_summary:'1',limit:'10',page:'2'});
+ const db=setup({largeUniverse:true,rhythmCharts:true});
+ const out=await tursoResearchSearch(env,p,db.factory);
+ assert.equal(out.total,405);assert.equal(out.items.length,10);
+ assert.equal(out.items[0].code,'300008');
+ assert.ok(out.items.every(x=>x.extras.rhythm_observation_v1?.sampleDays));
+ assert.equal(db.calls.filter(c=>c.sql.includes('SELECT e.trade_day,e.code,e.open')).length,3);
+ assert.equal(db.calls.filter(c=>c.sql.includes('AS bars_json')).length,1);
+ assert.ok(db.calls.some(c=>c.sql.includes("json_remove(record_json,'$.chart.bars')")));
+ assert.equal(db.calls.find(c=>c.sql.includes('AS bars_json')).args.length,30);
+ const ordinary=await tursoResearchSearch(env,new URLSearchParams({date:day,sort:'recent',limit:'10',page:'2'}),setup({largeUniverse:true,rhythmCharts:true}).factory);
+ for(let i=0;i<out.items.length;i++){
+  const x=out.items[i],y=ordinary.items[i];assert.equal(x.code,y.code);
+  const {capturedAt:a,...rx}=x.extras.rhythm_observation_v1,{capturedAt:b,...ry}=y.extras.rhythm_observation_v1;
+  assert.deepEqual(rx,ry);
+ }
+ assert.ok(Object.values(out.timing_ms).every(n=>Number.isFinite(n)&&n>=0));
 });
