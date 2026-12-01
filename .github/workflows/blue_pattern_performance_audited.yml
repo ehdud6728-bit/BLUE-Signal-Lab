@@ -99,7 +99,7 @@ jobs:
           python3 research/pattern_performance_profitability_audit.py --source output/pattern/source.json --report output/pattern/recent-report.json --output output/pattern/profitability-audit.json
           python3 research/pattern_performance_web_snapshot.py --input output/pattern/recent-report.json --output output/pattern/web-snapshot.json
           python3 research/pattern_performance_web_export.py --input output/pattern/web-snapshot.json --output output/pattern/recent-pattern-data.ts
-          python3 research/pattern_performance_weekly.py --source output/pattern/source.json --snapshot output/pattern/web-snapshot.json --output output/pattern/weekly-pattern-data.ts
+          python3 research/pattern_performance_weekly.py --source output/pattern/source.json --snapshot output/pattern/web-snapshot.json --baseline-report output/pattern/recent-report.json --output output/pattern/weekly-pattern-data.ts
           python3 research/pattern_performance_profitability_export.py --input output/pattern/recent-report.json --snapshot output/pattern/web-snapshot.json --audit output/pattern/profitability-audit.json --output output/pattern/research-profitability-data.ts
           python3 research/pattern_performance_archive.py --input output/pattern/web-snapshot.json --archive output/pattern/archive
       - name: All same-run basic and recommended pattern evolution (manual only)
@@ -168,15 +168,15 @@ jobs:
           python3 research/pattern_performance_profitability_export.py --input output/pattern/recent-report.json --snapshot research/adaptive-history/latest.json --audit output/pattern/profitability-audit.json --output web/src/research-profitability-data.ts
           python3 research/pattern_performance_high_returns_export.py --input output/pattern/high-return-profiles.json --snapshot research/adaptive-history/latest.json --audit output/pattern/high-return-audit.json --output web/src/high-return-profiles-data.ts
           git add research/adaptive-history web/src/adaptive-radar-data.ts web/src/directional-discovery-data.ts web/src/research-profitability-data.ts web/src/high-return-profiles-data.ts
-          # Publish weekly evidence only when it matches the accepted 28-day snapshot.
+          # Weekly study is independent; keep same-day immutable 28-day archive intact.
           python3 - <<'PY'
           import json, shutil
           from pathlib import Path
           candidate = json.loads(Path('output/pattern/web-snapshot.json').read_text())
           accepted = json.loads(Path('research/adaptive-history/latest.json').read_text())
-          if candidate == accepted:
+          if candidate['asof'] == accepted['asof']:
               shutil.copyfile('output/pattern/weekly-pattern-data.ts','web/src/weekly-pattern-data.ts')
-              print('WEEKLY_SNAPSHOT_ACCEPTED', accepted['asof'])
+              print('WEEKLY_SNAPSHOT_ACCEPTED', accepted['asof'], 'SAME_RUN_BASELINE', 'EXACT_ARCHIVE_MATCH' if candidate == accepted else 'SAME_DAY_ARCHIVE_PRESERVED')
           else:
               print('WEEKLY_SNAPSHOT_NOT_ACCEPTED')
           PY
