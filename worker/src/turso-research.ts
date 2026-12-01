@@ -224,7 +224,39 @@ export async function tursoExitStudyReport(env:ResearchEnv,factory?:Factory){
   },factory);
 }
 
-export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,factory?:Factory){
+// Only the two independently verified pilot publications are eligible.
+const VERIFIED_COMPACT=new Map([
+ ['2026-11-27',{hash:'ec045ce812c137e6c8f56ec20a256cccc416c0efa1c24dd6818e6e940a9f18ee',count:599}],
+ ['2026-11-30',{hash:'04db022a4fb5af004951bbac07cd599ac787c206aa834a3136e485c1acaf50bf',count:506}]
+]);
+async function verifiedCompactScope(client:Client,start:string,end:string,enabled:boolean){
+ if(!enabled||start<'2026-11-27'||end>'2026-11-30')return false;
+ const expected=[...VERIFIED_COMPACT.keys()].filter(day=>day>=start&&day<=end);
+ if(!expected.length)return false;
+ // Read the original publication ledger, require the precise verified projection,
+ // and recount both all compact rows and rows matching the original source hash.
+ // Never interpret an incomplete/stale compact publication as zero signals.
+ const proof=await client.execute({sql:`SELECT a.trade_day,a.row_count,a.observed_stocks,a.signal_events,
+   a.source_payload_sha256,a.source_audit_sha256,c.projection_sha256,c.projection_version,
+   c.row_count AS compact_count,c.observed_stocks AS compact_observed,c.signal_events AS compact_events,
+   c.source_payload_sha256 AS compact_source,c.source_audit_sha256 AS compact_audit,
+   (SELECT COUNT(*) FROM blue_search_compact_rows_v1 s WHERE s.trade_day=a.trade_day) AS actual,
+   (SELECT COUNT(*) FROM blue_search_compact_rows_v1 s WHERE s.trade_day=a.trade_day AND s.source_payload_sha256=a.source_payload_sha256) AS matched
+   FROM blue_research_signal_audit_v1 a LEFT JOIN blue_search_compact_audit_v1 c ON c.trade_day=a.trade_day
+   WHERE a.trade_day BETWEEN ? AND ? ORDER BY a.trade_day`,args:[start,end]});
+ if(proof.rows.length!==expected.length||proof.rows.some((row,i)=>{
+   const pin=VERIFIED_COMPACT.get(expected[i])!;
+   return row.trade_day!==expected[i]||Number(row.row_count)!==pin.count||
+    row.projection_sha256!==pin.hash||row.projection_version!=='BLUE_SEARCH_COMPACT_V1'||
+    !/^[a-f0-9]{64}$/.test(String(row.source_payload_sha256))||!/^[a-f0-9]{64}$/.test(String(row.source_audit_sha256))||
+    Number(row.compact_count)!==pin.count||Number(row.actual)!==pin.count||Number(row.matched)!==pin.count||
+    Number(row.compact_observed)!==Number(row.observed_stocks)||Number(row.compact_events)!==Number(row.signal_events)||
+    row.compact_source!==row.source_payload_sha256||row.compact_audit!==row.source_audit_sha256;
+ }))throw Error('TURSO_RESEARCH_COMPACT_PROOF_MISMATCH');
+ return true;
+}
+
+export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,factory?:Factory,compactEnabled=false){
   const mode=p.get('mode')||'single';if(!['single','range'].includes(mode))bad();
   const start=mode==='single'?(p.get('date')||''):(p.get('start')||'');
   const end=mode==='single'?start:(p.get('end')||'');
@@ -292,12 +324,12 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       AND ${setupN}>=? AND ${setupUp}>=?)`);
     args.push(floor,threshold);
   }
-  const base=`WITH verified AS (SELECT s.trade_day AS day,s.run_id,s.code,s.signal_names,
+  const baseFor=(rowsTable:string)=>`WITH verified AS (SELECT s.trade_day AS day,s.run_id,s.code,s.signal_names,
     s.close_price,s.row_sha256,s.source_payload_sha256,s.record_json,
     json_extract(s.record_json,'$.extras') AS extras_json,
     json_extract(s.record_json,'$.stats') AS stats_json,
     json_extract(s.record_json,'$.supply_distance_pct') AS supply_distance_pct
-    FROM blue_research_signals_v1 s INNER JOIN blue_research_signal_audit_v1 a
+    FROM ${rowsTable} s INNER JOIN blue_research_signal_audit_v1 a
     ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256)`;
   const where=filters.join(' AND ');
   // Only later, independently audited EOD candles count as observed highs and
@@ -315,11 +347,13 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     sort==='amount_decline'?`amount_ratio20_sort ASC NULLS LAST,day DESC,code`:'day DESC,code';
   return withClient(env,async client=>{
     const started=Date.now();
+    const compact=await verifiedCompactScope(client,start,end,compactEnabled);
+    const base=baseFor(compact?'blue_search_compact_rows_v1':'blue_research_signals_v1');
     const audit=await client.execute({sql:`SELECT trade_day,row_count,observed_stocks,signal_events
       FROM blue_research_signal_audit_v1 WHERE trade_day BETWEEN ? AND ?
       ORDER BY trade_day DESC LIMIT 371`,args:[start,end]});
     if(audit.rows.length>370)throw Error('TURSO_RESEARCH_AUDIT_RANGE_LIMIT');
-    if(audit.rows.length){
+    if(audit.rows.length&&!compact){
       const found=await client.execute({sql:`SELECT s.trade_day,COUNT(*) AS n
         FROM blue_research_signals_v1 s JOIN blue_research_signal_audit_v1 a
           ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256
@@ -341,7 +375,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if((sort==='recommended'||aiOnly)&&n>2000)throw Error('RECOMMENDATION_SORT_RANGE_TOO_LARGE');
     // Large AI-summary/ranking passes need metadata and setups, not every archived chart.
     // Retain the record identity and chart as-of check; retrieve actual bars for the final page.
-    const splitCharts=full&&n>limit;
+    const splitCharts=(full&&n>limit)||(compact&&!basic);
     const auditMs=Date.now()-started;
     const result=await client.execute({sql:`${base} SELECT run_id,code,day,signal_names,
       close_price,supply_distance_pct,${(splitCharts||basic)?"json_remove(record_json,'$.chart.bars') AS record_json":"record_json"},${metrics}
@@ -424,8 +458,11 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const ordered=sort==='recommended'?pool.map(r=>({r,k:rank(r)})).sort((a,b)=>b.k.tier-a.k.tier||b.k.rate-a.k.rate||b.r.day.localeCompare(a.r.day)||a.r.code.localeCompare(b.r.code)).slice((page-1)*limit,page*limit).map(x=>x.r):full?pool.slice((page-1)*limit,page*limit):pool;
     const rankMs=Date.now()-started-auditMs-rowsMs-candleMs;
     if(splitCharts){
-      for(let i=0;i<ordered.length;i+=200){
-        const chunk=ordered.slice(i,i+200);
+      // The compact projection has no bars. Always fetch original exact-key
+      // bars using the archived row hash, never use a different day's chart.
+      const chartBatch=compact?20:200;
+      for(let i=0;i<ordered.length;i+=chartBatch){
+        const chunk=ordered.slice(i,i+chartBatch);
         const charts=await client.execute({sql:`WITH requested(day,code,hash) AS (VALUES ${chunk.map(()=>'(?,?,?)').join(',')})
           SELECT s.trade_day,s.code,s.row_sha256,json_extract(s.record_json,'$.chart.bars') AS bars_json
           FROM requested r JOIN blue_research_signals_v1 s ON s.trade_day=r.day AND s.code=r.code AND s.row_sha256=r.hash
@@ -448,6 +485,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
+      ...(compact?{search_source:'VERIFIED_COMPACT_V1'}:{}),
       note:'Turso 감사 완료 연구 신호만 조회합니다. 이후 최고·최저가는 현재 저장된 후속 KRX 일봉의 부분 관측이며, 장중 시세가 아닙니다.'};
   },factory);
 }
@@ -455,10 +493,14 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
 /** Chart and backtest evidence belong to the exact archived research day.
  * Never reconstruct a chart from later prices or read the D1 chart table.
  */
-export async function tursoResearchChart(env:ResearchEnv,p:URLSearchParams,factory?:Factory){
+export async function tursoResearchChart(env:ResearchEnv,p:URLSearchParams,factory?:Factory,compactEnabled=false){
   const day=p.get('date')||'',code=(p.get('code')||'').trim().toUpperCase();
   if(!dayValid(day)||!CODE.test(code))bad();
   return withClient(env,async client=>{
+    const compact=await verifiedCompactScope(client,day,day,compactEnabled);
+    const compactRow=compact?await client.execute({sql:'SELECT row_sha256 FROM blue_search_compact_rows_v1 WHERE trade_day=? AND code=?',args:[day,code]}):null;
+    if(compactRow&&!compactRow.rows.length)return {status:'NOT_AVAILABLE',reason:'NO_SIGNAL_FOR_SYMBOL',message:'해당 날짜에 연구 신호가 등록된 종목이 아닙니다. 다른 날짜의 차트를 대체하지 않습니다.'};
+    if(!compact){
     const audit=await client.execute({sql:`SELECT a.row_count,COUNT(s.code) AS actual
       FROM blue_research_signal_audit_v1 a LEFT JOIN blue_research_signals_v1 s
         ON s.trade_day=a.trade_day AND s.source_payload_sha256=a.source_payload_sha256
@@ -467,10 +509,12 @@ export async function tursoResearchChart(env:ResearchEnv,p:URLSearchParams,facto
       message:'Turso에 해당 거래일의 검증된 연구 기록이 없습니다.'};
     if(Number(audit.rows[0].row_count)!==Number(audit.rows[0].actual))
       throw Error('TURSO_RESEARCH_INCOMPLETE_AUDITED_DAY');
+    }
     const result=await client.execute({sql:`SELECT s.record_json,s.close_price
       FROM blue_research_signals_v1 s JOIN blue_research_signal_audit_v1 a
         ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256
-      WHERE s.trade_day=? AND s.code=? LIMIT 1`,args:[day,code]});
+      WHERE s.trade_day=? AND s.code=? ${compact?'AND s.row_sha256=?':''} LIMIT 1`,args:compact?[day,code,String(compactRow!.rows[0].row_sha256)]:[day,code]});
+    if(compact&&!result.rows.length)throw Error('TURSO_RESEARCH_CHART_CHANGED');
     if(!result.rows.length)return {status:'NOT_AVAILABLE',reason:'NO_SIGNAL_FOR_SYMBOL',
       message:'해당 날짜에 연구 신호가 등록된 종목이 아닙니다. 다른 날짜의 차트를 대체하지 않습니다.'};
     const record=JSON.parse(String(result.rows[0].record_json)) as {
