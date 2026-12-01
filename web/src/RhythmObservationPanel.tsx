@@ -49,7 +49,7 @@ function RecordBody({record,comparison}:{record:RhythmRecord;comparison?:RhythmC
  <p className="rhythm-muted">저장 {record.bars}봉 · 완료 파동 {record.waveCount}회 · 과거 유사 구간 {record.sampleDays.length}개</p>
  <RhythmPlot record={record} comparison={comparison}/>
  {band&&<p>10번째 저장봉 참고 범위 {money(record.baseline*(1+band.low/100))} ~ {money(record.baseline*(1+band.high/100))} (중앙 {pct(band.mid)})</p>}
- <details><summary>산출 기준·한계</summary><p>동일 종목의 이전 확정 고점 이후 같은 경과 봉수와 고점 대비 방향이 같은 구간 중, 기준일 전에 후속 10봉이 끝난 비중첩 최근 최대 5개를 사용합니다. 최소 3개일 때만 표시합니다. 구간 선택에는 이후 수익률을 쓰지 않습니다.</p><p>표본 날짜: {record.sampleDays.join(' · ')||'없음'}. 원주가 저장봉 기준으로 거래일 누락·기업행위 독립 확인 전입니다. R10의 250개 연속 거래일 기준과 동일한 검증이 아니며 시장 리듬·검색패턴별 예측력 미검증입니다. 참고 범위는 확률·목표가·손절가가 아닙니다.</p></details></>;
+ <details><summary>산출 기준·한계</summary><p>동일 종목의 이전 확정 고점 이후 같은 경과 봉수와 고점 대비 방향이 같은 구간 중, 기준일 전에 후속 10봉이 끝난 비중첩 최근 최대 5개를 사용합니다. 최소 3개일 때만 표시합니다. 구간 선택에는 이후 수익률을 쓰지 않습니다. 정량 유사도 점수는 없으며 파동 모양·거래량·시장·검색 신호의 유사성은 이 선택 기준에 포함되지 않습니다.</p><p>표본 날짜: {record.sampleDays.join(' · ')||'없음'}. 원주가 저장봉 기준으로 거래일 누락·기업행위 독립 확인 전입니다. R10의 250개 연속 거래일 기준과 동일한 검증이 아니며 시장 리듬·검색패턴별 예측력 미검증입니다. 참고 범위는 확률·목표가·손절가가 아닙니다.</p></details></>;
 }
 export function SearchRhythmPanel({code,day,bars,asof}:{code:string;day:string;bars:unknown;asof:string}){
  const rec=useMemo(()=>{
@@ -57,7 +57,7 @@ export function SearchRhythmPanel({code,day,bars,asof}:{code:string;day:string;b
   return makeRhythmRecord(bars,day,bars.at(-1)?.c,new Date().toISOString(),'DISPLAY');
  },[bars,day,asof]);
  return <section className="rhythm-panel"><h4>리듬 분석 · 연구 관찰</h4>
- <strong className="rhythm-decision">진입 판단 보류 · 예측력 미검증</strong>
+ <div className="rhythm-entry-status"><strong>진입 판단 보류</strong><small>예측력 미검증 · 과거 사례 참고</small></div>
  {rec?<RecordBody record={rec}/>:<p>발견일과 정확히 일치하는 확정 일봉이 없습니다.</p>}</section>;
 }
 export default function BasketRhythmPanel({day,baseline,record,provisional,busy,latestDay,latestPrice,path,onCapture}:{code:string;day:string;baseline:number;record?:RhythmRecord;provisional:boolean;busy:boolean;latestDay:string|null;latestPrice:number|null;path?:AuditedRhythmPath|null;onCapture:()=>void;active:boolean}){
