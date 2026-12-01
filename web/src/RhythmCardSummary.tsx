@@ -3,14 +3,14 @@ import './rhythm-observation.css';
 const pct=(n:number)=>(n>0?'+':'')+n.toFixed(2)+'%';
 export default function RhythmCardSummary({day,baseline,extras,provisional}:{day:string;baseline:number|null;extras:Record<string,unknown>;provisional?:boolean}){
  const raw=extras?.rhythm_observation_v1;
- if(provisional||baseline===null||!validRhythmRecord(raw,day,baseline)||raw.capture!=='DISPLAY')return <div className="rhythm-card-summary"><b>발견일 리듬</b><div className="rhythm-entry-status"><strong>진입 판단 보류</strong><small>{provisional?'잠정 신호 · 확정봉 대기':'저장 리듬 미확인'}</small></div></div>;
+ if(provisional||baseline===null||!validRhythmRecord(raw,day,baseline)||raw.version!==2||raw.capture!=='DISPLAY')return <div className="rhythm-card-summary"><b>발견일 리듬</b><div className="rhythm-entry-status"><strong>진입 판단 보류</strong><small>{provisional?'잠정 신호 · 확정봉 대기':'저장 리듬 미확인'}</small></div></div>;
  const r=raw,last=r.band.at(-1);
  const values=[0,...r.band.flatMap(p=>[p.low,p.high])],lo=Math.min(...values),hi=Math.max(...values),span=Math.max(hi-lo,1);
  const x=(i:number)=>5+i*11,y=(n:number)=>66-60*(n-lo)/span;
  const line=r.band.map(p=>x(p.step)+','+y(p.mid)).join(' ');
  const area=[...r.band.map(p=>x(p.step)+','+y(p.high)),...[...r.band].reverse().map(p=>x(p.step)+','+y(p.low))].join(' ');
  return <div className="rhythm-card-summary">
- <div className="rhythm-card-head"><b>발견일 리듬</b><small>{day.slice(5)} · 참고 분석</small></div>
+ <div className="rhythm-card-head"><b>발견일 리듬</b><small>{day.slice(5)} · 고점 정정</small></div>
  <div className="rhythm-entry-status"><strong>진입 판단 보류</strong><small>{last?'예측력 미검증 · 과거 사례 참고':'유사 경로 자료 부족'}</small></div>
  <div className="rhythm-card-body"><div>
  <strong>{!last?'경로 자료 부족':last.mid>0?'과거 10봉 중앙 상승':last.mid<0?'과거 10봉 중앙 하락':'과거 10봉 중앙 보합'}</strong>
@@ -20,7 +20,7 @@ export default function RhythmCardSummary({day,baseline,extras,provisional}:{day
  <small>발견일 기준 · 현재 매수·매도 신호 아님</small>
  <details className="rhythm-sample-details" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>과거 사례 날짜 · 선택 기준 ({r.sampleDays.length}건)</summary>
  <p>{r.sampleDays.length?r.sampleDays.join(' · '):'선택된 사례 없음'}</p>
- <p>이전 확정 고점 이후 동일 경과 {r.elapsed??'—'}봉 및 고점 대비 같은 방향. 후속 10봉이 이미 끝난 비중첩 최근 최대 5개.</p>
+ <p>각 비교일 당시 가장 최근 확정 고점 이후 동일 경과 {r.elapsed??'—'}봉 및 고점 대비 같은 방향. 후속 10봉이 이미 끝난 비중첩 최근 최대 5개.</p>
  <p>정량 유사도 점수 없음. 파동 모양·거래량·시장·검색 신호의 유사성은 이 선택 기준에 포함되지 않습니다.</p>
  </details>
  </div>;
