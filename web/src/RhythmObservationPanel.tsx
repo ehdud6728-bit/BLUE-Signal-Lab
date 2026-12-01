@@ -55,9 +55,6 @@ export function SearchRhythmPanel({code,day,bars,asof}:{code:string;day:string;b
   if(asof!==day||!Array.isArray(bars))return null;
   return makeRhythmRecord(bars,day,bars.at(-1)?.c,new Date().toISOString(),'DISPLAY');
  },[bars,day,asof]);
- useEffect(()=>{
-  if(rec&&Array.isArray(bars))rememberRhythmChart(code,day,{status:'READY',chart:{asof:day,bars}});
- },[code,day,bars,rec]);
  return <section className="rhythm-panel"><h4>리듬 분석 · 연구 관찰</h4>
  <strong className="rhythm-decision">진입 판단 보류 · 예측력 미검증</strong>
  {rec?<RecordBody record={rec}/>:<p>발견일과 정확히 일치하는 확정 일봉이 없습니다.</p>}</section>;
