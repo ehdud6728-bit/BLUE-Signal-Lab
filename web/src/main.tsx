@@ -5,6 +5,8 @@ import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
 import RecentPatternReference from './RecentPatternReference';
 import StockResearchReference from './StockResearchReference';
 import WeeklyPatternCard from './WeeklyPatternCard';
+import {WEEKLY_PATTERN_DATA} from './weekly-pattern-data';
+import {weeklyStrongSignals} from './weekly-pattern-match';
 import ExploratorySearchTip from './ExploratorySearchTip';
 import StockCardClassification from './StockCardClassification';
 import MovingAverageSummary from './MovingAverageSummary';
@@ -927,6 +929,10 @@ function App(){
   };
   // Search chips and the basket's immutable discovery record share one rule.
   const techBadges=(r:Signal)=>discoveryTechnicalBadges(r.extras);
+  const weeklyEligible=(r:Signal)=>storageMode==='turso'&&searchSource==='patterns'&&(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF&&r.day>RECENT_ASOF:patternBackend==='turso');
+  const weeklySignalRows=(r:Signal)=>weeklyEligible(r)?weeklyStrongSignals(WEEKLY_PATTERN_DATA,RECENT_ASOF,r.day,r.signals):new Map();
+  const weeklySignalTag=(r:Signal,s:string)=>{const w=weeklySignalRows(r).get(s);return <span className={'tag'+(w?' weekly-strong-signal':'')} key={s} title={w?`최근 5개 성숙 신호일 · 3봉 상승 관측 ${w.up_pct.toFixed(1)}% (${w.wins}/${w.n}) · 연구 ${RECENT_ASOF}${r.day<=RECENT_ASOF?' · 사후 비교':''}${r.provisional?' · 현재 신호 잠정':''} · 예측력 미검증`:undefined}>{showSignal(s)}{w&&<small className="weekly-signal-rate"> {w.up_pct.toFixed(0)}%</small>}</span>;};
+  const mobileSignalTags=(r:Signal)=>{const hot=weeklySignalRows(r);return [...r.signals].sort((a,b)=>Number(hot.has(b))-Number(hot.has(a))).slice(0,4);};
   const techFlag=(r:Signal,k:string)=>extra(r,k)==null?'미계산':flag(r,k)?'발생':'해당 없음';
   const maDown=(r:Signal)=>{const a=num(r,'ma20'),b=num(r,'ma40'),c=num(r,'ma60');return a===null||b===null||c===null?'미계산':a<b&&b<c?'해당':'해당 없음';};
   const fmt=(r:Signal,k:string,digits=2)=>{const n=num(r,k);return n==null?'—':n.toLocaleString('ko-KR',{minimumFractionDigits:digits,maximumFractionDigits:digits});};
@@ -1400,10 +1406,10 @@ function App(){
                    {inBasket(r)?<CheckCircle2 size={16}/>:<ShoppingBasket size={16}/>}
                  </button>
                   </div>
-                  {!r.provisional&&storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<WeeklyPatternCard day={r.day} signals={r.signals} features={researchFeatures(r)}/>}
+                  {weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}
                   <div className="blue-pc-stock-amount">{amountLabel(r)}</div>
                   <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
-                  <div className="blue-pc-stock-signals">{r.signals.map(s=><span className="tag" key={s}>{showSignal(s)}</span>)}{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}{supplyTag(r)}</div>
+                  <div className="blue-pc-stock-signals">{r.signals.map(s=>weeklySignalTag(r,s))}{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}{supplyTag(r)}</div>
                   <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>
               <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
                   {goldEvidenceBlock(r)}
@@ -1449,8 +1455,8 @@ function App(){
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
                 requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
-              {!r.provisional&&storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<WeeklyPatternCard day={r.day} signals={r.signals} features={researchFeatures(r)}/>}
-              <div className="stock-tags">{r.signals.slice(0,4).map(s=><span className="tag" key={s}>{showSignal(s)}</span>)}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
+              {weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}
+              <div className="stock-tags">{mobileSignalTags(r).map(s=>weeklySignalTag(r,s))}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
               <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>

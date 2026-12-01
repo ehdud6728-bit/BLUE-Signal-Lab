@@ -36,6 +36,11 @@ class TestWeekly(unittest.TestCase):
         source['signals']=[s for s in source['signals'] if s['day'] not in days[-8:-3] or s['code'] in ('000001','000002')]
         r=next(r for r in build(source,snapshot)['rows'] if r['pattern']=='ENV20_LOWER_TOUCH')
         self.assertEqual((r['n'],r['tier']),(10,'WATCH'))
+    def test_independent_of_28_day_recommendations(self):
+        days,source,snapshot=fixture()
+        snapshot['recommendations']=[]
+        out=build(source,snapshot)
+        self.assertTrue(any(r['pattern']=='ENV20_LOWER_TOUCH' and r['tier']=='SHORT_RECOMMENDATION' for r in out['rows']))
     def test_asof_mismatch(self):
         days,source,snapshot=fixture()
         snapshot['asof']=days[-2]
