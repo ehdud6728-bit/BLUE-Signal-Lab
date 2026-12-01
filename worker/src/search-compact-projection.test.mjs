@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DAY,ROWS,AUDIT,sha,validateDay,projectRow,mapPilotSql,sameRow} from './search-compact-projection.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {DAY,ROWS,AUDIT,ROW_DDL,HASH_INDEX_DDL,AMOUNT_INDEX_DDL,sha,validateDay,projectRow,mapPilotSql,sameRow} from './search-compact-projection.mjs';
 function fixture(){
  const raw={trade_day:DAY,code:'005930',run_id:'blue_market_20261127',signal_names:'BB20,ENV20_LOWER_TOUCH',close_price:1000,supply_distance_pct:null,
  extras:{name:'삼성전자',traded_amount_krw:'30000000000',slow_12_5_5_gc:true,ma20:'100',ma40:'200',ma60:'300'},
@@ -28,4 +29,34 @@ test('tampered source, hash, count, events or payload fails before any projectio
 test('pilot redirects reads only and rejects mutation',()=>{
  assert.equal(mapPilotSql('SELECT * FROM blue_research_signals_v1 JOIN blue_research_signal_audit_v1'), 'SELECT * FROM '+ROWS+' JOIN '+AUDIT);
  assert.throws(()=>mapPilotSql('DELETE FROM blue_research_signals_v1'));
+});
+
+test('compact indexes preserve amount filtering and hash counts with real SQLite',()=>{
+ const {row,audit}=fixture(),p=validateDay([row],audit).rows[0];
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec(ROW_DDL);
+  const keys=Object.keys(p);
+  db.prepare('INSERT INTO '+ROWS+' ('+keys.join(',')+') VALUES ('+keys.map(()=>'?').join(',')+')').run(...keys.map(k=>p[k]));
+  const q='SELECT code FROM '+ROWS+" WHERE trade_day=? AND CAST(json_extract(json_extract(record_json,'$.extras'),'$.traded_amount_krw') AS REAL)>=?";
+  const before=db.prepare(q).all(DAY,30000000000);
+  db.exec(HASH_INDEX_DDL);db.exec(AMOUNT_INDEX_DDL);
+  assert.deepEqual(db.prepare(q).all(DAY,30000000000),before);
+  assert.equal(before.length,1);
+  assert.equal(db.prepare(q).all(DAY,30000000001).length,0);
+  const plan=db.prepare('EXPLAIN QUERY PLAN '+q).all(DAY,30000000000);
+  assert.ok(plan.some(r=>r.detail.includes('blue_search_compact_day_amount_v1')));
+  const hash='SELECT COUNT(*) AS n FROM '+ROWS+' WHERE trade_day=? AND source_payload_sha256=?';
+  assert.equal(db.prepare(hash).get(DAY,audit.source_payload_sha256).n,1);
+  assert.equal(db.prepare(hash).get(DAY,'b'.repeat(64)).n,0);
+  assert.ok(db.prepare('EXPLAIN QUERY PLAN '+hash).all(DAY,audit.source_payload_sha256).some(r=>r.detail.includes('blue_search_compact_day_hash_v1')));
+ }finally{db.close();}
+});
+test('projection supports the other audited failure date without mixing days',()=>{
+ const {row,audit,raw}=fixture(),day='2026-11-30';
+ const next={...raw,trade_day:day,run_id:'blue_market_20261130',chart:{...raw.chart,asof:day,bars:[{t:day,c:raw.close_price,unused:'x'.repeat(1000)}]}};
+ const record_json=JSON.stringify(next),source_payload_sha256=sha(record_json+'\n');
+ const a={...audit,trade_day:day,source_payload_sha256},r={...row,trade_day:day,run_id:next.run_id,record_json,row_sha256:sha(record_json),source_payload_sha256};
+ assert.equal(validateDay([r],a).rows[0].trade_day,day);
+ assert.throws(()=>validateDay([row],a));
 });
