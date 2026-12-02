@@ -4,7 +4,23 @@
  * D1 internal bindings have a separate platform allowance. */
 export const WATCHDOG_CRON='*/5 * * * *';
 export const MARKET_CRON='* * * * *';
-export function createExternalRequestBudget({fetchFn=fetch,limit=48,reserve=0,legacyCap=16}={}){
+// Call the runtime method on its original receiver. Capturing the bare native
+// fetch and calling it as a local variable can fail in workerd, unlike Node.
+export const workerFetch=(input,init)=>globalThis.fetch(input,init);
+export function safeTransportFailure(error){
+  let cause=error;
+  for(let depth=0;cause&&depth<4;depth++,cause=cause.cause){
+    const m=typeof cause.message==='string'?cause.message.slice(0,2048):'';
+    if(/\bIllegal invocation\b|incorrect this reference/i.test(m))return 'CF_FETCH_RECEIVER';
+    if(/\bToo many subrequests\b/i.test(m))return 'CF_SUBREQUEST_LIMIT';
+    if(/\bToo many API requests by single Worker invocation\b/i.test(m))return 'CF_API_REQUEST_LIMIT';
+    if(/\bredirect\b/i.test(m))return 'HTTP_REDIRECT_REJECTED';
+    if(cause.name==='AbortError')return 'ABORT_ERROR';
+    if(cause.name==='TimeoutError')return 'TIMEOUT_ERROR';
+  }
+  return 'UNCLASSIFIED';
+}
+export function createExternalRequestBudget({fetchFn=workerFetch,limit=48,reserve=0,legacyCap=16}={}){
   if(!Number.isInteger(limit)||limit<1||limit>48||!Number.isInteger(reserve)||reserve<0||reserve>=limit||
     !Number.isInteger(legacyCap)||legacyCap<0)throw Error('INVALID_EXTERNAL_BUDGET');
   let spent=0,legacy=0,protectedSlots=reserve;
@@ -17,7 +33,14 @@ export function createExternalRequestBudget({fetchFn=fetch,limit=48,reserve=0,le
     if(lane==='legacy')legacy++;
     // Redirects count separately at Cloudflare; fail closed instead of silently
     // following an unbudgeted redirect. All configured endpoints are HTTPS.
-    return fetchFn(input,{...init,redirect:'error'});
+    try{
+      return await fetchFn(input,{...init,redirect:'error'});
+    }catch(error){
+      const code=safeTransportFailure(error);
+      // Fixed vocabulary only; do not expose raw errors, URLs or credentials.
+      if(code!=='UNCLASSIFIED')throw Object.assign(Error(code,{cause:error}),{code});
+      throw error;
+    }
   };
   return {normal:request('normal'),legacy:request('legacy'),storage:request('storage'),
     available,release:()=>{protectedSlots=0;},stats:()=>({spent,limit,legacy,reserved:protectedSlots})};

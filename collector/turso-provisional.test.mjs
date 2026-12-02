@@ -576,3 +576,11 @@ test('installed libsql HTTP transport actually uses the invocation budget custom
     assert.ok(calls<=6);
   }finally{client.close();}
 });
+
+test('native receiver failure is classified without exposing provider details',async()=>{
+  const budget=createExternalRequestBudget({fetchFn:async()=>{
+    throw new TypeError('Illegal invocation: private fixture details');
+  }});
+  await assert.rejects(()=>budget.normal('https://fixture.invalid'),e=>e.code==='CF_FETCH_RECEIVER'&&e.message==='CF_FETCH_RECEIVER');
+  assert.equal(budget.stats().spent,1);
+});
