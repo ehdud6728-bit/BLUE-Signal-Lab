@@ -13,3 +13,36 @@ export function orderedObservedExtremes(data:Input|undefined,today:string){
  const rows=low.day&&(!high.day||low.day<high.day)?[low,high]:[high,low];
  return {rows,high,low,sameDay};
 }
+
+/** Sparse dated observations, not OHLC bars. No interpolation inside a date. */
+type PointKind='baseline'|'high'|'low'|'latest';
+type PlotPoint={kind:PointKind;day:string;price:number;ret:number;x:number;y:number};
+type PlotInput=Input&{latest_price?:number|null;latest_day?:string|null};
+export function observedPricePlot(data:PlotInput|undefined,baseline:number|null|undefined,today:string){
+ if(!data||!validDay(data.day)||!validDay(today)||data.day>today||typeof baseline!=='number'||!Number.isFinite(baseline)||baseline<=0)return null;
+ const {high,low}=orderedObservedExtremes(data,today);
+ if(high.price!==null&&low.price!==null&&high.price<low.price)return null;
+ const values:{kind:PointKind;day:string;price:number;ret:number}[]=[{kind:'baseline',day:data.day,price:baseline,ret:0}];
+ const add=(kind:PointKind,day:unknown,price:unknown)=>{
+  if(!validDay(day)||day<=data.day||day>today||typeof price!=='number'||!Number.isFinite(price)||price<=0)return;
+  const ret=100*(price/baseline-1);
+  if(Number.isFinite(ret))values.push({kind,day,price,ret});
+ };
+ add('high',high.day,high.price);add('low',low.day,low.price);add('latest',data.latest_day,data.latest_price);
+ if(values.length<2)return null;
+ values.sort((a,b)=>a.day.localeCompare(b.day));
+ const start=Date.parse(data.day),end=Date.parse(values.at(-1)!.day);
+ // Relative returns, a small minimum domain for flat or near-flat prices.
+ const min=Math.min(-0.5,...values.map(v=>v.ret)),max=Math.max(0.5,...values.map(v=>v.ret));
+ if(!Number.isFinite(max-min))return null;
+ const y=(ret:number)=>12+58*(max-ret)/(max-min);
+ const points:PlotPoint[]=values.map(v=>({...v,x:14+292*(Date.parse(v.day)-start)/(end-start),y:y(v.ret)}));
+ const groups:PlotPoint[][]=[];
+ for(const p of points){const last=groups.at(-1);if(last?.[0].day===p.day)last.push(p);else groups.push([p]);}
+ const segments:{from:PlotPoint;to:PlotPoint}[]=[];
+ for(let i=1;i<groups.length;i++){
+  // Multiple known observations on one date have no verified intraday order.
+  if(groups[i-1].length===1&&groups[i].length===1)segments.push({from:groups[i-1][0],to:groups[i][0]});
+ }
+ return {points,segments,zeroY:y(0),firstDay:data.day,lastDay:values.at(-1)!.day,sameDay:groups.some(g=>g.length>1)};
+}
