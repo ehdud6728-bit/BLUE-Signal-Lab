@@ -1,3 +1,4 @@
+import {makeRhythmStructure} from './rhythm-structure.mjs';
 // Descriptive R8-style pivots on stored bars. NOT a validated forecast; no orders or filter.
 function validDay(t){return typeof t==="string"&&/^20\d\d-\d\d-\d\d$/.test(t)&&Number.isFinite(Date.parse(t+"T00:00:00Z"))&&new Date(t+"T00:00:00Z").toISOString().slice(0,10)===t}
 
@@ -7,7 +8,7 @@ function validBars(b,day){return validDay(day)&&Array.isArray(b)&&b.length>0&&b.
 
 function median(a){const b=[...a].sort((x,y)=>x-y),i=Math.floor(b.length/2);return b.length%2?b[i]:(b[i-1]+b[i])/2}
 
-function makeRhythmRecord(bars,day,baseline,capturedAt,capture){
+function makeRhythmRecord(bars,day,baseline,capturedAt,capture,allowStructure=true){
  if(!validBars(bars,day)||!positive(baseline)||bars.at(-1).c!==baseline||!["AT_ADD","RESTORED","DISPLAY"].includes(capture)||typeof capturedAt!=="string"||!Number.isFinite(Date.parse(capturedAt)))return null;
  let start=0;
  for(let i=1;i<bars.length;i++)if(Math.abs(bars[i].o/bars[i-1].c-1)>=.4)start=i;
@@ -53,7 +54,8 @@ function makeRhythmRecord(bars,day,baseline,capturedAt,capture){
   }
  }
  const band=paths.length>=3?Array.from({length:11},(_,k)=>{const v=paths.map(p=>p[k]);return {step:k,low:Math.min(...v),mid:median(v),high:Math.max(...v)}}):[];
- return {version:2,asof:day,baseline,capturedAt,capture,bars:b.length,source:"STORED_EOD_UNADJUSTED",waveCount:waves.length,up,down,highDay:h===undefined?null:b[h].t,high:h===undefined?null:c[h],priorLow:l===undefined?null:c[l],elapsed,sampleDays,band,sampleDetails,priorLowDay:l===undefined?null:b[l].t};
+ const structure=allowStructure?makeRhythmStructure(b,day,baseline):null;
+ return {version:2,...(structure?{structure}:{}),asof:day,baseline,capturedAt,capture,bars:b.length,source:"STORED_EOD_UNADJUSTED",waveCount:waves.length,up,down,highDay:h===undefined?null:b[h].t,high:h===undefined?null:c[h],priorLow:l===undefined?null:c[l],elapsed,sampleDays,band,sampleDetails,priorLowDay:l===undefined?null:b[l].t};
 }
 
 function validRhythmRecord(x,day,baseline){

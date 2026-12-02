@@ -318,7 +318,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
    try{
     const chart=await loadRhythmChart(code,day);
     const snapshot=supplyFromChart(chart,day,baseline);
-    const rhythm=chart?.chart.asof===day?makeRhythmRecord(chart.chart.bars,day,baseline,new Date().toISOString(),capture):null;
+    const rhythm=chart?.chart.asof===day?makeRhythmRecord(chart.chart.bars,day,baseline,new Date().toISOString(),capture,chart.chart.price_adjusted!==true&&chart.chart.corporate_action_status!=='CORPORATE_ACTION_REVIEW_REQUIRED'):null;
     if(snapshot||rhythm)setItems(old=>old.map(it=>{
      if(it.id!==id||it.added_at!==target.added_at||it.baseline!==baseline||it.discovery)return it;
      return {...it,...(snapshot&&it.supplyRecord?.status!=='READY'?{supplyRecord:snapshot}:{}),

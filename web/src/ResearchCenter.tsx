@@ -60,6 +60,7 @@ export default function ResearchCenter({onNavigate}:{onNavigate:(tab:ResearchTab
  return <section className="rc-center">
  <header className="rc-title"><div><h2>BLUE 통합 연구센터</h2><small>{RECENT_ASOF} 기준 · 최근 {RECENT_SESSIONS}개 감사 관측일 범위</small></div><span>연구용</span></header>
  <div className="rc-note">기술패턴 성과는 신호일 종가 기준 과거 관측이며 미래 상승 확률이 아닙니다. 기간별 표본이 다르고 독립 검증 전입니다.</div>
+ <section className="rc-section"><h3>종목별 기준선 리듬 연구</h3><small>5차 역사 연구 · 2026-11-27 원본 기준 · 신규 전진 검증 별도</small><div className="rc-metrics"><div><span>가격 변곡 관찰</span><b>127,334건</b></div><div><span>구름대 반응</span><b>13,760건</b></div><div><span>기준선 이탈일</span><b>13,819건</b></div></div><p>기준선·구름대 동시 반응은 관찰 후보입니다. 기존 기준선 단독 대비 다음 실제 저점의 조건부 차이 2025 +2.13%p / 2026 +4.68%p, 전체 포착률 약 1~1.4%. 실전 예측력 미검증.</p><p>신규 시장 성과는 감사된 전진 원장이 게시되기 전에는 미확인입니다.</p><a href="https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/workflows/blue_rhythm_forward_v1.yml" target="_blank" rel="noreferrer">독립 날짜 연구 실행 기록</a></section>
  <ForwardMarketResearch/>
  <ForwardSymbolLookup/>
  <PrivateResearchCases/>

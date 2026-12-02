@@ -386,6 +386,7 @@ test('returned search page rhythm is derived from archived chart without more SQ
  assert.ok(b.items.every(x=>x.extras.observed_prior_closes_v1?.length===3&&x.extras.observed_prior_closes_v1.every(p=>p.day<x.day&&p.price>0)));
  assert.ok(b.items.every(x=>x.extras.observed_discovery_candles_v1?.length===11&&x.extras.observed_discovery_candles_v1.at(-1).c===x.close_price&&x.extras.observed_discovery_candles_v1.at(-1).t===x.day));
  assert.ok(a.items.every(x=>!x.extras.observed_discovery_candles_v1));
+ assert.ok(b.items.every(x=>x.extras.rhythm_observation_v1?.structure?.asof===x.day));
  assert.ok(b.items.every(x=>x.extras.rhythm_observation_v1?.asof===x.day&&x.extras.rhythm_observation_v1?.baseline===x.close_price&&x.extras.rhythm_observation_v1?.capture==='DISPLAY'&&x.extras.rhythm_observation_v1?.version===2));
 });
 

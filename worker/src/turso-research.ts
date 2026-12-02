@@ -430,13 +430,15 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     }
     const candleMs=Date.now()-started-auditMs-rowsMs;
     const rawCharts=new Map<string,unknown>();
+    const noStructure=new Set<string>();
     const hashes=new Map<string,string>();
     const items=result.rows.map(r=>{
       const record=JSON.parse(String(r.record_json)) as {trade_day:string;code:string;close_price:number;
-        extras:Record<string,unknown>;stats:{setups?:Array<any>};chart:{asof:string;bars?:unknown}};
+        extras:Record<string,unknown>;stats:{setups?:Array<any>};chart:{asof:string;bars?:unknown;price_adjusted?:boolean;corporate_action_status?:string}};
       if(record.trade_day!==r.day||record.code!==r.code||record.close_price!==Number(r.close_price)||
         record.chart?.asof!==r.day)throw Error('TURSO_RESEARCH_ROW_CONFLICT');
       const key=String(r.day)+':'+String(r.code);
+      if(record.chart.price_adjusted===true||record.chart.corporate_action_status==='CORPORATE_ACTION_REVIEW_REQUIRED')noStructure.add(key);
       if(splitCharts)hashes.set(key,String(r.row_sha256));else rawCharts.set(key,record.chart.bars);
       const extras={...record.extras};
       delete extras.rhythm_observation_v1;
@@ -503,7 +505,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if(!basic&&p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
     const classificationMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs;
     const capturedAt=new Date().toISOString();
-    if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY');if(rhythm)row.extras.rhythm_observation_v1=rhythm;const prior=priorObservedCloses(bars,row.day,row.close_price);if(prior.length===3)row.extras.observed_prior_closes_v1=prior;const candles=archivedDiscoveryCandles(bars,row.day,row.close_price);if(candles.length)row.extras.observed_discovery_candles_v1=candles;}
+    if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY',!noStructure.has(row.day+':'+row.code));if(rhythm)row.extras.rhythm_observation_v1=rhythm;const prior=priorObservedCloses(bars,row.day,row.close_price);if(prior.length===3)row.extras.observed_prior_closes_v1=prior;const candles=archivedDiscoveryCandles(bars,row.day,row.close_price);if(candles.length)row.extras.observed_discovery_candles_v1=candles;}
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,page,limit,items:ordered,daily_counts,
