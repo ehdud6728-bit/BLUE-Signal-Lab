@@ -1,0 +1,92 @@
+name: BLUE Missing Full-Market Indicators (BOUNDED)
+on:
+  workflow_dispatch:
+    inputs:
+      start_day:
+        description: 'Start of audited EOD range (at most 62 calendar days)'
+        type: string
+        required: true
+        default: '2026-10-22'
+      end_day:
+        description: 'End of range, KST yesterday or earlier'
+        type: string
+        required: true
+        default: '2026-11-30'
+      mode:
+        type: choice
+        options: [inventory, dry_run, apply]
+        default: inventory
+      batch_limit:
+        type: choice
+        options: ['1','3','5']
+        default: '5'
+      confirm_write:
+        description: 'For apply: blue-turso-indicator-backfill'
+        type: string
+        default: ''
+  pull_request:
+    paths:
+      - 'tools/turso/indicator-only-backfill*'
+      - '.github/workflows/blue_indicator_only_backfill.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-turso-eod-research-writer
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check tools/turso/indicator-only-backfill.mjs
+      - run: node --test tools/turso/indicator-only-backfill.test.mjs
+  batch:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        if: inputs.mode != 'inventory'
+        with:
+          python-version: '3.11'
+      - name: Install existing source dependencies
+        if: inputs.mode != 'inventory'
+        run: pip install pandas numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Verify existing immutable importer and EOD reconstruction
+        run: |
+          node --test tools/turso/indicator-snapshot-import.test.mjs
+          python3 -m unittest discover -s tests -p 'test_daily_global_history_scope.py' -v
+        if: inputs.mode != 'inventory'
+      - name: Fill missing indicator days only
+        env:
+          START_DAY: ${{ inputs.start_day }}
+          END_DAY: ${{ inputs.end_day }}
+          MODE: ${{ inputs.mode }}
+          BATCH_LIMIT: ${{ inputs.batch_limit }}
+          CONFIRM_WRITE: ${{ inputs.confirm_write }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: node tools/turso/indicator-only-backfill.mjs
+      - name: Preserve only date-level audit summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_INDICATOR_BACKFILL_REPORT
+          path: output/indicator-backfill/report.json
+          if-no-files-found: warn
+          retention-days: 30
