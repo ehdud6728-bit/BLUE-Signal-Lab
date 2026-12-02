@@ -1,7 +1,7 @@
 /** Search-day technical evidence, separate from the scanner's signal codes.
  * Never recalculate these badges from a later quote or a different trade day.
  */
-export const DISCOVERY_TECH_BADGES=['역배열','정배열 전환','112선 돌파','224선 돌파'] as const;
+export const DISCOVERY_TECH_BADGES=['역배열','정배열 전환','50선 돌파','60선 돌파','112선 돌파','224선 돌파'] as const;
 export type DiscoveryTechBadge=typeof DISCOVERY_TECH_BADGES[number];
 
 const positive=(value:unknown):number|null=>{
@@ -18,6 +18,8 @@ export function discoveryTechnicalBadges(extras:Record<string,unknown>|undefined
  const a=positive(extras.ma20),b=positive(extras.ma40),c=positive(extras.ma60);
  if(a!==null&&b!==null&&c!==null&&a<b&&b<c)result.push('역배열');
  if(trueFlag(extras.ma_to_up))result.push('정배열 전환');
+ if(trueFlag(extras.ma50_cross))result.push('50선 돌파');
+ if(trueFlag(extras.ma60_cross))result.push('60선 돌파');
  if(trueFlag(extras.ma112_cross))result.push('112선 돌파');
  if(trueFlag(extras.ma224_cross))result.push('224선 돌파');
  return result;

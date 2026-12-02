@@ -72,10 +72,12 @@ type Day = {day:string;observed_stocks:number;signal_events:number;matched_stock
 type ScanStatus = 'READY'|'NOT_IMPORTED'|'PENDING'|'FAILED'|'';
 type Line = {signal:string;price:number;gap_from_close_pct:number;slope_pct:number|null;status:string};
 type GcKey='rsi'|'slow14'|'slow12'|'slow20'|'macd';
-type TechKey='inverse'|'ma112'|'ma224';
+type TechKey='inverse'|'ma50'|'ma60'|'ma112'|'ma224';
 type ResultSort='recommended'|'recent'|'highest_gain'|'lowest_return'|'amount_surge'|'amount_decline';
 const TECH_OPTIONS:{key:TechKey;label:string}[]=[
   {key:'inverse',label:'역배열 (20<40<60)'},
+  {key:'ma50',label:'50일선 상향 돌파'},
+  {key:'ma60',label:'60일선 상향 돌파'},
   {key:'ma112',label:'112일선 상향 돌파'},
   {key:'ma224',label:'224일선 상향 돌파'}
 ];
@@ -1303,7 +1305,7 @@ function App(){
                   <button type="button" className={techLogic==='any'?'active':''} disabled={busy} onClick={()=>changeTech(techFields,'any')}>하나라도 (OR)</button>
                   <button type="button" className={techLogic==='all'?'active':''} disabled={busy} onClick={()=>changeTech(techFields,'all')}>모두 (AND)</button>
                 </div>}
-                <small className="r15116-tech-note">이동평균선 값이나 돌파 신호가 저장되지 않은 과거 종목은 해당 조건에 포함하지 않습니다. GC·거래대금 조건과 함께 적용됩니다.</small>
+                <small className="r15116-tech-note">50·60일선 돌파는 신규 분석부터 저장합니다. 신호가 저장되지 않은 과거 종목은 해당 조건에 포함하지 않습니다. 기존 패턴 검색 결과에 GC·거래대금 조건과 함께 적용됩니다.</small>
               </div>
             {(researchTipOnly||storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso')&&
               <div className="r15116-technical-filter" role="group" aria-label="연구 중 패턴 필터">
@@ -1526,6 +1528,8 @@ function App(){
          <div className="r159-tech-grid">
            <div><b>역배열 (20&lt;40&lt;60)</b><strong>{maDown(selected)}</strong></div>
            <div><b>정배열 전환</b><strong>{techFlag(selected,'ma_to_up')}</strong></div>
+           <div><b>50일선 상향 돌파</b><strong>{techFlag(selected,'ma50_cross')}</strong><small>MA50 {fmt(selected,'ma50',0)}원</small></div>
+           <div><b>60일선 상향 돌파</b><strong>{techFlag(selected,'ma60_cross')}</strong><small>MA60 {fmt(selected,'ma60',0)}원</small></div>
            <div><b>112일선 상향 돌파</b><strong>{techFlag(selected,'ma112_cross')}</strong><small>MA112 {fmt(selected,'ma112',0)}원</small></div>
            <div><b>224일선 상향 돌파</b><strong>{techFlag(selected,'ma224_cross')}</strong><small>MA224 {fmt(selected,'ma224',0)}원</small></div>
          </div>

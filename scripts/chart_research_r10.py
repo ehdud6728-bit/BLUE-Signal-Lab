@@ -322,7 +322,10 @@ def chart_rows(history:pd.DataFrame,asof:str,points=180):
           'sk':fnum(row.slow_14_3_3_k,2),'sd':fnum(row.slow_14_3_3_d,2),
           'm':fnum(macd.iloc[i],3),'ms':fnum(sig.iloc[i],3),
           'env20':fnum(row.ENV20_MID,2),'env40':fnum(row.ENV40_MID,2),
-          'bb40':fnum(row.BB40_UPPER,2),
+          'bb20':fnum(row.BB20_UPPER,2),'bb20Lower':fnum(row.BB20_LOWER,2),
+          'bb30':fnum(row.BB30_UPPER,2),'bb30Lower':fnum(row.BB30_LOWER,2),
+          'bb40':fnum(row.BB40_UPPER,2),'bb40Lower':fnum(row.BB40_LOWER,2),
+          'ma50':fnum(row.ma50,2),'ma60':fnum(row.ma60,2),
            'ma112':fnum(row.ma112,2),'ma224':fnum(row.ma224,2)})
     return {'version':'R10_CHART_V1','asof':asof,'data_frequency':'EOD_DAILY',
             'price_adjusted':price_adjusted,

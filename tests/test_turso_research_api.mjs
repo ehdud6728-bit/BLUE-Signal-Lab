@@ -32,7 +32,7 @@ function setup({partial=false,backendError=false,wrongSource=false,additionalDay
   const rows=[
     ['005930',10000,'BB20,ENV20_LOWER_TOUCH',{
       name:'삼성전자',traded_amount_krw:'200000000000',rsi_gc:'true',
-      ma20:'1000',ma40:'2000',ma60:'3000',ma112_cross:'true',amount_ratio20:'3.4'},75],
+      ma20:'1000',ma40:'2000',ma60:'3000',ma50_cross:'true',ma60_cross:true,ma112_cross:'true',amount_ratio20:'3.4'},75],
     ['000660',20000,'BB30',{
       name:'SK하이닉스',traded_amount_krw:'300000000000',amount_ratio20:'1.4'},40],
   ];
@@ -239,7 +239,7 @@ test('old report remains readable; bounded new observed path report validates ex
 test('all filters are evaluated before paging with exact historical chart setups',async()=>{
   const db=setup();
   const p=new URLSearchParams({mode:'single',date:day,signals:'BB20',gc:'rsi',
-    tech:'inverse,ma112',tech_logic:'all',q:'삼성',min_amount_eok:'100',
+    tech:'inverse,ma50,ma60,ma112',tech_logic:'all',q:'삼성',min_amount_eok:'100',
     only_pattern:'1',min_pattern_up:'70',min_pattern_n:'3',sort:'recent',limit:'1'});
   const out=await tursoResearchSearch(env,p,db.factory);
   assert.equal(out.total,1);

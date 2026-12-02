@@ -125,7 +125,7 @@ test('published provisional endpoint reads only promoted generation; EOD takes p
     const meta={day,status:'KIS_PROVISIONAL',pattern_confirmed:false,scan_asof_utc:at,observed:3,eligible:2,
       quote_coverage:{reference:ref,turnoverAvailable:1},history_metadata:{reference:ref},audit:{matched_stocks:2}};
     db.prepare('INSERT INTO blue_provisional_pattern_head_v1 VALUES(?,?,?,?,?,?,?)').run(day,ref,id,at,at,2,JSON.stringify(meta));
-    const row=(code,name,amount)=>JSON.stringify({code,name,market:'KOSPI',date:day,close:100,rsi:55.2,r159_pattern_up_10d:99,signals:code==='000660'?'ENV20,BB20':'ENV40',rsi_gc:code==='000660',ma112_cross:code==='000660',ma20:10,ma40:20,ma60:30,amount_ratio20:amount===null?null:2,observed_at_utc:at,
+    const row=(code,name,amount)=>JSON.stringify({code,name,market:'KOSPI',date:day,close:100,rsi:55.2,r159_pattern_up_10d:99,signals:code==='000660'?'ENV20,BB20':'ENV40',rsi_gc:code==='000660',ma50_cross:code==='000660',ma60_cross:code==='000660',ma112_cross:code==='000660',ma20:10,ma40:20,ma60:30,amount_ratio20:amount===null?null:2,observed_at_utc:at,
       provisional:true,pattern_confirmed:false,source:'KIS_PROVISIONAL',turnover_available:amount!==null,traded_amount_krw:amount});
     const insert=db.prepare('INSERT INTO blue_provisional_pattern_rows_v1 VALUES(?,?,?,?)');
     db.exec("CREATE TABLE blue_symbol_directory_v1(code TEXT PRIMARY KEY,name TEXT,market TEXT,asof_day TEXT); INSERT INTO blue_symbol_directory_v1 VALUES('000660','SK하이닉스','KOSPI','2026-11-19');");
@@ -152,6 +152,8 @@ test('published provisional endpoint reads only promoted generation; EOD takes p
     assert.equal((await query({min_amount_eok:'2'})).total,0);
     assert.equal((await query({gc:'rsi',tech:'ma112,inverse',tech_logic:'all'})).total,1);
     assert.equal((await query({tech:'inverse'})).total,2);
+    const cross=await query({tech:'ma50,ma60,ma112,inverse',tech_logic:'all'});
+    assert.equal(cross.total,1);assert.equal(cross.items[0].extras.ma50_cross,1);
     assert.equal((await query({sort:'amount_decline'})).items[0].code,'000660');
     await assert.rejects(query({gc:'constructor'}),InvalidProvisionalQuery);
     await assert.rejects(query({min_amount_eok:'-1'}),InvalidProvisionalQuery);

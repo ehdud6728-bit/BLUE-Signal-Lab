@@ -27,12 +27,12 @@ export function provisionalCandleFeatures(raw:unknown,price:number):string[]|nul
 }
 // Only scanner diagnostics consumed by the standard result card and detail sheet.
 // Do not include historical outcome statistics or unaudited recommendations.
-const DIAGNOSTICS=['rsi','rsi_signal','rsi_gc','rsi_last_gc','slow_14_3_3_k','slow_14_3_3_d','slow_14_3_3_gc','slow_14_3_3_last_gc','slow_12_5_5_k','slow_12_5_5_d','slow_12_5_5_gc','slow_12_5_5_last_gc','slow_20_12_12_k','slow_20_12_12_d','slow_20_12_12_gc','slow_20_12_12_last_gc','macd_12_26_9','macd_signal_9','macd_gc','macd_last_gc','ma20','ma40','ma60','ma112','ma224','ma_to_up','ma112_cross','ma224_cross','amount_ratio20','valid_line_candidates_json','supply_strength_method','supply_strength_grade','supply_reference_price','supply_volume_est_shares','supply_bin_share_pct','supply_strength_relative_pct'];
+const DIAGNOSTICS=['rsi','rsi_signal','rsi_gc','rsi_last_gc','slow_14_3_3_k','slow_14_3_3_d','slow_14_3_3_gc','slow_14_3_3_last_gc','slow_12_5_5_k','slow_12_5_5_d','slow_12_5_5_gc','slow_12_5_5_last_gc','slow_20_12_12_k','slow_20_12_12_d','slow_20_12_12_gc','slow_20_12_12_last_gc','macd_12_26_9','macd_signal_9','macd_gc','macd_last_gc','ma20','ma40','ma50','ma60','ma112','ma224','ma_to_up','ma50_cross','ma60_cross','ma112_cross','ma224_cross','amount_ratio20','valid_line_candidates_json','supply_strength_method','supply_strength_grade','supply_reference_price','supply_volume_est_shares','supply_bin_share_pct','supply_strength_relative_pct'];
 const diagnosticJson="json_object("+DIAGNOSTICS.map(k=>"'"+k+"',json_extract(record_json,'$."+k+"')").join(',')+")";
 const GC:Record<string,string>={rsi:'rsi_gc',slow14:'slow_14_3_3_gc',slow12:'slow_12_5_5_gc',slow20:'slow_20_12_12_gc',macd:'macd_gc'};
 const field=(key:string)=>"json_extract(record_json,'$."+key+"')";
 const flag=(key:string)=>"LOWER(CAST("+field(key)+" AS TEXT)) IN ('true','1')";
-const TECH:Record<string,string>={ma112:flag('ma112_cross'),ma224:flag('ma224_cross'),
+const TECH:Record<string,string>={ma50:flag('ma50_cross'),ma60:flag('ma60_cross'),ma112:flag('ma112_cross'),ma224:flag('ma224_cross'),
  inverse:"("+['ma20','ma40','ma60'].map(k=>"json_type(record_json,'$."+k+"') IN ('integer','real') AND "+field(k)+">0").join(' AND ')+" AND "+field('ma20')+"<"+field('ma40')+" AND "+field('ma40')+"<"+field('ma60')+")"};
 const SIGNALS=new Set(['BB20','BB30','BB40','ENV20','ENV40','BB20_LOWER','BB30_LOWER','BB40_LOWER','BB20_ALT','BB30_ALT','BB40_ALT','BB20_LOWER_ALT','BB30_LOWER_ALT','BB40_LOWER_ALT','BB30_LOWER_RECLAIM','ENV20_LOWER_TOUCH']);
 const own=(o:object,k:string)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -51,7 +51,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     !/^[1-9]\d{0,2}$/.test(pageText)||Number(pageText)>1000)throw new InvalidProvisionalQuery();
   const page=Number(pageText),limit=10;
   const selected=names(p.get('signals')||'',k=>SIGNALS.has(k),20);
-  const gc=names(p.get('gc')||'',k=>own(GC,k),5),tech=names(p.get('tech')||'',k=>own(TECH,k),3);
+  const gc=names(p.get('gc')||'',k=>own(GC,k),5),tech=names(p.get('tech')||'',k=>own(TECH,k),5);
   const signalLogic=logic(p,'logic'),gcLogic=logic(p,'gc_logic'),techLogic=logic(p,'tech_logic');
   const amountText=p.get('min_amount_eok')||'0',amount=Number(amountText);
   const sort=p.get('sort')||'recent',aiOnly=p.get('ai_only')||'0';

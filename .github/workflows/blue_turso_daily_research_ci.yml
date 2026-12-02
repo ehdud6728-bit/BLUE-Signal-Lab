@@ -19,6 +19,9 @@ on:
       - 'collector/src/turso-provisional.mjs'
       - 'collector/src/turso-direct.mjs'
       - 'collector/package.json'
+      - 'scripts/chart_research_r10.py'
+      - 'tests/test_chart_research_r159.py'
+      - 'tests/test_chart_research_r10.py'
       - 'scripts/market_scan.py'
       - 'scripts/market_scan_r06.py'
       - 'scripts/market_scan_r08_diagnostics.py'
@@ -65,6 +68,8 @@ jobs:
       - name: Verify unchanged full-market matching and KRX exact-day guards
         run: |
           python -m pip install --disable-pip-version-check --quiet numpy pandas requests
+          python -m unittest discover -s tests -p 'test_chart_research_r159.py' -v
+          python -m unittest discover -s tests -p 'test_chart_research_r10.py' -v
           python -m unittest discover -s tests -p 'test_market_scan.py' -v
           python -m unittest discover -s tests -p 'test_market_scan_r11.py' -v
           python -m unittest discover -s tests -p 'test_daily_global_history_scope.py' -v

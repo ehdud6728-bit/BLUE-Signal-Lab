@@ -4,15 +4,16 @@ import {dailySupplyProfile} from './supply-profile';
 import SupplyProfilePanel from './SupplyProfilePanel';
 import {CandlestickSeries,HistogramSeries,LineSeries,createChart,createSeriesMarkers, type IChartApi, type Time} from 'lightweight-charts';
 import ZoneReactionPanel, {type ZoneReactionStats} from './ZoneReactionPanel';
+import {fillLegacyPriceLines,EXTRA_PRICE_LINES,type ExtraPriceLine} from './chart-price-lines';
 import './stock-chart.css';
 
 const API=(import.meta.env.VITE_API_BASE||'https://blue-signal-lab-api-v2.ehdud6728.workers.dev').replace(/\/+$/,'');
-type Bar={t:string;o:number;h:number;l:number;c:number;v:number;r:number|null;rs:number|null;sk:number|null;sd:number|null;m:number|null;ms:number|null;env20:number|null;env40:number|null;bb40:number|null;ma112?:number|null;ma224?:number|null};
+type Bar=Partial<Record<ExtraPriceLine,number|null>> & {t:string;o:number;h:number;l:number;c:number;v:number;r:number|null;rs:number|null;sk:number|null;sd:number|null;m:number|null;ms:number|null;env20:number|null;env40:number|null;bb40:number|null;ma112?:number|null;ma224?:number|null};
 type CaseRow={signal_day:string;entry_day:string;exit_day:string;return_pct:number};
 type Horizon={n:number;up_pct:number|null;down_pct:number|null;mean_return_pct:number|null;median_return_pct:number|null;mean_mae_pct:number|null;mean_mfe_pct:number|null;small_sample:boolean;holdout?:{n:number;up_pct:number;mean_return_pct:number}|null;cases?:CaseRow[]};
 type Setup={code:string;label:string;factors:string[];factor_count:number;total_signals_seen:number;horizons:Record<string,Horizon>;quality:'EXPLORATORY'|'INSUFFICIENT_SAMPLE';up_lift_vs_baseline_10d_pp:number|null};
 type Stats={zone_reaction?:ZoneReactionStats;version:string;asof:string;status:string;history_start:string|null;history_end:string;method?:string;limitations?:string[];active_factors?:{code:string;label:string}[];candidate_count?:number;eligible_candidate_count?:number;baseline?:Record<string,Horizon>;sector_lag?:{status:string;reason?:string};setups:Setup[]};
-type Payload={status:string;chart?:{bars:Bar[];asof:string};stats?:Stats;message?:string};
+type Payload={status:string;chart?:{bars:Bar[];asof:string;corporate_action_status?:string};stats?:Stats;message?:string};
 type LineCandidate={signal:string;price:number};
 type Props={provisionalSnapshot?:string;code:string;day:string;name:string;supplyPrice?:number|null;supplyGrade?:string;lineCandidates?:LineCandidate[];highlightThreshold?:number|null;highlightSamplesMin?:number;analysisMode?:boolean;researchBackend?:'turso'|'d1'};
 
@@ -37,12 +38,13 @@ function mk(el:HTMLDivElement,height:number){return createChart(el,{width:Math.m
   rightPriceScale:{borderColor:'#e2e9f3'},
   crosshair:{vertLine:{color:'#b1c8ed'},horzLine:{color:'#b1c8ed'}}});}
 
-function PriceChart({bars,day,lineCandidates}:{bars:Bar[];day:string;lineCandidates?:LineCandidate[]}){
+function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy}:{bars:Bar[];day:string;lineCandidates?:LineCandidate[];allowLegacy:boolean}){
+  const {bars,reconstructed}=useMemo(()=>fillLegacyPriceLines(rawBars,allowLegacy),[rawBars,allowLegacy]);
   const ref=useRef<HTMLDivElement>(null);
   // Keep the important moving averages visible, but hide the far-away BLUE40
   // band and multiple static price levels until selected. This protects the
   // candle scale on a narrow phone screen.
-  const [layers,setLayers]=useState({env20:true,env20Lower:true,env40:false,ma112:true,ma224:true,bb40:false,supply:false,candidates:false});
+  const [layers,setLayers]=useState({env20:true,env20Lower:true,env40:false,ma112:true,ma224:true,bb40:false,bb20:false,bb20Lower:false,bb30:true,bb30Lower:true,bb40Lower:false,ma50:false,ma60:false,supply:false,candidates:false});
   const toggle=(k:keyof typeof layers)=>setLayers(v=>({...v,[k]:!v[k]}));
   const last=bars[bars.length-1];
   const volumeProfile=useMemo(()=>dailySupplyProfile(bars),[bars]);
@@ -65,13 +67,14 @@ function PriceChart({bars,day,lineCandidates}:{bars:Bar[];day:string;lineCandida
     if(layers.candidates)candidates.forEach((x,i)=>addLevel(x.price,['#2262df','#5f87e3','#90b1f5'][i]));
     for(const [field,color,enabled] of [
       ['env20','#21a786',layers.env20],['env40','#845bd6',layers.env40],
-      ['ma112','#d65d64',layers.ma112],['ma224','#af5da3',layers.ma224],['bb40','#f28d2f',layers.bb40]
+      ['ma112','#d65d64',layers.ma112],['ma224','#af5da3',layers.ma224],
+      ...EXTRA_PRICE_LINES.map(line=>[line.field,line.color,layers[line.field]] as const),['bb40','#f28d2f',layers.bb40]
     ] as const){
       if(!enabled)continue;
       const points=bars.filter(b=>typeof b[field]==='number'&&Number.isFinite(b[field])&&(b[field] as number)>0)
         .map(b=>({time:time(b.t),value:b[field] as number}));
       if(!points.length)continue;
-      const line=chart.addSeries(LineSeries,{color,lineWidth:2,priceLineVisible:false,lastValueVisible:false});
+      const line=chart.addSeries(LineSeries,{color,lineWidth:2,lineStyle:field.endsWith('Lower')?2:0,priceLineVisible:false,lastValueVisible:false});
       line.setData(points);
     }
     if(layers.env20Lower){
@@ -83,7 +86,7 @@ function PriceChart({bars,day,lineCandidates}:{bars:Bar[];day:string;lineCandida
       }
     }
     chart.timeScale().fitContent();return chart;
-  },[bars,day,volumeProfile,lineCandidates,layers.env20,layers.env20Lower,layers.env40,layers.ma112,layers.ma224,layers.bb40,layers.supply,layers.candidates]);
+  },[bars,day,volumeProfile,lineCandidates,layers.env20,layers.env20Lower,layers.env40,layers.ma112,layers.ma224,layers.bb40,layers.bb20,layers.bb20Lower,layers.bb30,layers.bb30Lower,layers.bb40Lower,layers.ma50,layers.ma60,layers.supply,layers.candidates]);
   return <>
     <div className="blue-chart-label">일봉 캔들 · 표시할 선 선택</div>
     <div className="blue-layer-tools" role="group" aria-label="캔들 차트 선 표시 설정">
@@ -93,6 +96,7 @@ function PriceChart({bars,day,lineCandidates}:{bars:Bar[];day:string;lineCandida
       <button type="button" aria-pressed={layers.env40} className={layers.env40?'on':''} onClick={()=>toggle('env40')}><i style={{background:'#845bd6'}}/>ENV40</button>
       <button type="button" aria-pressed={layers.ma112&&hasMA112} disabled={!hasMA112} title={hasMA112?'112일선 표시 전환':'저장된 일봉에 112일선 자료 없음'} className={layers.ma112&&hasMA112?'on':''} onClick={()=>toggle('ma112')}><i style={{background:'#d65d64'}}/>112일선</button>
       <button type="button" aria-pressed={layers.ma224&&hasMA224} disabled={!hasMA224} title={hasMA224?'224일선 표시 전환':'저장된 일봉에 224일선 자료 없음'} className={layers.ma224&&hasMA224?'on':''} onClick={()=>toggle('ma224')}><i style={{background:'#af5da3'}}/>224일선</button>
+      {EXTRA_PRICE_LINES.map(line=>{const has=bars.some(b=>typeof b[line.field]==='number'&&Number.isFinite(b[line.field])&&b[line.field]!>0);return <button key={line.field} type="button" disabled={!has} title={has?line.label:'저장된 이력 부족 또는 미확인'} aria-pressed={layers[line.field]&&has} className={layers[line.field]&&has?'on':''} onClick={()=>toggle(line.field)}><i style={{background:line.color}}/>{line.label}</button>})}
       <button type="button" aria-pressed={layers.bb40} className={layers.bb40?'on':''} onClick={()=>toggle('bb40')}><i style={{background:'#f28d2f'}}/>BLUE40 상단</button>
       {volumeProfile?.reference&&<button type="button" aria-pressed={layers.supply} className={layers.supply?'on':''} onClick={()=>toggle('supply')}><i style={{background:'#e5a13c'}}/>추정 거래량 구간</button>}
       {candidates.length>0&&<button type="button" aria-pressed={layers.candidates} className={layers.candidates?'on':''} onClick={()=>toggle('candidates')}><i style={{background:'#2262df'}}/>돌파선 후보</button>}
@@ -104,12 +108,13 @@ function PriceChart({bars,day,lineCandidates}:{bars:Bar[];day:string;lineCandida
       <div><i style={{background:'#845bd6'}}/><span><b>ENV40</b> · 최근 40거래일 종가 평균</span><strong>{fmt(last?.env40)}</strong></div>
       <div><i style={{background:'#d65d64'}}/><span><b>112일선</b> · 112거래일 종가 평균</span><strong>{fmt(last?.ma112)}</strong></div>
       <div><i style={{background:'#af5da3'}}/><span><b>224일선</b> · 224거래일 종가 평균</span><strong>{fmt(last?.ma224)}</strong></div>
+      {EXTRA_PRICE_LINES.map(line=><div key={line.field}><i style={{background:line.color}}/><span><b>{line.label}</b> · {line.description}{reconstructed.includes(line.field)?' · 일부 보관 봉 재계산':''}</span><strong>{fmt(last?.[line.field])}</strong></div>)}
       <div><i style={{background:'#f28d2f'}}/><span><b>BLUE40 상단</b> · 40일 평균+2σ, 26거래일 이전 값 기준의 이동 밴드</span><strong>{fmt(last?.bb40)}</strong></div>
       {volumeProfile?.reference&&<div><i style={{background:'#e5a13c'}}/><span><b>상단 거래량 구간</b> · 이전 120일 일봉의 가격대별 균등 배분 추정</span><strong>{fmt(volumeProfile.reference.price)}</strong></div>}
       {candidates.length>0&&<div className="blue-chart-candidate-legend"><i style={{background:'#2262df'}}/><span><b>돌파 기준선 후보</b> · 당일 관측값, 추세선 유효성 미검증</span><strong>{candidates.map(x=>`${x.signal}: ${fmt(x.price)}`).join(' / ')}</strong></div>}
     </div>
     <SupplyProfilePanel profile={volumeProfile}/>
-    <p className="blue-chart-hint">112·224일선은 확인된 일봉 값이 있으면 기본 표시합니다. 상단 거래량 구간은 이전 120일 일봉으로 재계산하며, 과거 스캔에 저장된 구형 매물대 기준가와 다를 수 있습니다. 실제 호가·돌파확률은 아닙니다.</p>
+    <p className="blue-chart-hint">BLUE30 상·하단 및 112·224일선은 자료가 있으면 기본 표시합니다. BLUE 기본선은 2σ·26봉 이동이며 ALT(1.8σ·20봉 이동)가 아닙니다. 과거 보관 봉 재계산은 저장된 가격만 사용하며 독립 거래일 연속성은 미검증입니다. 이력이 부족하면 선을 표시하지 않습니다. 상단 거래량 구간은 이전 120일 일봉으로 재계산하며, 과거 스캔에 저장된 구형 매물대 기준가와 다를 수 있습니다. 실제 호가·돌파확률은 아닙니다.</p>
   </>;
 }
 function IndicatorChart({bars,type}:{bars:Bar[];type:'volume'|'rsi'|'slow'|'macd'}){
@@ -216,7 +221,7 @@ export default function StockChart({code,day,name,lineCandidates,highlightThresh
     </div>}
     {data?.status==='READY'&&data.chart&&validChartBars&&<>
       {data.message&&<p className="r15108-recovered-chart-note">{data.message}</p>}
-      <PriceChart bars={data.chart.bars} day={day} lineCandidates={lineCandidates}/>
+      <PriceChart bars={data.chart.bars} day={day} lineCandidates={lineCandidates} allowLegacy={data.chart.corporate_action_status!=='CORPORATE_ACTION_REVIEW_REQUIRED'}/>
       {provisionalSnapshot?<p className="blue-chart-note">리듬 분석은 확정 일봉만 사용합니다. 장중 잠정 캔들은 최초 리듬 기록으로 저장하지 않습니다.</p>:<SearchRhythmPanel code={code} day={day} asof={data.chart.asof} bars={data.chart.bars}/>} 
       <IndicatorChart bars={data.chart.bars} type="volume"/>
       <IndicatorChart bars={data.chart.bars} type="rsi"/>
