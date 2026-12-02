@@ -46,7 +46,7 @@ export async function auditCollectionCoverage(db,input,now=new Date()){
   const rows=await q(`SELECT substr(received_at_utc,1,16) AS minute,COUNT(*) AS receipts,COUNT(DISTINCT code) AS symbols
     FROM blue_kis_live_history_r141 WHERE trade_date=? AND market='J' AND phase='KRX_REGULAR'
     AND date(received_at_utc,'+9 hours')=trade_date AND time(received_at_utc,'+9 hours')>='09:00:00'
-    AND time(received_at_utc,'+9 hours')<'15:20:00' AND julianday(received_at_utc)<=julianday(?)
+    AND time(received_at_utc,'+9 hours')<'15:20:00' AND julianday(received_at_utc)<julianday(?)
     GROUP BY 1 ORDER BY 1`,[day,now.toISOString()]);
   const end=Math.min(Date.parse(day+'T15:20:00+09:00'),now.getTime());
   const start=Date.parse(day+'T09:00:00+09:00'),elapsed=Math.max(0,Math.ceil((end-start)/60000));
