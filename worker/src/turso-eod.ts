@@ -1,6 +1,7 @@
 /** Read-only, audited KRX daily candles from Turso. Never synthesize signals. */
 import {createClient} from '@libsql/client/web';
 import {decodePairs,type PriceCompareRow} from './price-compare.ts';
+import {validMiniCandle,type MiniCandle,type MiniPath} from '../../web/src/observed-candles.ts';
 
 type TursoConfig = {TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type DbClient = Pick<ReturnType<typeof createClient>,'execute'|'close'>;
@@ -97,7 +98,7 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
   return withTurso(env,async client=>{
     const codes=[...new Set(pairs.map(p=>p.code))];
     const earliest=pairs.reduce((a,b)=>a<b.day?a:b.day,pairs[0].day);
-    const result=await client.execute({sql:`SELECT e.trade_day,e.code,e.close,e.high,e.low${includeRhythm?',e.open,e.market':''}
+    const result=await client.execute({sql:`SELECT e.trade_day,e.code,e.close,e.high,e.low,e.open,e.market
       FROM blue_eod_daily_v1 e
       JOIN blue_eod_ingest_audit_v1 a ON a.trade_day=e.trade_day AND a.row_count>=1700
       WHERE e.code IN (${codes.map(()=>'?').join(',')}) AND e.trade_day>=?
@@ -120,11 +121,11 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         !Number.isSafeInteger(low)||low<=0||low>close)throw Error('TURSO_EOD_COMPARE_INVALID_PRICE');
       const rows=byCode.get(code)||[];rows.push({day,close,high,low});byCode.set(code,rows);
     }
-    // Optional basket-only path: one audit-calendar read per existing batch.
+    // Mini candles and optional basket rhythm share one bounded audit-calendar read per batch.
     // Failure must not hide the already verified price comparison.
     let rhythmDays:string[]|null=null;
     const rhythmRows=new Map<string,typeof result.rows>();
-    if(includeRhythm){
+    if(includeRhythm||result.rows.some(x=>Number(x.open)>0&&['KOSPI','KOSDAQ'].includes(String(x.market)))){
       try{
         const a=await client.execute({sql:`SELECT trade_day AS day FROM blue_eod_ingest_audit_v1
           WHERE row_count>=1700 AND trade_day>=? AND trade_day<=?
@@ -149,6 +150,22 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         market=m;bars.push({t,o,h,l,c});
       }
       return {basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR',asof:bars[bars.length-1].t,truncated:days.length===12,bars};
+    };
+    const miniPath=(code:string,day:string):MiniPath|null=>{
+      if(!rhythmDays)return null;
+      const days=rhythmDays.filter(d=>d>=day).slice(0,11);
+      if(!days.length||days[0]!==day)return null;
+      const bars:MiniCandle[]=[];let market='';
+      for(const t of days){
+        const rows=rhythmRows.get(code+':'+t);
+        if(!rows||rows.length!==1)continue;
+        const x=rows[0],m=String(x.market),b={t,o:Number(x.open),h:Number(x.high),l:Number(x.low),c:Number(x.close)};
+        if(!['KOSPI','KOSDAQ'].includes(m)||!validMiniCandle(b)||![b.o,b.h,b.l,b.c].every(Number.isSafeInteger))continue;
+        if(market&&market!==m)break;
+        market=m;bars.push(b);
+      }
+      if(bars[0]?.t!==day)return null;
+      return {basis:'AUDITED_STORED_SESSIONS',days,bars};
     };
     type QuoteSnapshot={day:string;price:number;high:number;low:number;at:string;market:string};
     const quotesByCode=new Map<string,QuoteSnapshot[]>();
@@ -229,8 +246,9 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         // Import range is currently short; it cannot establish complete
         // coverage for arbitrary older local basket discovery dates.
         high_complete:false,low_complete:false,
+        mini_path:miniPath(code,day),
         ...(includeRhythm?{rhythm_path:rhythmPath(code,day)}:{})} satisfies PriceCompareRow & {
-          high_coverage_from:string|null;low_coverage_from:string|null;rhythm_path?:ReturnType<typeof rhythmPath>};
+          high_coverage_from:string|null;low_coverage_from:string|null;mini_path:MiniPath|null;rhythm_path?:ReturnType<typeof rhythmPath>};
     });
     const hasSavedQuotes=[...quotesByCode.values()].some(rows=>rows.length>0);
     return {status:'OK',storage:'TURSO',

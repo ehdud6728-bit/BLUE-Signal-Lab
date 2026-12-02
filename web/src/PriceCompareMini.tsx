@@ -27,7 +27,7 @@ export const quoteWarning=(status:string|null|undefined,reason:string|null|undef
  if(status==='RETRY')return issueLabel[reason||'']||'시세 수집 재시도 예정';
  return null;
 };
-export default function PriceCompareMini({data,baseline,prior,loading=false,compact=false,onRequest,requesting=false,requestDisabled=false,requestLabel='↻ 시세 갱신'}: {data?:PriceCompare;baseline?:number|null;prior?:unknown;loading?:boolean;compact?:boolean;onRequest?:()=>void;requesting?:boolean;requestDisabled?:boolean;requestLabel?:string}){
+export default function PriceCompareMini({data,baseline,day,prior,loading=false,compact=false,onRequest,requesting=false,requestDisabled=false,requestLabel='↻ 시세 갱신'}: {data?:PriceCompare;baseline?:number|null;day:string;prior?:unknown;loading?:boolean;compact?:boolean;onRequest?:()=>void;requesting?:boolean;requestDisabled?:boolean;requestLabel?:string}){
  const hasLatest=typeof data?.latest_price==='number'&&data.latest_price>0&&!!data.latest_day;
  const sameDayLatest=hasLatest&&data!.latest_day===data!.day;
  const kstParts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23',weekday:'short'}).formatToParts(new Date());
@@ -48,7 +48,7 @@ export default function PriceCompareMini({data,baseline,prior,loading=false,comp
     <small>{hasLatest?data!.latest_day:loading?'조회 중':'미수집'}</small>
     {sameDayLatest&&<small>발견일 관측</small>}</div>
   </div>
-  <ObservedPriceMiniChart data={data} baseline={baseline} today={today} prior={prior}/>
+  <ObservedPriceMiniChart data={data} baseline={baseline} today={today} day={day} prior={prior}/>
   <div className="price-summary-extremes" aria-label="기간 내 관측 최고·최저가, 날짜순">
     {extremes.map(x=><div className="price-summary-extreme" key={x.kind}>
      <span><i className={x.kind==='high'?'observed-high-dot':'observed-low-dot'}/>관측 {x.kind==='high'?'최고가':'최저가'}</span>

@@ -262,3 +262,14 @@ test('optional rhythm paths share batch reads and reject missing audited session
  assert.equal(missing.items[0].rhythm_path,null);
  assert.equal(missing.items[0].latest_price,4482);
 });
+
+test('mini candles cap at ten audited later sessions, preserve missing slots and do not change full-period prices',async()=>{
+ const days=Array.from({length:15},(_,i)=>new Date(Date.UTC(2026,10,2+i)).toISOString().slice(0,10));
+ const rows=days.map((trade_day,i)=>({trade_day,code:'225190',market:'KOSDAQ',open:100+i,close:101+i,high:102+i,low:99+i})).filter((_,i)=>i!==2);
+ let calls=0;
+ const factory=()=>({execute:async q=>{calls++;if(q.sql.includes('FROM blue_kis_live_quotes'))return {rows:[]};if(q.sql.includes('SELECT trade_day AS day'))return {rows:days.map(day=>({day}))};return {rows};},close(){}});
+ const result=await tursoEodCompare(env,new URLSearchParams({items:'225190:'+days[0]}),days.at(-1),factory);
+ const r=result.items[0];assert.equal(calls,3);assert.equal(r.mini_path.days.length,11);assert.equal(r.mini_path.bars.length,10);
+ assert.equal(r.mini_path.bars.at(-1).t,days[10]);assert.ok(!r.mini_path.bars.some(b=>b.t===days[2]));
+ assert.equal(r.latest_day,days[14]);assert.equal(r.period_high,116);assert.equal(r.rhythm_path,undefined);
+});

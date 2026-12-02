@@ -63,3 +63,5 @@
 .price-summary-v11 .price-summary-extreme>b{font-size:12px;white-space:nowrap;text-align:right}
 .price-summary-v11 .price-summary-extreme>small{grid-column:1/-1;font-size:10px;color:#64758a}
 @media(max-width:350px){.price-summary-v11 .price-summary-extreme{grid-template-columns:minmax(0,1fr) auto}.price-summary-v11 .price-summary-extreme>b{grid-column:2}.price-summary-v11 .price-summary-extreme>small{grid-column:1;grid-row:2}}
+
+.observed-candle-empty{display:block;color:#64758a;font-size:10px;padding:4px 0}.observed-candle-up,.observed-candle-down{display:inline-block;width:7px;height:10px;border-radius:1px;background:#e34055}.observed-candle-down{background:#2671e8}
