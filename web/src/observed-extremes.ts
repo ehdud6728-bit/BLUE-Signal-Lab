@@ -15,10 +15,19 @@ export function orderedObservedExtremes(data:Input|undefined,today:string){
 }
 
 /** Sparse dated observations, not OHLC bars. No interpolation inside a date. */
-type PointKind='baseline'|'high'|'low'|'latest';
+/** Exactly the three preceding stored bars, anchored to the discovery close. */
+export function priorObservedCloses(bars:unknown,day:unknown,baseline:unknown){
+ if(!Array.isArray(bars)||bars.length<4||!validDay(day)||typeof baseline!=='number'||!Number.isFinite(baseline)||baseline<=0)return [];
+ const tail=bars.slice(-4);
+ if(tail.at(-1)?.t!==day||tail.at(-1)?.c!==baseline)return [];
+ const positive=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0;
+ if(!tail.every((v,i)=>v&&validDay(v.t)&&(i===0||tail[i-1].t<v.t)&&[v.o,v.h,v.l,v.c].every(positive)&&v.h>=Math.max(v.o,v.l,v.c)&&v.l<=Math.min(v.o,v.h,v.c)&&(i===0||Math.abs(v.o/tail[i-1].c-1)<.4)))return [];
+ return tail.slice(0,3).map(v=>({day:v.t as string,price:v.c as number}));
+}
+type PointKind='prior'|'baseline'|'high'|'low'|'latest';
 type PlotPoint={kind:PointKind;day:string;price:number;ret:number;x:number;y:number};
 type PlotInput=Input&{latest_price?:number|null;latest_day?:string|null};
-export function observedPricePlot(data:PlotInput|undefined,baseline:number|null|undefined,today:string){
+export function observedPricePlot(data:PlotInput|undefined,baseline:number|null|undefined,today:string,prior?:unknown){
  if(!data||!validDay(data.day)||!validDay(today)||data.day>today||typeof baseline!=='number'||!Number.isFinite(baseline)||baseline<=0)return null;
  const {high,low}=orderedObservedExtremes(data,today);
  if(high.price!==null&&low.price!==null&&high.price<low.price)return null;
@@ -29,9 +38,13 @@ export function observedPricePlot(data:PlotInput|undefined,baseline:number|null|
   if(Number.isFinite(ret))values.push({kind,day,price,ret});
  };
  add('high',high.day,high.price);add('low',low.day,low.price);add('latest',data.latest_day,data.latest_price);
+ // Revalidate transmitted compact prior points at the display boundary.
+ if(Array.isArray(prior)&&prior.length===3&&prior.every((v,i)=>v&&validDay(v.day)&&v.day<data.day&&(i===0||prior[i-1].day<v.day)&&typeof v.price==='number'&&Number.isFinite(v.price)&&v.price>0)){
+  for(const v of prior){const ret=100*(v.price/baseline-1);if(Number.isFinite(ret))values.push({kind:'prior',day:v.day,price:v.price,ret});}
+ }
  if(values.length<2)return null;
  values.sort((a,b)=>a.day.localeCompare(b.day));
- const start=Date.parse(data.day),end=Date.parse(values.at(-1)!.day);
+ const start=Date.parse(values[0].day),end=Date.parse(values.at(-1)!.day);
  // Relative returns, a small minimum domain for flat or near-flat prices.
  const min=Math.min(-0.5,...values.map(v=>v.ret)),max=Math.max(0.5,...values.map(v=>v.ret));
  if(!Number.isFinite(max-min))return null;
@@ -39,10 +52,14 @@ export function observedPricePlot(data:PlotInput|undefined,baseline:number|null|
  const points:PlotPoint[]=values.map(v=>({...v,x:14+292*(Date.parse(v.day)-start)/(end-start),y:y(v.ret)}));
  const groups:PlotPoint[][]=[];
  for(const p of points){const last=groups.at(-1);if(last?.[0].day===p.day)last.push(p);else groups.push([p]);}
+ // A date may have a single observed point or a known latest quote as an
+ // anchor. Connect anchors on distinct dates only. No assumed intraday path.
+ const anchor=(g:PlotPoint[])=>g.length===1?g[0]:g.find(p=>p.kind==='latest');
  const segments:{from:PlotPoint;to:PlotPoint}[]=[];
+ const ranges=groups.filter(g=>g.length>1).map(g=>({day:g[0].day,x:g[0].x,top:Math.min(...g.map(p=>p.y)),bottom:Math.max(...g.map(p=>p.y))}));
  for(let i=1;i<groups.length;i++){
-  // Multiple known observations on one date have no verified intraday order.
-  if(groups[i-1].length===1&&groups[i].length===1)segments.push({from:groups[i-1][0],to:groups[i][0]});
+  const from=anchor(groups[i-1]),to=anchor(groups[i]);
+  if(from&&to)segments.push({from,to});
  }
- return {points,segments,zeroY:y(0),firstDay:data.day,lastDay:values.at(-1)!.day,sameDay:groups.some(g=>g.length>1)};
+ return {points,segments,ranges,zeroY:y(0),firstDay:values[0].day,discoveryDay:data.day,discoveryX:points.find(p=>p.kind==='baseline')!.x,lastDay:values.at(-1)!.day,sameDay:ranges.length>0};
 }

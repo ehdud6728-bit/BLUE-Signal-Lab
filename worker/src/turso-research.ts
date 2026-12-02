@@ -1,3 +1,4 @@
+import {priorObservedCloses} from '../../web/src/observed-extremes.ts';
 import {makeRhythmRecord} from '../../web/src/rhythm-observation.mjs';
 /** Read the independently audited Turso R1.1 research snapshots without D1.
  * Historical indicators are imported scanner results, never recomputed from
@@ -438,6 +439,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       if(splitCharts)hashes.set(key,String(r.row_sha256));else rawCharts.set(key,record.chart.bars);
       const extras={...record.extras};
       delete extras.rhythm_observation_v1;
+      delete extras.observed_prior_closes_v1;
       delete extras.recent_candle_match;
       delete extras.audited_candle_features;
       if(basic)delete extras.stock_card_classification;
@@ -499,7 +501,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if(!basic&&p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
     const classificationMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs;
     const capturedAt=new Date().toISOString();
-    if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY');if(rhythm)row.extras.rhythm_observation_v1=rhythm;}
+    if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY');if(rhythm)row.extras.rhythm_observation_v1=rhythm;const prior=priorObservedCloses(bars,row.day,row.close_price);if(prior.length===3)row.extras.observed_prior_closes_v1=prior;}
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,page,limit,items:ordered,daily_counts,
