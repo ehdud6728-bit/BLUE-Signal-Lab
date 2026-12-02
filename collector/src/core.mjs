@@ -151,13 +151,13 @@ export function parseQuote(candidate, market, phase, json, received, day){
     exchange_tick_time_verified:false,market_phase_verified:false,
     source:'KIS_REST_INQUIRE_PRICE',research_only:true};
 }
-export async function getKisQuote(env, token, market, code){
+export async function getKisQuote(env, token, market, code,fetchFn=fetch){
   const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-price',KIS_BASE);
   url.searchParams.set('FID_COND_MRKT_DIV_CODE',market);
   url.searchParams.set('FID_INPUT_ISCD',code);
   const controller=new AbortController();const abort=setTimeout(()=>controller.abort(),12000);
   try{
-    const response=await fetch(url,{method:'GET',headers:{
+    const response=await fetchFn(url,{method:'GET',headers:{
       authorization:'Bearer '+token,appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET,
       tr_id:'FHKST01010100',custtype:'P',accept:'application/json'
     },signal:controller.signal});

@@ -34,14 +34,14 @@ export function mergeDaily(prev,rows){
  }
  return {highest_price:top,highest_day:topDay,recent_close:close,recent_day:closeDay};
 }
-export async function dailyCandles(env,token,code,start,end){
+export async function dailyCandles(env,token,code,start,end,fetchFn=fetch){
  const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice',BASE);
  for(const [k,v] of Object.entries({FID_COND_MRKT_DIV_CODE:'J',FID_INPUT_ISCD:code,
   FID_INPUT_DATE_1:dayQuery(start),FID_INPUT_DATE_2:dayQuery(end),
   FID_PERIOD_DIV_CODE:'D',FID_ORG_ADJ_PRC:'1'}))url.searchParams.set(k,v);
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
  try{
-  const r=await fetch(url,{signal:ctrl.signal,method:'GET',headers:{
+  const r=await fetchFn(url,{signal:ctrl.signal,method:'GET',headers:{
    authorization:'Bearer '+token,appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET,
    tr_id:'FHKST03010100',custtype:'P',accept:'application/json'}});
   if(!r.ok)throw Error('DAILY_HTTP_FAILURE');
@@ -132,7 +132,7 @@ export async function collectBasket(env,now=new Date(),deps={}){
      // price is hidden by the API until ALL earlier windows are covered.
      if(!r.progress_to_day && addDays(next,88)<lastFinal){
       const recentStart=addDays(lastFinal,-88);
-      const quick=await (deps.daily||dailyCandles)(env,token,r.code,recentStart,lastFinal);
+      const quick=await (deps.daily||dailyCandles)(env,token,r.code,recentStart,lastFinal,deps.fetchFn);
       const recentBars=verifiedDailyRows(quick,recentStart,lastFinal,base);
       const newest=mergeDaily(r,recentBars);
       Object.assign(r,newest);
@@ -142,7 +142,7 @@ export async function collectBasket(env,now=new Date(),deps={}){
      // Backfill 89-calendar-day blocks from discovery+1 until today. The
      // oldest block is included, not quietly omitted, before showing a MAX.
      end=addDays(next,88);if(end>lastFinal)end=lastFinal;
-     const payload=await (deps.daily||dailyCandles)(env,token,r.code,next,end);
+     const payload=await (deps.daily||dailyCandles)(env,token,r.code,next,end,deps.fetchFn);
      const bars=verifiedDailyRows(payload,next,end,base);
      Object.assign(values,mergeDaily(r,bars),{progress_to_day:end});
     }

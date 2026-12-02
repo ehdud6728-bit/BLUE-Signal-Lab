@@ -1,4 +1,6 @@
 import {collect,getKisQuote} from './core.mjs';
+import {createClient} from '@libsql/client/http';
+import {createExternalRequestBudget,WATCHDOG_CRON} from './request-budget.mjs';
 import {collectBasket} from './basket.mjs';
 import {collectSearchPriority} from './search-quote-priority.mjs';
 import {collectSymbolLivePriority} from './symbol-live.mjs';
@@ -16,18 +18,30 @@ export default {
     // A separate waitUntil chain: D1 quota failures in the legacy collector
     // cannot block the independently authenticated Turso-only KIS path.
     const directNow=new Date();
-    if(env.BLUE_KIS_TOKEN_WATCHDOG_ENABLED==='true'){
+    // Separate invocations have independent Cloudflare subrequest allowances.
+    // The existing watchdog gates retain their 5/10 minute cadence.
+    if(_event?.cron===WATCHDOG_CRON){
+      const budget=createExternalRequestBudget();
       const tick=Number.isFinite(_event?.scheduledTime)?new Date(_event.scheduledTime):directNow;
-      ctx.waitUntil(runTokenWatchdog(env,directNow,{tick}).then(r=>console.log('BLUE_KIS_TOKEN_WATCHDOG '+JSON.stringify(r))).catch(()=>console.warn('BLUE_KIS_TOKEN_WATCHDOG_UNAVAILABLE')));
+      const deps={tick,fetchFn:budget.normal,clientFactory:config=>createClient({...config,fetch:budget.normal})};
+      ctx.waitUntil((async()=>{
+        try{
+          if(env.BLUE_KIS_TOKEN_WATCHDOG_ENABLED==='true')
+            await runTokenWatchdog(env,directNow,deps).then(r=>console.log('BLUE_KIS_TOKEN_WATCHDOG '+JSON.stringify(r))).catch(()=>console.warn('BLUE_KIS_TOKEN_WATCHDOG_UNAVAILABLE'));
+          if(env.BLUE_PROVISIONAL_WATCHDOG_ENABLED==='true')
+            await runProvisionalWatchdog(env,directNow,deps).then(r=>console.log('BLUE_PROVISIONAL_WATCHDOG '+JSON.stringify(r))).catch(()=>console.warn('BLUE_PROVISIONAL_WATCHDOG_UNAVAILABLE'));
+        }finally{console.log('BLUE_EXTERNAL_REQUEST_BUDGET lane=watchdog '+JSON.stringify(budget.stats()));}
+      })());
+      return;
     }
-    if(env.BLUE_PROVISIONAL_WATCHDOG_ENABLED==='true'){
-      const tick=Number.isFinite(_event?.scheduledTime)?new Date(_event.scheduledTime):directNow;
-      ctx.waitUntil(runProvisionalWatchdog(env,directNow,{tick}).then(r=>console.log('BLUE_PROVISIONAL_WATCHDOG '+JSON.stringify(r))).catch(()=>console.warn('BLUE_PROVISIONAL_WATCHDOG_UNAVAILABLE')));
-    }
+    const provisionalActive=tursoProvisionalMode(env,directNow)!=='OFF';
+    const budget=createExternalRequestBudget({reserve:provisionalActive?6:0});
+    const clientFactory=config=>createClient(config);
     // The full-market provisional pass has priority over the older research
     // candidates collector: never run two independent KIS polling loops.
-    if(tursoProvisionalMode(env,directNow)!=='OFF'){
+    if(provisionalActive){
       ctx.waitUntil(collectTursoProvisional(env,directNow,{
+        requestBudget:budget,clientFactory,
         onFailure:({stage,code,attempted,valid})=>console.warn('BLUE_TURSO_PROVISIONAL_FAILURE_STAGE stage='+stage+' code='+code+' attempted='+attempted+' valid='+valid)
       })
         .then(result=>console.log('BLUE_TURSO_PROVISIONAL status='+result.status+
@@ -35,20 +49,26 @@ export default {
           ' sweep='+(result.sweep_mode||'NONE')+
           ' attempted='+(result.attempted||0)+
           ' saved='+(result.saved||0)+' rejected='+(result.rejected||0)+
+          ' budget_limited='+(result.budget_limited===true)+
           ' turnover_valid='+(result.turnover_valid||0)+' turnover_missing='+(result.turnover_missing||0)+
           ' reasons='+Object.entries(result.reasons||{})
             .map(([key,value])=>key+':'+value).join(',').slice(0,240)))
-        .catch(()=>console.warn('BLUE_TURSO_PROVISIONAL_FAILED')));
+        .catch(()=>console.warn('BLUE_TURSO_PROVISIONAL_FAILED')).finally(()=>{
+          budget.release();console.log('BLUE_EXTERNAL_REQUEST_BUDGET lane=provisional '+JSON.stringify(budget.stats()));
+        }));
     }else if(tursoDirectMode(env,directNow)!=='OFF'){
-      ctx.waitUntil(collectTursoDirect(env,directNow)
+      ctx.waitUntil(collectTursoDirect(env,directNow,{
+        clientFactory:config=>createClient({...config,fetch:budget.normal}),
+        quote:(...args)=>getKisQuote(...args,budget.normal)
+      })
         .then(result=>console.log('BLUE_TURSO_DIRECT status='+result.status+
           ' saved='+(result.saved||0)+' rejected='+(result.rejected||0)))
         .catch(()=>console.warn('BLUE_TURSO_DIRECT_FAILED')));
     }
     ctx.waitUntil((async()=>{
       const now=new Date(),minute=now.getUTCMinutes();
-      const shared=createSharedQuoteFetcher(getKisQuote);
-      const deps={quote:shared.quote,preserveBasketPacing:true};
+      const shared=createSharedQuoteFetcher((...args)=>getKisQuote(...args,budget.legacy));
+      const deps={quote:shared.quote,preserveBasketPacing:true,fetchFn:budget.legacy};
       // One bounded Turso transaction per five-minute market tick, combining
       // basket and scan quotes by key. PILOT keeps its two-symbol total cap.
       // Verified quotes are queued BEFORE D1 persistence, with no new KIS calls.
@@ -68,11 +88,12 @@ export default {
         if(minute%5===0)await collect(env,now,deps);
       }finally{
         if(mirrorOnTick&&toTurso.size){
-          ctx.waitUntil(mirrorQuotesToTurso(env,[...toTurso.values()],{now:new Date()})
+          ctx.waitUntil(mirrorQuotesToTurso(env,[...toTurso.values()],{now:new Date(),createClientFn:config=>createClient({...config,fetch:budget.legacy})})
             .then(result=>console.log(`BLUE_TURSO_MIRROR status=${result.status} mode=${result.mode||'OFF'} saved=${result.saved}`))
             .catch(()=>console.warn('BLUE_TURSO_MIRROR_WRITE_FAILED')));
         }
         console.log(`BLUE_QUOTE_SHARED provider_calls=${shared.stats.provider_calls} reused_calls=${shared.stats.reused_calls}`);
+        console.log('BLUE_EXTERNAL_REQUEST_BUDGET lane=legacy '+JSON.stringify(budget.stats()));
       }
     })());
   },
