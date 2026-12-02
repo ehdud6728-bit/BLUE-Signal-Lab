@@ -1,6 +1,7 @@
 import type {PriceCompare} from './price-compare';
 import {sourceName} from './price-compare';
 import {orderedObservedExtremes} from './observed-extremes';
+import ObservedPriceMiniChart from './ObservedPriceMiniChart';
 import './r1593-price-compare.css';
 
 const cash=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)&&n>0?n.toLocaleString('ko-KR')+'원':'—';
@@ -43,17 +44,18 @@ export default function PriceCompareMini({data,baseline,loading=false,compact=fa
  return <div className={'r1593-compare price-summary-v11'+(compact?' r1593-compare-compact':'')}>
   <small className="price-summary-basis">발견가 대비 수익률 · 저장 시세</small>
   <div className="price-summary-grid">
-   <div><span>최근 확인가</span><strong>{hasLatest?cash(data!.latest_price):'—'}</strong><b>{recentReturn??'—'}</b>
+   <div className="price-summary-latest"><span>최근 확인가</span><strong>{hasLatest?cash(data!.latest_price):'—'}</strong><b>{recentReturn??'—'}</b>
     <small>{hasLatest?data!.latest_day:loading?'조회 중':'미수집'}</small>
     {sameDayLatest&&<small>발견일 관측</small>}</div>
-   <div className="price-summary-extremes" aria-label="기간 내 관측 최고·최저가, 날짜순">
+  </div>
+  <ObservedPriceMiniChart data={data} baseline={baseline} today={today}/>
+  <div className="price-summary-extremes" aria-label="기간 내 관측 최고·최저가, 날짜순">
     {extremes.map(x=><div className="price-summary-extreme" key={x.kind}>
-     <span>기간 내 관측 {x.kind==='high'?'최고가':'최저가'}</span>
+     <span><i className={x.kind==='high'?'observed-high-dot':'observed-low-dot'}/>관측 {x.kind==='high'?'최고가':'최저가'}</span>
      <strong>{cash(x.price)}</strong><b>{difference(x.price,baseline)??'—'}</b>
      <small>{x.day??(loading?'조회 중':'미확인')}{x.day&&!x.complete?' · 부분':''}</small>
     </div>)}
     {sameDay&&<small className="price-summary-same-day">동일일 · 장중 선후 미확인</small>}
-   </div>
   </div>
   <div className="price-summary-actions"><small>{drawdown?<>최고가 대비 {drawdown}</>:<>발견가 기준 수익률</>}</small>
    {showRequest&&<button type="button" className="r1596-inline-request" disabled={requestDisabled||requesting} onClick={e=>{e.stopPropagation();onRequest?.();}} onKeyDown={e=>e.stopPropagation()}>{requesting?'확인 중…':requestLabel}</button>}
