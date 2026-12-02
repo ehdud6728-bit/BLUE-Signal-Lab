@@ -40,9 +40,9 @@ test('search, basket capture, exact-day legacy upgrade and rendering share the s
  const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
  const basket=readFileSync(new URL('../web/src/SmartBasket.tsx',import.meta.url),'utf8');
  assert.match(main,/techBadges=\(r:Signal\)=>discoveryTechnicalBadges\(r\.extras\)/);
- assert.match(main,/enqueueBasket\(\{\.\.\.r,name:displayName\(r\)\}\)/);
+ assert.match(main,/enqueueBasket\(\{\.\.\.r,name:displayName\(r\),\.\.\.\(r\.provisional\?\{discovery:\{kind:'KIS_PROVISIONAL',observedAt:r\.observed_at_utc!,snapshotId:String\(r\.extras\?\.provisional_snapshot_id\),aiMatch:recentMatch\(r\)\}\}:\{\}\)\}\)/);
  assert.match(basket,/technicalBadges=source==='MANUAL'/);
- assert.match(basket,/technicalBadges,\s*\.\.\.\(source==='MANUAL'/);
+ assert.match(basket,/technicalBadges,\.\.\.\(initialRhythm\?\{rhythmRecord:initialRhythm\}:\{\}\),\.\.\.\(discovery\?\{discovery\}:\{\}\),\s*\.\.\.\(source==='MANUAL'/);
  assert.match(basket,/const badges=discoveryTechnicalBadges\(found\.extras\)/);
  assert.match(basket,/x\.technicalBadges===undefined&&badges\.length/);
  assert.match(basket,/it\.technicalBadges\?\.map\(t=>/);
