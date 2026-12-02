@@ -2,10 +2,10 @@ import sys
 from pathlib import Path
 import unittest
 import tempfile,json
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 import pandas as pd
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from provisional_history import prepare,load_versioned_marcap
+from provisional_history import prepare,load_versioned_marcap,saved_reference_upgrade
 
 class HistoryTests(unittest.TestCase):
     def fixture(self):
@@ -32,6 +32,25 @@ class HistoryTests(unittest.TestCase):
         raw=self.fixture()
         with self.assertRaisesRegex(ValueError,"INCOMPLETE_REFERENCE"):
             prepare(raw[raw.Code.eq("000001")],"2026-11-23","openapi","",lambda base,*a,**k:(base,[],"mock"))
+    def test_saved_reference_replaces_target_without_network(self):
+        raw=self.fixture()
+        reference="2026-11-23"
+        verified=raw[raw.Date.eq(reference)].copy()
+        verified["Close"]=106
+        export=Mock()
+        with patch("provisional_history.load_verified_day",return_value=(verified,"KRX_PYKRX_EXACT_DAY_VERIFIED")):
+            combined,meta=prepare(raw,reference,"saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=export,**k))
+        self.assertEqual(export.call_args.args[2],[reference])
+        self.assertTrue(combined.loc[combined.Date.eq(reference),"Close"].eq(106).all())
+        self.assertEqual(meta["reference_source"],"IMMUTABLE_TURSO_KRX_EOD_READBACK_HASH_EQUAL")
+        self.assertTrue(raw.loc[raw.Date.eq(reference),"Close"].eq(105).all())
+    def test_saved_reference_requires_each_missing_weekday(self):
+        raw=self.fixture()
+        raw=raw[raw.Date.lt("2026-11-20")]
+        exporter=Mock(side_effect=ValueError("PROVISIONAL_SAVED_DAY_MISSING"))
+        with self.assertRaisesRegex(ValueError,"PROVISIONAL_SAVED_DAY_MISSING"):
+            prepare(raw,"2026-11-23","saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=exporter,**k))
+        self.assertEqual(exporter.call_args.args[2],["2026-11-20","2026-11-23"])
     def test_versioned_raw_cache_hit_integrity_and_revision(self):
         years=[2025,2026]; revision="a"*40
         session=Mock()
