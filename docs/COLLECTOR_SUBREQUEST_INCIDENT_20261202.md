@@ -6,3 +6,7 @@
 - 조치: invocation-local HTTP budget 48, provisional persistence reserve 6, 경쟁 legacy lane 16 상한(예약 활성 동안만), redirect 차단. 실제 HTTP fetch를 계수. 별도 5분 cron으로 두 watchdog 분리, 원래 5/10분 게이트 유지. KIS rate-limit pacing/토큰 정책/확정일봉 검증/DB 스키마 유지. 수집 용량은 동적이며 고정 40종목 보장하지 않음.
 - 근거: https://developers.cloudflare.com/workers/platform/limits/ (Free 50 external, 1000 internal); https://tursodatabase.github.io/libsql-client-ts/interfaces/Config.html (0.18.0 custom fetch).
 - 검증 대기: synthetic CI, 배포 후 실제 cron 분리 및 budget 로그, 연속 SAVED와 DB coverage audit, 자동 재발급. GitHub 성공/저장 로그/실데이터 정확성 별개. 유료 전환 없음. 기존 A/B 연구 및 폐기 전략 변경 없음.
+
+## PR 381 CI 후속 조치
+- PR 381 merged 20:51:50 KST; safety CI 46875241218 failed at the pre-existing runtime-settings test because it expected exactly one cron. New collector tests and independent watchdog tests passed; downstream browser/bundle checks were skipped. Research safety CI 46875241083 passed.
+- Update the exact cron assertion to require both the original market cron and the approved watchdog cron; keep all logging and collection flag assertions. Add an installed libsql HTTP custom-fetch integration regression using synthetic transport only. Extend CI path coverage for the new budget and basket files. No runtime logic or DB change in this follow-up. Do not deploy until all CI passes; operational verification remains pending.
