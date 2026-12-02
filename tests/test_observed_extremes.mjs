@@ -39,13 +39,19 @@ test('high-before-low changes temporal order, not price ranking',()=>{
  assert.deepEqual(q.points.map(p=>p.kind),['baseline','high','low','latest']);
  assert.ok(q.points[1].y<q.points[2].y);
 });
-test('same-day extremes and latest use identical x and no invented connecting segment',()=>{
+test('same-day extremes and latest use identical x and only cross-date anchor connections',()=>{
  const q=observedPricePlot({...complete,period_low_day:today,period_high_day:today},100,today);
  assert.equal(q.sameDay,true);assert.equal(q.points.length,4);
  assert.equal(new Set(q.points.slice(1).map(p=>p.x)).size,1);
- assert.equal(q.segments.length,0);
+ assert.equal(q.segments.length,1);
+ assert.equal(q.segments[0].to.kind,'latest');
+ assert.equal(q.ranges.length,1);
+ assert.equal(q.ranges[0].top,q.points.find(p=>p.kind==='high').y);
+ assert.equal(q.ranges[0].bottom,q.points.find(p=>p.kind==='low').y);
  const mixed=observedPricePlot({...complete,latest_day:complete.period_high_day},100,today);
- assert.equal(mixed.sameDay,true);assert.equal(mixed.segments.length,1);
+ assert.equal(mixed.sameDay,true);assert.equal(mixed.segments.length,2);
+ assert.equal(mixed.segments.at(-1).to.kind,'latest');
+ assert.ok(mixed.segments.every(s=>s.from.day<s.to.day));
 });
 test('missing extrema omitted, no chart with no later observation or invalid baseline',()=>{
  const q=observedPricePlot({day:sample.day,latest_price:100,latest_day:today},100,today);
@@ -54,4 +60,16 @@ test('missing extrema omitted, no chart with no later observation or invalid bas
  assert.equal(observedPricePlot({day:sample.day,latest_price:100,latest_day:sample.day},100,today),null);
  assert.equal(observedPricePlot({day:sample.day,latest_price:120,latest_day:'2026-12-03'},100,today),null);
  assert.equal(observedPricePlot({...complete,period_low:130},100,today),null);
+});
+
+test('actual reported Gaon Cable display regression: low then same-day high and latest',()=>{
+ const q=observedPricePlot({day:'2026-11-30',period_low:244500,period_low_day:'2026-12-01',period_high:285000,period_high_day:today,latest_price:276500,latest_day:today},244000,today);
+ assert.deepEqual(q.segments.map(s=>[s.from.kind,s.to.kind]),[['baseline','low'],['low','latest']]);
+ assert.equal(q.ranges.length,1);
+ assert.equal(q.ranges[0].x,306);
+ assert.ok(q.points.find(p=>p.kind==='high').y<q.points.find(p=>p.kind==='latest').y);
+});
+test('same-day high and low without a latest quote have a range but no invented anchor',()=>{
+ const q=observedPricePlot({...sample,period_low_day:sample.period_high_day},100,today);
+ assert.equal(q.ranges.length,1);assert.equal(q.segments.length,0);
 });
