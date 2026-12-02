@@ -507,7 +507,7 @@ test('FULL existing provisional table skips redundant schema call and retains qu
 
 test('per-invocation external budget reserves storage, caps legacy and forbids redirects',async()=>{
   let calls=0;const budget=createExternalRequestBudget({fetchFn:async(_url,init)=>{
-    calls++;assert.equal(init.redirect,'error');return {};
+    calls++;assert.equal(init.redirect,'manual');return {};
   },limit:48,reserve:6,legacyCap:16});
   await Promise.all(Array.from({length:16},()=>budget.legacy('https://mock.invalid')));
   await assert.rejects(()=>budget.legacy('https://mock.invalid'),/LOCAL_EXTERNAL_REQUEST_BUDGET/);
@@ -565,7 +565,7 @@ test('installed libsql HTTP transport actually uses the invocation budget custom
   let calls=0;
   const budget=createExternalRequestBudget({limit:8,reserve:2,fetchFn:async(_input,init)=>{
     calls++;
-    assert.equal(init.redirect,'error');
+    assert.equal(init.redirect,'manual');
     throw Error('SIMULATED_TRANSPORT_FAILURE_NO_NETWORK');
   }});
   const client=createClient({url:'https://fixture.invalid',authToken:'fixture',fetch:budget.normal});
@@ -583,4 +583,24 @@ test('native receiver failure is classified without exposing provider details',a
   }});
   await assert.rejects(()=>budget.normal('https://fixture.invalid'),e=>e.code==='CF_FETCH_RECEIVER'&&e.message==='CF_FETCH_RECEIVER');
   assert.equal(budget.stats().spent,1);
+});
+
+test('manual redirect policy rejects all redirect statuses without following or leaking headers',async()=>{
+  const calls=[];
+  const budget=createExternalRequestBudget({limit:8,fetchFn:async(input,init)=>{
+    calls.push(input);assert.equal(init.redirect,'manual');
+    return new Response(null,{status:Number(input.split('/').pop()),headers:{location:'https://never-contact.invalid/secret'}});
+  }});
+  for(const status of [301,302,303,307,308]){
+    await assert.rejects(()=>budget.normal('https://fixture.invalid/'+status),
+      e=>e.code==='HTTP_REDIRECT_REJECTED'&&e.message==='HTTP_REDIRECT_REJECTED');
+  }
+  assert.equal((await budget.normal('https://fixture.invalid/304')).status,304);
+  assert.equal(calls.length,6);
+  assert.equal(budget.stats().spent,6);
+  assert.ok(calls.every(x=>x.startsWith('https://fixture.invalid/')));
+});
+test('unsupported redirect mode is distinct from a real redirect response',async()=>{
+  const budget=createExternalRequestBudget({fetchFn:async()=>{throw TypeError('Invalid redirect value: private fixture');}});
+  await assert.rejects(()=>budget.normal('https://fixture.invalid'),e=>e.code==='CF_REDIRECT_MODE_UNSUPPORTED');
 });

@@ -14,7 +14,8 @@ export function safeTransportFailure(error){
     if(/\bIllegal invocation\b|incorrect this reference/i.test(m))return 'CF_FETCH_RECEIVER';
     if(/\bToo many subrequests\b/i.test(m))return 'CF_SUBREQUEST_LIMIT';
     if(/\bToo many API requests by single Worker invocation\b/i.test(m))return 'CF_API_REQUEST_LIMIT';
-    if(/\bredirect\b/i.test(m))return 'HTTP_REDIRECT_REJECTED';
+    if(cause.code==='CF_REDIRECT_MODE_UNSUPPORTED'||/Invalid redirect value|unsupported redirect mode/i.test(m))return 'CF_REDIRECT_MODE_UNSUPPORTED';
+    if(cause.code==='HTTP_REDIRECT_REJECTED'||m==='HTTP_REDIRECT_REJECTED')return 'HTTP_REDIRECT_REJECTED';
     if(cause.name==='AbortError')return 'ABORT_ERROR';
     if(cause.name==='TimeoutError')return 'TIMEOUT_ERROR';
   }
@@ -34,7 +35,14 @@ export function createExternalRequestBudget({fetchFn=workerFetch,limit=48,reserv
     // Redirects count separately at Cloudflare; fail closed instead of silently
     // following an unbudgeted redirect. All configured endpoints are HTTPS.
     try{
-      return await fetchFn(input,{...init,redirect:'error'});
+      // Compatibility date 2026-11-01 predates fetch_redirect_error.
+      // manual is supported and does not contact the redirect destination.
+      const response=await fetchFn(input,{...init,redirect:'manual'});
+      if([301,302,303,307,308].includes(response.status)||response.type==='opaqueredirect'){
+        try{await response.body?.cancel();}catch{/* Never follow the redirect. */}
+        throw Object.assign(Error('HTTP_REDIRECT_REJECTED'),{code:'HTTP_REDIRECT_REJECTED'});
+      }
+      return response;
     }catch(error){
       const code=safeTransportFailure(error);
       // Fixed vocabulary only; do not expose raw errors, URLs or credentials.

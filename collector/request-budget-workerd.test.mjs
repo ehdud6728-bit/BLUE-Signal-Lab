@@ -26,7 +26,15 @@ export default {async fetch(){
     let blocked=false;
     try{await budget.normal('https://fixture.invalid/blocked');}catch(e){blocked=e.message==='LOCAL_EXTERNAL_REQUEST_BUDGET';}
     const stored=await budget.storage('https://fixture.invalid/store');
-    return Response.json({value,blocked,stored:stored.ok,stats:budget.stats()});
+    const redirectBudget=createExternalRequestBudget({limit:8});
+    const redirects=[];
+    for(const status of [301,302,303,307,308]){
+      try{await redirectBudget.normal('https://fixture.invalid/redirect/'+status);}
+      catch(e){redirects.push(e.code);}
+    }
+    const notModified=await redirectBudget.normal('https://fixture.invalid/redirect/304');
+    return Response.json({value,blocked,stored:stored.ok,stats:budget.stats(),redirects,
+      redirectSpent:redirectBudget.stats().spent,notModified:notModified.status});
   }catch(e){return Response.json({error:safeTransportFailure(e)},{status:500});}
 }};`;
   const calls=[];
@@ -46,13 +54,18 @@ export default {async fetch(){
         assert.equal(request.headers.get('authorization'),'Bearer synthetic-only');
         assert.deepEqual(await request.json(),{fixture:1});
       }
+      if(url.pathname.startsWith('/redirect/')){
+        const status=Number(url.pathname.split('/').pop());
+        return new Response(null,{status,headers:{location:'https://fixture.invalid/must-not-follow'}});
+      }
       return new Response(JSON.stringify({ok:true}),{headers:{'content-type':'application/json'}});
     }}));
   try{
     const response=await mf.dispatchFetch('http://localhost/');
     const value=await response.json();
     assert.equal(response.status,200,JSON.stringify(value));
-    assert.deepEqual(value,{value:{ok:true},blocked:true,stored:true,stats:{spent:4,limit:4,legacy:0,reserved:1}});
-    assert.deepEqual(calls,['/v2/pipeline','/second','/third','/store']);
+    assert.deepEqual(value,{value:{ok:true},blocked:true,stored:true,stats:{spent:4,limit:4,legacy:0,reserved:1},
+      redirects:Array(5).fill('HTTP_REDIRECT_REJECTED'),redirectSpent:6,notModified:304});
+    assert.deepEqual(calls,['/v2/pipeline','/second','/third','/store',...([301,302,303,307,308,304].map(s=>'/redirect/'+s))]);
   }finally{await mf.dispose();}
 });
