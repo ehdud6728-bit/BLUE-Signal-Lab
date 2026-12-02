@@ -4,6 +4,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {collectTursoProvisional,tursoProvisionalMode,provisionalStatements}
   from './src/turso-provisional.mjs';
 import {getKisDailyQuote,getKisChartDailyQuote} from './src/core.mjs';
+import {createExternalRequestBudget,WATCHDOG_CRON,MARKET_CRON} from './src/request-budget.mjs';
+import {readFileSync} from 'node:fs';
 
 const NOW=new Date('2026-11-19T00:05:12.000Z');
 const POST_CLOSE=new Date('2026-11-19T11:44:12.000Z'); // 20:44 KST
@@ -501,4 +503,59 @@ test('FULL existing provisional table skips redundant schema call and retains qu
   assert.equal(result.status,'SAVED');assert.equal(result.saved,1);
   assert.equal(state.batches.length,1);
   assert.equal(state.batches[0].statements.length,3);
+});
+
+test('per-invocation external budget reserves storage, caps legacy and forbids redirects',async()=>{
+  let calls=0;const budget=createExternalRequestBudget({fetchFn:async(_url,init)=>{
+    calls++;assert.equal(init.redirect,'error');return {};
+  },limit:48,reserve:6,legacyCap:16});
+  await Promise.all(Array.from({length:16},()=>budget.legacy('https://mock.invalid')));
+  await assert.rejects(()=>budget.legacy('https://mock.invalid'),/LOCAL_EXTERNAL_REQUEST_BUDGET/);
+  await Promise.all(Array.from({length:26},()=>budget.normal('https://mock.invalid')));
+  assert.equal(budget.available(),0);
+  await assert.rejects(()=>budget.normal('https://mock.invalid'),/LOCAL_EXTERNAL_REQUEST_BUDGET/);
+  await Promise.all(Array.from({length:6},()=>budget.storage('https://mock.invalid')));
+  assert.equal(calls,48);assert.equal(budget.stats().spent,48);
+  budget.release();
+  await assert.rejects(()=>budget.legacy('https://mock.invalid'),/LOCAL_EXTERNAL_REQUEST_BUDGET/);
+  const fresh=createExternalRequestBudget({fetchFn:async()=>({})});
+  assert.equal(fresh.stats().spent,0);
+});
+
+test('exhausted collection budget saves valid partial batch with reserved HTTP requests, not KIS cooldown',async()=>{
+  const {db,state}=mockDb({pacing:{batch_cap:40,cooldown_until_utc:'2026-11-18T00:00:00Z'},
+    rows:Array.from({length:40},(_,i)=>({code:String(i+1).padStart(6,'0'),name:'fixture',close:66000}))});
+  let outbound=0,quoteCalls=0;
+  const budget=createExternalRequestBudget({limit:18,reserve:6,legacyCap:2,fetchFn:async()=>{
+    outbound++;return {};
+  }});
+  await budget.legacy('https://mock.invalid');
+  await budget.legacy('https://mock.invalid');
+  const execute=db.execute.bind(db),batch=db.batch.bind(db);
+  const result=await collectTursoProvisional(env({TURSO_PROVISIONAL_QUOTES_ENABLED:'true'}),POST_CLOSE,deps(db,{
+    requestBudget:budget,receivedAt:POST_CLOSE,clientFactory:config=>{
+      db.execute=async q=>{await config.fetch('https://mock.invalid');return execute(q);};
+      db.batch=async(...args)=>{await config.fetch('https://mock.invalid');return batch(...args);};
+      return db;
+    },quoteDaily:async(_env,_token,_market,_code,_day,request)=>{
+      await request('https://mock.invalid');quoteCalls++;return quote({stck_bsop_date:'20261119'});
+    }
+  }));
+  assert.equal(result.status,'SAVED');assert.equal(result.budget_limited,true);
+  assert.ok(quoteCalls>0&&quoteCalls<40);assert.equal(result.saved,quoteCalls);
+  assert.equal(result.rate_limited,false);assert.equal(state.batches.length,1);
+  assert.equal(state.batches[0].statements.length,3*quoteCalls);
+  assert.equal(state.queries.find(q=>q.sql.includes('INSERT INTO blue_kis_provisional_pacing_v1')).args[1],40);
+  assert.ok(outbound<=18);
+});
+
+test('watchdog and market schedules are distinct, control does not invoke market collectors',async()=>{
+  const config=JSON.parse(readFileSync(new URL('./wrangler.jsonc',import.meta.url),'utf8'));
+  assert.deepEqual(config.triggers.crons,[MARKET_CRON,WATCHDOG_CRON]);
+  const {default:handler}=await import('./src/handler.mjs');
+  const waits=[];
+  await handler.scheduled({cron:WATCHDOG_CRON,scheduledTime:NOW.getTime()},
+    {COLLECTOR_ENABLED:'false',get DB(){throw Error('CONTROL_MUST_NOT_READ_D1');}},
+    {waitUntil:p=>waits.push(p)});
+  assert.equal(waits.length,1);await Promise.all(waits);
 });

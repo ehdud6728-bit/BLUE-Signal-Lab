@@ -89,7 +89,10 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
   const url=String(env.TURSO_DATABASE_URL||'').trim();
   const authToken=String(env.TURSO_AUTH_TOKEN||'').trim();
   if(!/^(libsql|https):\/\//.test(url)||!authToken)return {status:'TURSO_NOT_CONFIGURED'};
-  const client=(deps.clientFactory||createClient)({url,authToken,intMode:'string'});
+  let persistence=false;
+  const requestBudget=deps.requestBudget;
+  const client=(deps.clientFactory||createClient)({url,authToken,intMode:'string',
+    ...(requestBudget?{fetch:(input,init)=>(persistence?requestBudget.storage:requestBudget.normal)(input,init)}:{})});
   let stage='CURRENT_EOD_AUDIT', attempted=0, valid=0, provisionalTableExists=false;
   try{
     // An independently audited same-day KRX EOD wins after the market closes.
@@ -249,7 +252,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       await tursoDirectCachedToken(client,env,now);
     if(!found.token)return {status:found.status==='READY'?'TURSO_TOKEN_MISSING':found.status,asof:day};
     stage='QUOTE_COLLECTION';
-    const quotes=[];let rejected=0,previous=0,rateLimited=false,cutoffReached=false;let turnoverValid=0,turnoverMissing=0;
+    const quotes=[];let rejected=0,previous=0,rateLimited=false,cutoffReached=false,budgetLimited=false;let turnoverValid=0,turnoverMissing=0;
     // Keep the original phase and trade day. A cron batch can cross a boundary
     // while pacing or awaiting an HTTP response; never label the next phase
     // as the earlier one. Explicit overnight KRX-failure recovery is separate.
@@ -269,11 +272,12 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       }
       if(previous&&!deps.noPacing)await (deps.sleep||sleep)(450);
       if(!withinWindow(clock())){cutoffReached=true;break;}
+      if(requestBudget&&requestBudget.available()===0){budgetLimited=true;break;}
       previous++;attempted=previous;
       try{
         const json=afterClose
-          ?await (deps.quoteDaily||getKisChartDailyQuote)(env,found.token,'J',code,kst.date)
-          :await (deps.quote||getKisQuote)(env,found.token,'J',code);
+          ?await (deps.quoteDaily||getKisChartDailyQuote)(env,found.token,'J',code,kst.date,requestBudget?.normal)
+          :await (deps.quote||getKisQuote)(env,found.token,'J',code,requestBudget?.normal);
         const received=clock();
         if(!withinWindow(received)){
           rejected++;reasons.RESPONSE_OUTSIDE_COLLECTION_WINDOW=(reasons.RESPONSE_OUTSIDE_COLLECTION_WINDOW||0)+1;
@@ -295,6 +299,9 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         if(Number.isSafeInteger(q.accumulated_amount_krw)&&q.accumulated_amount_krw>0)turnoverValid++;else turnoverMissing++;
         quotes.push(q);valid=quotes.length;
       }catch(e){
+        if(e?.message==='LOCAL_EXTERNAL_REQUEST_BUDGET'){
+          previous--;attempted=previous;budgetLimited=true;break;
+        }
         rejected++;
         const reason=quoteReason(e);reasons[reason]=(reasons[reason]||0)+1;
         if(reason==='KIS_RATE_LIMIT'){
@@ -302,10 +309,12 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         }
       }
     }
+    // Only this path may use reserved slots, after provider collection stops.
+    persistence=true;
     stage='PACING_WRITE';
     if(mode==='FULL'){
       const nextCap=rateLimited?Math.max(FULL_MIN,Math.floor(batchCap/2)):
-        cutoffReached||rejected>selected.rows.length/2?batchCap:Math.min(FULL_PAGE,batchCap+5);
+        budgetLimited||cutoffReached||rejected>selected.rows.length/2?batchCap:Math.min(FULL_PAGE,batchCap+5);
       const cooldown=new Date(now.getTime()+(rateLimited?COOLDOWN_MS:0)).toISOString();
       await client.execute({sql:`INSERT INTO blue_kis_provisional_pacing_v1
         (trade_day,batch_cap,cooldown_until_utc) VALUES(?,?,?)
@@ -313,8 +322,8 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         cooldown_until_utc=excluded.cooldown_until_utc`,
         args:[kst.date,nextCap,cooldown]});
     }
-    if(!quotes.length)return {status:rateLimited?'KIS_RATE_LIMIT_BACKOFF':cutoffReached?'COLLECTION_WINDOW_ENDED':'NO_VALID_QUOTES',asof:day,page,
-      attempted:previous,rejected,rate_limited:rateLimited,window_ended:cutoffReached,reasons};
+    if(!quotes.length)return {status:rateLimited?'KIS_RATE_LIMIT_BACKOFF':cutoffReached?'COLLECTION_WINDOW_ENDED':budgetLimited?'REQUEST_BUDGET_DEFERRED':'NO_VALID_QUOTES',asof:day,page,
+      attempted:previous,rejected,rate_limited:rateLimited,window_ended:cutoffReached,budget_limited:budgetLimited,reasons};
     // No confirmed EOD/research/audit table is modified by these statements.
     stage='PROVISIONAL_SCHEMA';
     // FULL mode already checked sqlite_master before requesting quotes.
@@ -333,7 +342,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     return {status:rateLimited?'SAVED_WITH_KIS_COOLDOWN':'SAVED',mode,asof:day,trade_day:kst.date,
       phase:afterClose?'KRX_POST_CLOSE':'KRX_REGULAR',sweep_mode:sweepMode,
       page,pages,attempted:previous,saved:quotes.length,rejected,
-      rate_limited:rateLimited,window_ended:cutoffReached,batch_cap:batchCap,turnover_valid:turnoverValid,turnover_missing:turnoverMissing,reasons};
+      rate_limited:rateLimited,window_ended:cutoffReached,budget_limited:budgetLimited,batch_cap:batchCap,turnover_valid:turnoverValid,turnover_missing:turnoverMissing,reasons};
   }catch(error){
     // Allowlisted codes only: no error message, SQL, URL, token or quote payload.
     const allowed=new Set(['SQLITE_BUSY','SQLITE_LOCKED','SQLITE_ERROR','SQLITE_CONSTRAINT',
@@ -342,7 +351,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       'SQLITE_IOERR','SQLITE_CORRUPT','SQLITE_TOOBIG','SQLITE_AUTH','SQLITE_MISMATCH',
       'SQLITE_SCHEMA','HRANA_PROTO_ERROR','HRANA_HTTP_ERROR','SERVER_ERROR','TRANSACTION_CLOSED',
       'CLIENT_CLOSED','REQUEST_TIMEOUT','HTTP_ERROR','FETCH_ERROR','NETWORK_ERROR']);
-    const internal=new Set(['INVALID_PROVISIONAL_SWEEP','INVALID_PROVISIONAL_QUOTE',
+    const internal=new Set(['LOCAL_EXTERNAL_REQUEST_BUDGET','INVALID_PROVISIONAL_SWEEP','INVALID_PROVISIONAL_QUOTE',
       'TURSO_MIRROR_EMPTY_BATCH','TURSO_MIRROR_INVALID_QUOTE','TURSO_MIRROR_DUPLICATE_KEY']);
     let code='UNCLASSIFIED';
     // Cloudflare fetch exceptions can be wrapped by libsql. Inspect at most
