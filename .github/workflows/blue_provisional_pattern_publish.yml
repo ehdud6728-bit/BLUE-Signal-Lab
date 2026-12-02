@@ -103,9 +103,8 @@ jobs:
       - name: Prepare verified reference history
         if: steps.evidence.outputs.ready == 'true'
         env:
-          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID }}
-          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW }}
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           MARCAP_REVISION: ${{ steps.marcap.outputs.revision }}
         run: |
           REF=$(python -c 'import json; print(json.load(open("output/provisional/quotes.meta.json"))["reference"])')
@@ -113,7 +112,7 @@ jobs:
           if [[ -n "$MARCAP_REVISION" ]]; then
             ARGS+=(--marcap-revision "$MARCAP_REVISION" --cache-dir output/provisional/marcap-cache)
           fi
-          python scripts/provisional_history.py --reference "$REF" --output output/provisional/history.csv "${ARGS[@]}"
+          python scripts/provisional_history.py --use-saved-reference --reference "$REF" --output output/provisional/history.csv "${ARGS[@]}"
       - name: Save validated public MARCAP bytes only
         if: steps.evidence.outputs.ready == 'true' && steps.marcap.outputs.revision != '' && steps.marcap_cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

@@ -29,12 +29,11 @@ jobs:
           python -c 'import json; m=json.load(open("output/provisional/quotes.meta.json")); print(m)'
       - name: Prepare verified reference history
         env:
-          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID }}
-          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW }}
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: |
           REF=$(python -c 'import json; print(json.load(open("output/provisional/quotes.meta.json"))["reference"])')
-          python scripts/provisional_history.py --reference "$REF" --output output/provisional/history.csv
+          python scripts/provisional_history.py --use-saved-reference --reference "$REF" --output output/provisional/history.csv
       - name: Scan provisional patterns
         run: |
           python -c 'import json; assert json.load(open("output/provisional/quotes.meta.json"))["eligible"]>0,"NO_VALID_KIS_TURNOVER"'
