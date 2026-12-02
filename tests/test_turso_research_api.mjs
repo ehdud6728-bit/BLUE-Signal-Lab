@@ -382,7 +382,8 @@ test('returned search page rhythm is derived from archived chart without more SQ
  const full=setup({rhythmCharts:true}),b=await tursoResearchSearch(env,p,full.factory);
  assert.deepEqual(a.items.map(x=>x.code),b.items.map(x=>x.code));
  assert.equal(full.calls.length,plain.calls.length);
- assert.ok(a.items.every(x=>x.extras.rhythm_observation_v1===undefined));
+ assert.ok(a.items.every(x=>x.extras.rhythm_observation_v1===undefined&&x.extras.observed_prior_closes_v1===undefined));
+ assert.ok(b.items.every(x=>x.extras.observed_prior_closes_v1?.length===3&&x.extras.observed_prior_closes_v1.every(p=>p.day<x.day&&p.price>0)));
  assert.ok(b.items.every(x=>x.extras.rhythm_observation_v1?.asof===x.day&&x.extras.rhythm_observation_v1?.baseline===x.close_price&&x.extras.rhythm_observation_v1?.capture==='DISPLAY'&&x.extras.rhythm_observation_v1?.version===2));
 });
 
@@ -411,11 +412,11 @@ test('ordinary basic page omits optional DB work without changing page identity'
  const d=setup({largeUniverse:true,rhythmCharts:true}),base=await tursoResearchSearch(env,new URLSearchParams({...query,basic:'1'}),d.factory);
  assert.equal(base.basic,true);assert.equal(base.total,405);assert.equal(base.ai_count,null);
  assert.equal(base.items.length,10);assert.equal(d.calls.length,4);
- assert.ok(base.items.every(x=>!x.extras.rhythm_observation_v1&&!x.extras.audited_candle_features&&!x.extras.stock_card_classification));
+ assert.ok(base.items.every(x=>!x.extras.rhythm_observation_v1&&!x.extras.audited_candle_features&&!x.extras.stock_card_classification&&!x.extras.observed_prior_closes_v1));
  const e=setup({largeUniverse:true,rhythmCharts:true}),full=await tursoResearchSearch(env,new URLSearchParams({...query,page_evidence:'1'}),e.factory);
  assert.equal(full.page_evidence,true);assert.equal(full.ai_count,null);
  assert.deepEqual(full.items.map(x=>[x.code,x.day,x.close_price,x.signals]),base.items.map(x=>[x.code,x.day,x.close_price,x.signals]));
- assert.ok(full.items.every(x=>x.extras.rhythm_observation_v1&&x.extras.audited_candle_features));
+ assert.ok(full.items.every(x=>x.extras.rhythm_observation_v1&&x.extras.audited_candle_features&&x.extras.observed_prior_closes_v1?.length===3));
  assert.equal(e.calls.length,5);
  assert.equal(e.calls.find(c=>c.sql.includes('SELECT e.trade_day,e.code,e.open')).args.length,20);
 });
