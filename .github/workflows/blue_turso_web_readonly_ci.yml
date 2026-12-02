@@ -11,6 +11,7 @@ on:
       - 'tests/test_basket_discovery_technical.mjs'
       - 'tests/test_weekly_pattern_match.mjs'
       - 'tests/test_observed_extremes.mjs'
+      - 'tests/test_observed_candles.mjs'
       - 'tests/test_search_date_scope.mjs'
       - 'tests/test_compact_research_summary.mjs'
       - 'tests/test_rhythm_observation.mjs'
@@ -113,7 +114,7 @@ jobs:
       - name: Verify exact search date response scope (no credentials)
         run: node --experimental-strip-types --test tests/test_search_date_scope.mjs
       - name: Verify weekly pattern card matching (no credentials)
-        run: node --experimental-strip-types --test tests/test_weekly_pattern_match.mjs tests/test_observed_extremes.mjs
+        run: node --experimental-strip-types --test tests/test_weekly_pattern_match.mjs tests/test_observed_extremes.mjs tests/test_observed_candles.mjs
       - name: Verify rhythm observation (no credentials)
         run: node --experimental-strip-types --test tests/test_rhythm_observation.mjs tests/test_turso_rhythm_path.mjs
       - name: Install browser build dependencies

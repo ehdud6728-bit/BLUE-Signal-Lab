@@ -1,3 +1,4 @@
+import type {MiniPath} from './observed-candles';
 import type {RhythmBar} from './rhythm-observation.mjs';
 export type AuditedRhythmPath={basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR';asof:string;truncated:boolean;bars:RhythmBar[]};
 /** Browser-only reader. Saved quotes and audited EOD are never live trades. */
@@ -10,6 +11,7 @@ export type PriceCompare = {
  period_low?:number|null;period_low_day?:string|null;period_low_source?:string|null;
  low_coverage_to?:string|null;low_complete?:boolean;low_coverage_from?:string|null;
  rhythm_path?:AuditedRhythmPath|null;
+ mini_path?:MiniPath|null;
  quote_status?:string|null;quote_checked_at?:string|null;quote_error?:string|null;
 };
 export const comparisonKey=(v:{code:string;day:string})=>`${v.code}:${v.day}`;
