@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {Miniflare,Response} from 'miniflare';
+import {Miniflare,Response,convertV4MiniflareOptions} from 'miniflare';
 
 // Execute the production request-budget module in actual workerd, not Node's
 // permissive native fetch. All outbound requests terminate at a local mock.
@@ -26,7 +26,8 @@ export default {async fetch(){
   }catch(e){return Response.json({error:safeTransportFailure(e)},{status:500});}
 }};`;
   const calls=[];
-  const mf=new Miniflare({modules:true,script,compatibilityDate:'2026-11-01',
+  // Wrangler 4.160 bundles Miniflare with the config-based workers schema.
+  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script,compatibilityDate:'2026-11-01',
     outboundService:async request=>{
       const url=new URL(request.url);
       assert.equal(url.hostname,'fixture.invalid');
@@ -37,7 +38,7 @@ export default {async fetch(){
         assert.deepEqual(await request.json(),{fixture:1});
       }
       return new Response(JSON.stringify({ok:true}),{headers:{'content-type':'application/json'}});
-    }});
+    }}));
   try{
     const response=await mf.dispatchFetch('http://localhost/');
     const value=await response.json();
