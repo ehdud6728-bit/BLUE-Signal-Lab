@@ -232,10 +232,13 @@ def main():
   require(all(day_hash.get(k)==v for k,v in p['day_hash'].items()),'SOURCE_HISTORY_CHANGED')
   require([x for x in days if x<=p['asof']]==p['calendar'],'CALENDAR_CHANGED')
   old=load_rows(prior/'observations.jsonl');oldout=load_rows(prior/'outcomes.jsonl')
-  if p['asof']==asof:print('STAGE5_ALREADY_CAPTURED');return
+  # Different source run for the same target: validate and publish a chained
+  # receipt with exactly the same frozen observations, rather than silently losing evidence.
  targets=[x for x in days if x>=START]
  obs,out=build(d,days,codes,targets)
  require(len(obs)==len(codes)*len(targets),'CAPTURE_COVERAGE')
+ # Stamp actual completion of observation calculation, not the start time.
+ issue=datetime.now(KST)
  obs,out=reconcile(obs,old,out,oldout,issue,source_id)
  summary,matched,curve=summarize(obs,out)
  write_rows(dest/'observations.jsonl',obs);write_rows(dest/'outcomes.jsonl',out)
