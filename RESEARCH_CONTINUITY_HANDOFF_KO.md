@@ -411,3 +411,7 @@ PR377 병합 b00170b834784840edcdfc6f01efd97b33f05af4 확인, CI46849857192 succ
 
 ## 2026-12-02 19:42 KST — 수동 갱신 승인 누락 및 재발 구조 설명
 실제 manual run46863826053 job143399800735 failure: MODE issue, CONFIRM 빈칸, ALLOW_EARLY false, ISSUE_BLOCKED explicit manual confirmation missing; tokenP 호출 이전 차단. 실제 repo cutover/legacy paused/dual vault true, pause timestamp 2026-11-19T02:23:04.174Z. PR378 merged true, CI46862688131 success, 최신 collector deploy 아직 없음. 기존 23h minimum/1h renew window/5min consumer buffer와 단일 발급 원장/한정 재시도 유지. GitHub 예약 기록 12/02 00:51 이후 조회 범위 내 없음, 원인 자체 미확정. 이전 토큰 정상 발급/만료 시간 확인되므로 현재 KIS 발급 거절과 구별. 수동 issue confirm_cutover 정확 입력 후 결과 확인; PR378 collector 배포 후 runtime audit/watchdog 실제 dispatch 권한 확인. 장중 전체 공백 소급 원인 불명. 배포/CI/실제 정상화 구분, 신규 코드 변경 없음.
+
+
+## 2026-12-03 — B축 5차 실제 구름대/변곡점 순서 통합 연구
+PR385 병합 18ac9644b7e80fc90f4ea1fe83a963f098c2b163 확인. 사용자 후속 승인으로 Stock-Hunter R102 원래 정의를 찾아 5개 구름의 경계/전체 이탈 및 실제 pivot 발생일/확인일을 분리하여 5차 실측 완료. 세부 수치·해시·다음 고정 전진 검증 기준은 RESEARCH_PRICE_BAND_FOUR_SYMBOLS_20261130_KO.md의 "B축 5차 통합" 참조. 13,760 구름 episode, 13,819 고유 이탈일, 127,334 실제 미래 pivot 관찰, 기존20,286 episode/336,439 line-day 재현, 별도 scalar 경계18518/이탈1450/prefix 및 실제 pivot1261 검사 통과. 9선+구름 동시 반응 다음날 국소 pivot은 2개 연도에서 BASE_ONLY 대비 양 방향 매칭 개선이나 CLOUD_ONLY 대비 불안정, 전체 포착률1~2.2%, 채택 금지. 12/1~2 구름88건 사후 재현만; 독립 신규 자료 아님. 별도 신규 전진 검증 도구/자동 실행 미구축, 다음 EOD 확보 후 12/3 이후 독립 관찰 원장 유지. 기존 R10 및 A/E/F/폐기·동결/운영 유지. 이번 작업은 연구 문서만 반영.
