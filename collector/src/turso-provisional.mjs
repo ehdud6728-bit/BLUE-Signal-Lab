@@ -90,7 +90,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
   const authToken=String(env.TURSO_AUTH_TOKEN||'').trim();
   if(!/^(libsql|https):\/\//.test(url)||!authToken)return {status:'TURSO_NOT_CONFIGURED'};
   const client=(deps.clientFactory||createClient)({url,authToken,intMode:'string'});
-  let stage='CURRENT_EOD_AUDIT';
+  let stage='CURRENT_EOD_AUDIT', attempted=0, valid=0, provisionalTableExists=false;
   try{
     // An independently audited same-day KRX EOD wins after the market closes.
     // If absent or incomplete, KIS observations remain provisional through 22:00.
@@ -158,7 +158,8 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       const source=afterClose?'KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL':'KIS_REST_INQUIRE_PRICE_PROVISIONAL';
       const pivot=String(marketRows[0].code);
       const table=await client.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blue_kis_provisional_daily_v1'");
-      if(table.rows.length){
+      provisionalTableExists=table.rows.length>0;
+      if(provisionalTableExists){
         const next=await client.execute({sql:`SELECT e.code,e.name,e.close
           FROM blue_eod_daily_v1 e LEFT JOIN blue_kis_provisional_daily_v1 p
           ON p.trade_day=? AND p.code=e.code AND p.reference_day=e.trade_day AND p.market='J' AND p.source=?
@@ -268,7 +269,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       }
       if(previous&&!deps.noPacing)await (deps.sleep||sleep)(450);
       if(!withinWindow(clock())){cutoffReached=true;break;}
-      previous++;
+      previous++;attempted=previous;
       try{
         const json=afterClose
           ?await (deps.quoteDaily||getKisChartDailyQuote)(env,found.token,'J',code,kst.date)
@@ -292,7 +293,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
           'KIS_REPORTED_TRADE_DATE':'COLLECTOR_KST_REGULAR_SESSION';
         q.is_confirmed_daily=false;
         if(Number.isSafeInteger(q.accumulated_amount_krw)&&q.accumulated_amount_krw>0)turnoverValid++;else turnoverMissing++;
-        quotes.push(q);
+        quotes.push(q);valid=quotes.length;
       }catch(e){
         rejected++;
         const reason=quoteReason(e);reasons[reason]=(reasons[reason]||0)+1;
@@ -316,7 +317,9 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       attempted:previous,rejected,rate_limited:rateLimited,window_ended:cutoffReached,reasons};
     // No confirmed EOD/research/audit table is modified by these statements.
     stage='PROVISIONAL_SCHEMA';
-    await client.execute(`CREATE TABLE IF NOT EXISTS blue_kis_provisional_daily_v1 (
+    // FULL mode already checked sqlite_master before requesting quotes.
+    // Do not spend a second external request on an existing table.
+    if(!provisionalTableExists)await client.execute(`CREATE TABLE IF NOT EXISTS blue_kis_provisional_daily_v1 (
       trade_day TEXT NOT NULL,code TEXT NOT NULL,market TEXT NOT NULL,
       name TEXT NOT NULL,open INTEGER NOT NULL,high INTEGER NOT NULL,
       low INTEGER NOT NULL,close INTEGER NOT NULL,volume INTEGER NOT NULL,
@@ -341,9 +344,27 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       'CLIENT_CLOSED','REQUEST_TIMEOUT','HTTP_ERROR','FETCH_ERROR','NETWORK_ERROR']);
     const internal=new Set(['INVALID_PROVISIONAL_SWEEP','INVALID_PROVISIONAL_QUOTE',
       'TURSO_MIRROR_EMPTY_BATCH','TURSO_MIRROR_INVALID_QUOTE','TURSO_MIRROR_DUPLICATE_KEY']);
-    const code=allowed.has(error?.code)?error.code:
-      internal.has(error?.message)?error.message:'UNCLASSIFIED';
-    try{deps.onFailure?.({stage,code});}catch{/* Diagnostics cannot replace the original error. */}
+    let code='UNCLASSIFIED';
+    // Cloudflare fetch exceptions can be wrapped by libsql. Inspect at most
+    // four causes, never print any message, stack, URL, or arbitrary code.
+    let cause=error;
+    for(let depth=0;cause&&depth<4;depth++,cause=cause.cause){
+      const message=typeof cause.message==='string'?cause.message.slice(0,2048):'';
+      if(/\bToo many subrequests(?: by single Worker invocation)?\b/i.test(message)){
+        code='CF_SUBREQUEST_LIMIT';break;
+      }
+      if(/\bToo many API requests by single Worker invocation\b/i.test(message)){
+        code='CF_API_REQUEST_LIMIT';break;
+      }
+      if(code==='UNCLASSIFIED'){
+        if(allowed.has(cause.code))code=cause.code;
+        else if(internal.has(cause.message))code=cause.message;
+        else if(cause.name==='AbortError')code='ABORT_ERROR';
+        else if(cause.name==='TimeoutError')code='TIMEOUT_ERROR';
+        else if(/\b(?:fetch failed|network connection lost|network error)\b/i.test(message))code='FETCH_FAILURE';
+      }
+    }
+    try{deps.onFailure?.({stage,code,attempted,valid});}catch{/* Diagnostics cannot replace the original error. */}
     throw error;
   }finally{client.close();}
 }
