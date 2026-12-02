@@ -20,6 +20,8 @@ test('reverse alignment uses all three positive, dated MA values',()=>{
 test('other dated technical badges stay separate from scanner signal names',()=>{
  assert.deepEqual(discoveryTechnicalBadges({ma_to_up:'true',ma112_cross:1,ma224_cross:'True'}),
   ['정배열 전환','112선 돌파','224선 돌파']);
+ assert.deepEqual(discoveryTechnicalBadges({ma50_cross:true,ma60_cross:'1'}),['50선 돌파','60선 돌파']);
+ assert.equal(validDiscoveryTechnicalBadges(['50선 돌파','60선 돌파']),true);
  assert.deepEqual(discoveryTechnicalBadges({ma_to_up:'false',ma112_cross:'0',ma224_cross:null}),[]);
  assert.deepEqual(analysisTechnicalBadges({MA_INVERSE:true,MA112_CROSS:true,MA224_CROSS:false}),
   ['역배열','112선 돌파']);

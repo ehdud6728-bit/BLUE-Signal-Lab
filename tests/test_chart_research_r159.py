@@ -25,6 +25,8 @@ class R159(unittest.TestCase):
         d=enrich(s)
         actual=ma_event_diagnostics(d)
         self.assertTrue(actual['ma_to_up'])
+        self.assertTrue(actual['ma50_cross'])
+        self.assertTrue(actual['ma60_cross'])
         self.assertTrue(actual['ma112_cross'])
         self.assertTrue(actual['ma224_cross'])
         self.assertFalse(actual['ma_down'])
@@ -49,6 +51,24 @@ class R159(unittest.TestCase):
         chart=chart_rows(s,str(s.date.iloc[-1].date()))
         self.assertGreater(chart['bars'][-1]['ma112'],0)
         self.assertGreater(chart['bars'][-1]['ma224'],0)
+
+    def test_price_lines_match_independent_population_std_and_sma(self):
+        from statistics import mean, pstdev
+        raw=sample(300);raw['Close']=np.arange(100,400,dtype=float)
+        raw['Open']=raw.Close;raw['High']=raw.Close;raw['Low']=raw.Close
+        s=normalise(raw);day=str(s.date.iloc[-1].date())
+        bar=chart_rows(s,day)['bars'][-1];c=list(s.close)
+        for n in (20,30,40):
+            window=c[-26-n:-26]
+            self.assertAlmostEqual(bar[f'bb{n}'],round(mean(window)+2*pstdev(window),2),places=2)
+            self.assertAlmostEqual(bar[f'bb{n}Lower'],round(mean(window)-2*pstdev(window),2),places=2)
+        for n in (50,60):
+            self.assertAlmostEqual(bar[f'ma{n}'],mean(c[-n:]),places=2)
+        self.assertFalse(ma_event_diagnostics(enrich(s))['ma50_cross'])
+        self.assertFalse(ma_event_diagnostics(enrich(s))['ma60_cross'])
+        # Full and truncated as-of values must agree; do not use future candles.
+        asof=str(s.date.iloc[-2].date())
+        self.assertEqual(chart_rows(s,asof),chart_rows(s.iloc[:-1],asof))
 
     def test_pattern_highlights_from_three_real_cases(self):
         with tempfile.TemporaryDirectory() as t:

@@ -93,7 +93,7 @@ def ma_event_diagnostics(rich: pd.DataFrame) -> dict:
     """R159: compare prior/current completed EOD candles only (never future bars)."""
     if len(rich)<225:
         return {'ma_down':False,'ma_up':False,'ma_to_up':False,
-                'ma112_cross':False,'ma224_cross':False}
+                'ma50_cross':False,'ma60_cross':False,'ma112_cross':False,'ma224_cross':False}
     prev,now=rich.iloc[-2],rich.iloc[-1]
     def finite(*vals):
         return all(pd.notna(v) and np.isfinite(float(v)) for v in vals)
@@ -106,6 +106,7 @@ def ma_event_diagnostics(rich: pd.DataFrame) -> dict:
         return finite(prev.close,prev[key],now.close,now[key]) and prev.close<=prev[key] and now.close>now[key]
     return {'ma_down':bool(down(now)),'ma_up':bool(up(now)),
             'ma_to_up':bool(up(now) and not up(prev)),
+            'ma50_cross':bool(cross(50)),'ma60_cross':bool(cross(60)),
             'ma112_cross':bool(cross(112)),'ma224_cross':bool(cross(224))}
 
 

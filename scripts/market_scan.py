@@ -105,7 +105,7 @@ def enrich(g):
         d.low.shift(1).gt(lower20.shift(1)) &
         d.low.le(lower20) & d.high.ge(lower20) & lower20.notna()
     ).fillna(False)
-    for n in (60,112,224):d[f'ma{n}']=d.close.rolling(n,min_periods=n).mean()
+    for n in (50,60,112,224):d[f'ma{n}']=d.close.rolling(n,min_periods=n).mean()
     d['rsi']=wilder_rsi(d.close)
     d['rsi_signal']=d.rsi.rolling(9,min_periods=9).mean()
     d['rsi_gc']=(d.rsi.shift().le(d.rsi_signal.shift())&d.rsi.gt(d.rsi_signal)).fillna(False)
@@ -154,7 +154,7 @@ def scan(raw, asof=None, indicator_sink=None):
         row=d.iloc[-1]
         indicator_row=None
         if indicator_sink is not None:
-            numeric=('ma20','ma30','ma40','ma60','ma112','ma224',
+            numeric=('ma20','ma30','ma40','ma50','ma60','ma112','ma224',
                      'BB20_UPPER','BB20_LOWER','BB30_UPPER','BB30_LOWER',
                      'BB40_UPPER','BB40_LOWER','BB20_UPPER_ALT','BB20_LOWER_ALT',
                      'BB30_UPPER_ALT','BB30_LOWER_ALT','BB40_UPPER_ALT','BB40_LOWER_ALT',
@@ -172,7 +172,7 @@ def scan(raw, asof=None, indicator_sink=None):
                       'BB40_UPPER_SIGNAL','BB20_LOWER_SIGNAL','BB30_LOWER_SIGNAL',
                       'BB40_LOWER_SIGNAL','ENV20_SIGNAL','ENV40_SIGNAL',
                       'ENV20_LOWER_TOUCH_SIGNAL','BB30_LOWER_RECLAIM_SIGNAL')}
-            for n in (112,224):
+            for n in (50,60,112,224):
                 line=f'ma{n}'
                 crosses[f'ma{n}_cross']=bool(prev is not None and
                     pd.notna(prev[line]) and pd.notna(row[line]) and
@@ -203,7 +203,7 @@ def scan(raw, asof=None, indicator_sink=None):
             flags.append('ENV20_LOWER_TOUCH')
         if indicator_row is not None:indicator_row['signal_names']=sorted(flags)
         if not flags:continue
-        fields={k:_num(row.get(k)) for k in ['rsi','rsi_signal','slow_14_3_3_k','slow_14_3_3_d','slow_12_5_5_k','slow_12_5_5_d','slow_20_12_12_k','slow_20_12_12_d','amount_ratio20','volume_ratio20','ma20','ma40','ma60','ma112','ma224','prior_high_20','prior_high_60','prior_high_120','prior_high_224','headroom_20','headroom_60','headroom_120','headroom_224']}
+        fields={k:_num(row.get(k)) for k in ['rsi','rsi_signal','slow_14_3_3_k','slow_14_3_3_d','slow_12_5_5_k','slow_12_5_5_d','slow_20_12_12_k','slow_20_12_12_d','amount_ratio20','volume_ratio20','ma20','ma40','ma50','ma60','ma112','ma224','prior_high_20','prior_high_60','prior_high_120','prior_high_224','headroom_20','headroom_60','headroom_120','headroom_224']}
         fields.update({'rsi_gc':bool(row.rsi_gc), 'slow_14_3_3_gc':bool(row.slow_14_3_3_gc),'slow_12_5_5_gc':bool(row.slow_12_5_5_gc),'slow_20_12_12_gc':bool(row.slow_20_12_12_gc),'market':str(row.market),'source':'FinanceData/marcap', 'profile_status':'NOT_COMPUTED', 'parity_status':'UNVERIFIED'})
         matches.append(dict(code=code,date=str(target),signals=','.join(flags),close=_num(row.close),distance_to_nearest_supply_pct='',**fields))
     audit={'asof':str(target),'source_latest_date':str(latest),'observed_stocks':observed,'insufficient_history':insufficient,'suspicious_gap_excluded':suspicious,'eligible_stocks':observed-insufficient-suspicious,'matched_stocks':len(matches),'signal_events':sum(len(x['signals'].split(',')) for x in matches),'universe':'KOSPI+KOSDAQ','note':'Unadjusted prices and original 500-stock study parity not yet certified; this is discovery research only'}

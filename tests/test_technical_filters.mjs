@@ -45,3 +45,16 @@ test('actual SQLite selects only matching search-day signals, including combined
   assert.deepEqual(codes(technicalFilterWhere('inverse,ma224','any')),['000001','000002','000003','000005']);
  }finally{db.close();}
 });
+
+test('50/60 trend filters require saved dated flags and preserve existing OR/AND',()=>{
+ const db=new DatabaseSync(':memory:');try{
+  db.exec('CREATE TABLE signals(code TEXT,extras_json TEXT)');
+  const add=db.prepare('INSERT INTO signals VALUES(?,?)');
+  for(const [code,extras] of [['a',{ma50_cross:true,ma60_cross:false}],['b',{ma50_cross:'true',ma60_cross:1,ma112_cross:true}],['c',{ma60_cross:true}],['d',{ma50:100,ma60:100}],['e',{ma50_cross:false,ma60_cross:'false'}]])add.run(code,JSON.stringify(extras));
+  const codes=(raw,logic)=>db.prepare('SELECT code FROM signals WHERE '+technicalFilterWhere(raw,logic)+' ORDER BY code').all().map(x=>x.code);
+  assert.deepEqual(codes('ma50,ma60','any'),['a','b','c']);
+  assert.deepEqual(codes('ma50,ma60','all'),['b']);
+  assert.deepEqual(codes('ma50,ma60,ma112','all'),['b']);
+  assert.ok(technicalFilterWhere('inverse,ma50,ma60,ma112,ma224','all'));
+ }finally{db.close()}
+});
