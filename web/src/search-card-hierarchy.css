@@ -1,0 +1,22 @@
+/* Search card hierarchy only: preserve gold/tomato card evidence and all calculations. */
+.mobile-results .stock-card .price-summary-grid>div:first-child>strong,
+.desktop-results .price-summary-grid>div:first-child>strong{font-size:clamp(19px,5.5vw,25px);font-weight:850;color:#173655;line-height:1.25}
+.mobile-results .stock-card .price-summary-grid>div+div>strong,
+.desktop-results .price-summary-grid>div+div>strong{font-size:clamp(15px,4.5vw,19px);font-weight:700;color:#40536b}
+.mobile-results .stock-card .price-summary-grid>div:first-child>b,
+.desktop-results .price-summary-grid>div:first-child>b{font-size:17px;font-weight:750}
+.mobile-results .stock-card .price-summary-grid>div+div>b,
+.desktop-results .price-summary-grid>div+div>b{font-size:13px;font-weight:600}
+.mobile-results .stock-card .price-summary-grid>div+div .r1593-delta,
+.desktop-results .price-summary-grid>div+div .r1593-delta{color:#52677f}
+.mobile-results .stock-card .weekly-pattern-metrics strong,
+.desktop-results .weekly-pattern-metrics strong{font-size:15px;font-weight:650;color:#536682}
+.mobile-results .stock-card .weekly-pattern-card:not(.weekly-watch) .weekly-pattern-metrics strong,
+.desktop-results .weekly-pattern-card:not(.weekly-watch) .weekly-pattern-metrics strong{color:#79540c}
+.mobile-results .stock-card .stock-card-basket-action{display:flex;justify-content:flex-end;margin:6px 0 8px;min-width:0}
+.mobile-results .stock-card .stock-card-basket-action>.r151-mobile-add{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;min-height:40px;padding:7px 12px;gap:7px;max-width:100%;font-size:12px;font-weight:750;border-radius:8px}
+.mobile-results .stock-card .stock-card-basket-action>.r151-mobile-add svg{flex-shrink:0}
+.mobile-results .stock-card .stock-price b{font-size:17px;font-weight:750}
+.mobile-results .stock-card .stock-quick+.r1591-mobile-tech{margin:6px 0 0}
+.desktop-results .blue-pc-tech-tags{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
+.desktop-results article>.ma-compact{margin:6px 0 10px}
