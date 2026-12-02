@@ -1,11 +1,18 @@
 name: BLUE R10 Forward Risk Validation (READ ONLY)
 on:
   schedule:
-    - cron: '40 9 * * 1-5' # 18:40 KST, exact EOD source must pass existing checks
+    - cron: '10 14 * * 1-5' # 23:10 KST, after the 22:20 audited EOD writer starts
+  pull_request:
+    paths:
+      - 'scripts/BLUE_wave_r10_forward_run.py'
+      - 'tests/test_r10_saved_eod.py'
+      - 'tools/turso/provisional-reference-export*'
+      - 'scripts/turso_history_replay_source.py'
+      - '.github/workflows/blue_wave_r10_forward.yml'
   workflow_dispatch:
     inputs:
       asof_date:
-        description: 'Verified EOD date YYYY-MM-DD, today only after 15:40 KST'
+        description: 'Verified EOD date YYYY-MM-DD, requires audited Turso EOD for all new sessions'
         required: true
         type: string
       prior_run:
@@ -20,7 +27,24 @@ concurrency:
   group: blue-r10-forward-readonly
   cancel-in-progress: false
 jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas==2.3.3' numpy requests
+      - run: python -m unittest discover -s tests -p 'test_r10_saved_eod.py'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: node --test tests/test_r10_auto_prior.mjs tools/turso/provisional-reference-export.test.mjs
   research:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -42,6 +66,16 @@ jobs:
       - name: Install existing source dependencies
         if: github.event_name == 'workflow_dispatch' || steps.auto.outputs.ready == 'true'
         run: pip install 'pandas==2.3.3' numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'workflow_dispatch' || steps.auto.outputs.ready == 'true'
+        with:
+          node-version: '22'
+      - name: Install and verify saved EOD reader
+        if: github.event_name == 'workflow_dispatch' || steps.auto.outputs.ready == 'true'
+        run: |
+          npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+          node --test tools/turso/provisional-reference-export.test.mjs
+          python -m unittest discover -s tests -p 'test_r10_saved_eod.py'
       - name: Download immutable R8 baseline
         if: github.event_name == 'workflow_dispatch' && inputs.prior_run == ''
         uses: actions/download-artifact@v4
@@ -89,6 +123,8 @@ jobs:
         env:
           ASOF: ${{ github.event_name == 'schedule' && steps.auto.outputs.asof || inputs.asof_date }}
           PRIOR_RUN: ${{ github.event_name == 'schedule' && steps.auto.outputs.prior_run || inputs.prior_run }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
