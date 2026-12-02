@@ -1,7 +1,7 @@
 """Prepare prior-session history using the existing R1.1 provider stack.
 Marcap baseline is not represented as independently audited KRX history.
 """
-import argparse,json,os,hashlib,re
+import argparse,json,os,hashlib,re,subprocess,tempfile
 from io import BytesIO
 import requests
 from pathlib import Path
@@ -9,7 +9,9 @@ from datetime import date
 import pandas as pd
 from market_scan import load_marcap,normalise
 from market_scan_r08 import COLS
-from market_scan_r11 import upgraded_history,selected_provider
+from market_scan_r11 import upgraded_history,selected_provider,merge_verified_days
+from turso_history_replay_source import load_verified_day
+from daily_global_history_scope import prepare_verified_daily_scope
 
 def prepare(raw,reference,provider,key,upgrade=upgraded_history):
     ref=pd.Timestamp(reference)
@@ -22,6 +24,33 @@ def prepare(raw,reference,provider,key,upgrade=upgraded_history):
     if len(clean[clean.date.eq(ref)])<1700:
         raise ValueError("INCOMPLETE_REFERENCE")
     return combined,dict(reference=reference,sessions=int(clean.date.nunique()),krx_added_days=added,reference_source=source,calendar_verified=False,baseline="MARCAP")
+
+def saved_reference_upgrade(base,target,today,provider,key,*,export=None,**kwargs):
+    """Reuse exact archived KRX target/gap weekdays, never substitute a stale day."""
+    clean=normalise(base)
+    if clean.empty:
+        raise ValueError("MARCAP_NO_VALID_RECORDS")
+    latest=clean.date.max().date()
+    if (target-latest).days>45:
+        raise ValueError("PROVISIONAL_SAVED_HISTORY_GAP_TOO_LARGE")
+    days=[target.isoformat()] if latest>=target else [
+        d.date().isoformat() for d in pd.bdate_range(pd.Timestamp(latest)+pd.Timedelta(days=1),target)]
+    if not days or days[-1]!=target.isoformat():
+        raise ValueError("PROVISIONAL_REFERENCE_NOT_WEEKDAY")
+    def invoke(root,reference,required):
+        script=Path(__file__).resolve().parents[1]/"tools/turso/provisional-reference-export.mjs"
+        subprocess.run(["node",str(script),str(root),reference,*required],check=True,timeout=120)
+    with tempfile.TemporaryDirectory(prefix="blue-provisional-reference-") as tmp:
+        (export or invoke)(Path(tmp),target.isoformat(),days)
+        additions=[]
+        for day in days:
+            frame,source=load_verified_day(Path(tmp)/day,date.fromisoformat(day))
+            additions.append(frame)
+        merged=merge_verified_days(base,target,additions,days)
+        # Use the same approved exact-reference scope as the daily EOD scanner.
+        merged,scope=prepare_verified_daily_scope(merged,additions[-1],target)
+        print("BLUE_PROVISIONAL_SAVED_SCOPE",json.dumps(scope),flush=True)
+        return merged,days,"IMMUTABLE_TURSO_KRX_EOD_READBACK_HASH_EQUAL"
 
 def load_versioned_marcap(years, revision, directory, session=requests, reader=pd.read_parquet):
     """Cache public source bytes only, pinned to the upstream Git commit.
@@ -80,6 +109,7 @@ def main():
     p.add_argument("--local-data-dir",default=None)
     p.add_argument("--marcap-revision",default=None)
     p.add_argument("--cache-dir",default=None)
+    p.add_argument("--use-saved-reference",action="store_true",help="Read exact archived KRX day(s), no fresh KRX request")
     a=p.parse_args()
     ref=date.fromisoformat(a.reference)
     if bool(a.marcap_revision)!=bool(a.cache_dir) or (a.marcap_revision and a.local_data_dir):
@@ -91,8 +121,11 @@ def main():
         cache_state="BYPASS"
     print("BLUE_MARCAP_SOURCE",json.dumps({"revision":a.marcap_revision,"cache":cache_state,"sha256":hashes}))
     key=os.getenv("KRX_AUTH_KEY","")
-    provider=selected_provider("auto",key,bool(os.getenv("KRX_DATA_ID") and os.getenv("KRX_DATA_PW")))
-    history,meta=prepare(raw,a.reference,provider,key)
+    if a.use_saved_reference:
+        history,meta=prepare(raw,a.reference,"saved","",upgrade=saved_reference_upgrade)
+    else:
+        provider=selected_provider("auto",key,bool(os.getenv("KRX_DATA_ID") and os.getenv("KRX_DATA_PW")))
+        history,meta=prepare(raw,a.reference,provider,key)
     if "Date" not in history.columns: history=history.reset_index()
     history[COLS].to_csv(a.output,index=False)
     Path(a.output+".meta.json").write_text(json.dumps(dict(meta,baseline_hashes=hashes,baseline_revision=a.marcap_revision,baseline_cache=cache_state),ensure_ascii=False))
