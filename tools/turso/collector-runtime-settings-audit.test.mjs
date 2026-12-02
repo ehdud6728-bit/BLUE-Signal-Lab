@@ -120,3 +120,19 @@ test('collector source persists diagnostic logs without changing schedule or col
  assert.equal(cfg.vars.TURSO_PROVISIONAL_QUOTES_ENABLED,'true');
  assert.equal(cfg.vars.TURSO_MIRROR_ENABLED,'false');
 });
+
+
+test('token recovery watchdog is enabled in deployment and dispatch secret is presence-only',()=>{
+ const cfg=JSON.parse(readFileSync(new URL('../../collector/wrangler.jsonc',import.meta.url),'utf8'));
+ assert.equal(cfg.vars.BLUE_KIS_TOKEN_WATCHDOG_ENABLED,'true');
+ const a=summarizeWorkerSettings(payload([]));
+ assert.equal(a.flags.BLUE_KIS_TOKEN_WATCHDOG_ENABLED,'ABSENT');
+ assert.equal(a.watchdog_dispatch_credential,'ABSENT');
+ const b=summarizeWorkerSettings(payload([
+  {name:'BLUE_KIS_TOKEN_WATCHDOG_ENABLED',type:'plain_text',text:'true'},
+  {name:'BLUE_PROVISIONAL_WATCHDOG_GITHUB_TOKEN',type:'secret_text',text:secret}
+ ]));
+ assert.equal(b.flags.BLUE_KIS_TOKEN_WATCHDOG_ENABLED,'TRUE');
+ assert.equal(b.watchdog_dispatch_credential,'SECRET_PRESENT_VALUE_UNKNOWN');
+ assert.ok(!JSON.stringify(b).includes(secret));
+});
