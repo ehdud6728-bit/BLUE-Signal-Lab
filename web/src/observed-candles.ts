@@ -60,9 +60,18 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  if(!Number.isFinite(max-min)||max<=min)return null;
  // Fixed spacing, never stretch a few candles to fill the chart.
  const step=21,firstOffset=-before.length;
- const x=(offset:number)=>12+(offset-firstOffset)*step;
+ const x=(offset:number)=>20+(offset-firstOffset)*step;
  const y=(price:number)=>17+83*(max-price)/(max-min);
- return {candles:bars.map(({bar,offset})=>({...bar,offset,x:x(offset),top:y(Math.max(bar.o,bar.c)),bottom:y(Math.min(bar.o,bar.c)),wickTop:y(bar.h),wickBottom:y(bar.l)})),
+ const candles=bars.map(({bar,offset})=>({...bar,offset,x:x(offset),top:y(Math.max(bar.o,bar.c)),bottom:y(Math.min(bar.o,bar.c)),wickTop:y(bar.h),wickBottom:y(bar.l)}));
+ // First, discovery and last *actual* candle, deduplicated. Use exactly
+ // the candle center, not the viewport edge or the last empty session.
+ const dateLabels:{day:string;x:number;row:0|1;discovery:boolean}[]=[];
+ for(const b of candles.filter((b,i)=>i===0||b.offset===0||i===candles.length-1)){
+  const previous=dateLabels.at(-1);
+  const row:0|1=previous&&b.x-previous.x<38&&previous.row===0?1:0;
+  dateLabels.push({day:b.t,x:b.x,row,discovery:b.offset===0});
+ }
+ return {candles,dateLabels,
   zeroY:y(baseline),discoveryX:x(0),before:before.length,after:after.length,afterSlots,firstDay:bars[0].bar.t,lastDay:bars.at(-1)!.bar.t,
   missing:Math.max(0,afterSlots-after.length),discoveryDay:discovery};
 }
