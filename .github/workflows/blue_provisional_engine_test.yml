@@ -5,6 +5,7 @@ on:
       - 'scripts/**'
       - 'tools/turso/provisional-input-export*'
       - 'tools/turso/provisional-reference-export*'
+      - 'tools/turso/provisional-coverage-audit*'
       - 'tools/turso/provisional-pattern-publish*'
       - 'tools/turso/provisional-publication-gate*'
       - 'tools/turso/provisional-publication-audit*'
@@ -39,4 +40,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
-      - run: node --test tools/turso/provisional-reference-export.test.mjs tools/turso/provisional-input-export.test.mjs tools/turso/provisional-pattern-publish.test.mjs tools/turso/provisional-publication-gate.test.mjs tools/turso/session-evidence-audit.test.mjs tools/turso/provisional-publication-audit.test.mjs
+      - run: node --test tools/turso/provisional-coverage-audit.test.mjs tools/turso/provisional-reference-export.test.mjs tools/turso/provisional-input-export.test.mjs tools/turso/provisional-pattern-publish.test.mjs tools/turso/provisional-publication-gate.test.mjs tools/turso/session-evidence-audit.test.mjs tools/turso/provisional-publication-audit.test.mjs
