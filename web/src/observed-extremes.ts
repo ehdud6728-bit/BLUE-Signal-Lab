@@ -39,10 +39,14 @@ export function observedPricePlot(data:PlotInput|undefined,baseline:number|null|
  const points:PlotPoint[]=values.map(v=>({...v,x:14+292*(Date.parse(v.day)-start)/(end-start),y:y(v.ret)}));
  const groups:PlotPoint[][]=[];
  for(const p of points){const last=groups.at(-1);if(last?.[0].day===p.day)last.push(p);else groups.push([p]);}
+ // A date may have a single observed point or a known latest quote as an
+ // anchor. Connect anchors on distinct dates only. No assumed intraday path.
+ const anchor=(g:PlotPoint[])=>g.length===1?g[0]:g.find(p=>p.kind==='latest');
  const segments:{from:PlotPoint;to:PlotPoint}[]=[];
+ const ranges=groups.filter(g=>g.length>1).map(g=>({day:g[0].day,x:g[0].x,top:Math.min(...g.map(p=>p.y)),bottom:Math.max(...g.map(p=>p.y))}));
  for(let i=1;i<groups.length;i++){
-  // Multiple known observations on one date have no verified intraday order.
-  if(groups[i-1].length===1&&groups[i].length===1)segments.push({from:groups[i-1][0],to:groups[i][0]});
+  const from=anchor(groups[i-1]),to=anchor(groups[i]);
+  if(from&&to)segments.push({from,to});
  }
- return {points,segments,zeroY:y(0),firstDay:data.day,lastDay:values.at(-1)!.day,sameDay:groups.some(g=>g.length>1)};
+ return {points,segments,ranges,zeroY:y(0),firstDay:data.day,lastDay:values.at(-1)!.day,sameDay:ranges.length>0};
 }
