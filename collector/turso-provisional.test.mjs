@@ -463,7 +463,7 @@ test('provisional failure reports bounded stage/code, preserves rejection and cl
   await assert.rejects(()=>collectTursoProvisional(env(),NOW,deps(db,{
     onFailure:r=>reports.push(r)
   })),e=>e===failure);
-  assert.deepEqual(reports,[{stage:'BATCH_WRITE',code:'SQLITE_BUSY'}]);
+  assert.deepEqual(reports,[{stage:'BATCH_WRITE',code:'SQLITE_BUSY',attempted:2,valid:2}]);
   assert.equal(state.closed,true);
 });
 
@@ -474,6 +474,31 @@ test('unknown diagnostic details cannot leak even when observer throws',async()=
   await assert.rejects(()=>collectTursoProvisional(env(),NOW,deps(db,{
     onFailure:r=>{reports.push(r);throw Error('observer error');}
   })),e=>e===failure);
-  assert.deepEqual(reports,[{stage:'REFERENCE_AUDIT',code:'UNCLASSIFIED'}]);
+  assert.deepEqual(reports,[{stage:'REFERENCE_AUDIT',code:'UNCLASSIFIED',attempted:0,valid:0}]);
   assert.equal(state.closed,true);
+});
+
+test('wrapped Cloudflare external request limit is recognized without leaking the message',async()=>{
+  const {db,state}=mockDb();const reports=[];
+  const error=new Error('outer simulated secret',{cause:new Error('Too many subrequests by single Worker invocation. private detail')});
+  db.batch=async()=>{throw error;};
+  await assert.rejects(()=>collectTursoProvisional(env(),NOW,deps(db,{onFailure:r=>reports.push(r)})),e=>e===error);
+  assert.deepEqual(reports,[{stage:'BATCH_WRITE',code:'CF_SUBREQUEST_LIMIT',attempted:2,valid:2}]);
+  assert.equal(state.closed,true);
+});
+test('FULL existing provisional table skips redundant schema call and retains quote persistence',async()=>{
+  const {db,state}=mockDb();const execute=db.execute.bind(db);
+  db.execute=async q=>{
+    const sql=typeof q==='string'?q:q.sql;
+    if(sql.includes('sqlite_master'))return {rows:[{name:'blue_kis_provisional_daily_v1'}]};
+    if(sql.includes('LEFT JOIN blue_kis_provisional_daily_v1'))return {rows:[{code:'005930',name:'fixture',close:66000}]};
+    if(sql.includes('CREATE TABLE IF NOT EXISTS blue_kis_provisional_daily_v1'))throw Error('REDUNDANT_SCHEMA_REQUEST');
+    return execute(q);
+  };
+  const result=await collectTursoProvisional(env({TURSO_PROVISIONAL_QUOTES_ENABLED:'true'}),POST_CLOSE,deps(db,{
+    receivedAt:POST_CLOSE,quoteDaily:async()=>quote({stck_bsop_date:'20261119'})
+  }));
+  assert.equal(result.status,'SAVED');assert.equal(result.saved,1);
+  assert.equal(state.batches.length,1);
+  assert.equal(state.batches[0].statements.length,3);
 });

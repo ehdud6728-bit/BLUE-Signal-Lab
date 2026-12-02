@@ -28,7 +28,7 @@ export default {
     // candidates collector: never run two independent KIS polling loops.
     if(tursoProvisionalMode(env,directNow)!=='OFF'){
       ctx.waitUntil(collectTursoProvisional(env,directNow,{
-        onFailure:({stage,code})=>console.warn('BLUE_TURSO_PROVISIONAL_FAILURE_STAGE stage='+stage+' code='+code)
+        onFailure:({stage,code,attempted,valid})=>console.warn('BLUE_TURSO_PROVISIONAL_FAILURE_STAGE stage='+stage+' code='+code+' attempted='+attempted+' valid='+valid)
       })
         .then(result=>console.log('BLUE_TURSO_PROVISIONAL status='+result.status+
           ' phase='+(result.phase||'NONE')+
