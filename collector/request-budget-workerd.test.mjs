@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {Miniflare,Response,convertV4MiniflareOptions} from 'miniflare';
 
 // Execute the production request-budget module in actual workerd, not Node's
 // permissive native fetch. All outbound requests terminate at a local mock.
 test('workerd native fetch succeeds through the real budget with POST body and headers',async()=>{
   const source=readFileSync(new URL('./src/request-budget.mjs',import.meta.url),'utf8');
-  const script=source+`
+  // The real budget is a dependency module, not a Worker entrypoint.
+  // workerd interprets named exports of the entry module as RPC handlers.
+  const script=`
+import {createExternalRequestBudget,safeTransportFailure} from './src/request-budget.mjs';
 export default {async fetch(){
   const budget=createExternalRequestBudget({limit:4,reserve:1});
   const req=new Request('https://fixture.invalid/v2/pipeline',{
@@ -27,7 +31,12 @@ export default {async fetch(){
 }};`;
   const calls=[];
   // Wrangler 4.160 bundles Miniflare with the config-based workers schema.
-  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script,compatibilityDate:'2026-11-01',
+  const mf=new Miniflare(convertV4MiniflareOptions({
+    modulesRoot:fileURLToPath(new URL('./',import.meta.url)),
+    modules:[
+      {type:'ESModule',path:fileURLToPath(new URL('./budget-fixture-entry.mjs',import.meta.url)),contents:script},
+      {type:'ESModule',path:fileURLToPath(new URL('./src/request-budget.mjs',import.meta.url)),contents:source}
+    ],compatibilityDate:'2026-11-01',
     outboundService:async request=>{
       const url=new URL(request.url);
       assert.equal(url.hostname,'fixture.invalid');

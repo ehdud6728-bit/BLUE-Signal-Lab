@@ -19,3 +19,7 @@
 ## PR 383 CI 회귀
 - CI 46886117575 research passed; 46886117609 safety failed at Miniflare constructor ERR_VALIDATION (flat v4 options rejected; workers array required), before executing workerd transport. Shared collector safety passed; later checks skipped. PR 383 merged 22:20:19 KST; do not deploy until safety CI passes.
 - Correct the fixture with official convertV4MiniflareOptions export; preserve all assertions and production logic. Reference: https://github.com/cloudflare/workers-sdk/pull/14994. Actual workerd success remains unverified until CI runs.
+
+## PR 384 second CI failure
+- Safety CI 46890660005: constructor conversion succeeded, but runtime startup rejected MARKET_CRON string export in the synthetic entrypoint (ERR_RUNTIME_FAILURE). Previously concatenating the production module source into the entrypoint exposed its named exports as Worker entrypoints. No HTTP assertions executed. Earlier shared collector tests passed; subsequent tests skipped.
+- Keep production request-budget.mjs byte-for-byte as a separately loaded ESModule dependency; fixture entry module only exports default handler. Explicit module list and root, official converter retained. Update existing PR 384; no production change, no weakened assertion. CI and live recovery pending.
