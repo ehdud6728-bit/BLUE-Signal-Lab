@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {orderedObservedExtremes,observedPricePlot} from '../web/src/observed-extremes.ts';
+import {orderedObservedExtremes,observedPricePlot,priorObservedCloses} from '../web/src/observed-extremes.ts';
 const today='2026-12-02';
 const sample={day:'2026-11-20',period_high:125,period_high_day:'2026-11-27',period_high_source:'KRX_VERIFIED_EOD_HIGH',high_complete:true,period_low:90,period_low_day:'2026-11-23',period_low_source:'KRX_VERIFIED_EOD_LOW',low_complete:false};
 test('low before high, preserve prices, provenance and coverage',()=>{
@@ -72,4 +72,29 @@ test('actual reported Gaon Cable display regression: low then same-day high and 
 test('same-day high and low without a latest quote have a range but no invented anchor',()=>{
  const q=observedPricePlot({...sample,period_low_day:sample.period_high_day},100,today);
  assert.equal(q.ranges.length,1);assert.equal(q.segments.length,0);
+});
+
+const bars=['2026-11-25','2026-11-26','2026-11-27','2026-11-30'].map((t,i)=>({t,o:100+i,h:105+i,l:98+i,c:101+i}));
+test('prior close extraction anchors exactly to discovery day and baseline',()=>{
+ const p=priorObservedCloses(bars,'2026-11-30',104);
+ assert.deepEqual(p,bars.slice(0,3).map(x=>({day:x.t,price:x.c})));
+ assert.deepEqual(priorObservedCloses(bars,'2026-11-30',105),[]);
+ assert.deepEqual(priorObservedCloses(bars.slice(1),'2026-11-30',104),[]);
+ assert.deepEqual(priorObservedCloses([...bars,{...bars[3],t:'2026-12-01'}],'2026-11-30',104),[]);
+ assert.deepEqual(priorObservedCloses([bars[0],bars[0],...bars.slice(2)],'2026-11-30',104),[]);
+ assert.deepEqual(priorObservedCloses([bars[0],bars[1],{...bars[2],h:1},bars[3]],'2026-11-30',104),[]);
+ assert.deepEqual(priorObservedCloses([bars[0],bars[1],{...bars[2],o:50,l:49},bars[3]],'2026-11-30',104),[]);
+});
+test('prior points extend chart without changing zero return discovery baseline',()=>{
+ const prior=priorObservedCloses(bars,'2026-11-30',104);
+ const input={day:'2026-11-30',latest_day:today,latest_price:120};
+ const q=observedPricePlot(input,104,today,prior);
+ assert.deepEqual(q.points.map(p=>p.kind),['prior','prior','prior','baseline','latest']);
+ assert.equal(q.firstDay,'2026-11-25');assert.equal(q.discoveryDay,'2026-11-30');
+ assert.ok(q.discoveryX>14&&q.discoveryX<306);
+ assert.equal(q.points[3].ret,0);assert.equal(q.points[3].y,q.zeroY);
+ assert.equal(q.segments.length,4);
+ assert.equal(observedPricePlot(input,104,today,[...prior.slice(0,2),{day:input.day,price:104}]).points.length,2);
+ const noLater=observedPricePlot({day:input.day},104,today,prior);
+ assert.equal(noLater.points.length,4);
 });
