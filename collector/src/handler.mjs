@@ -30,6 +30,7 @@ export default {
       ctx.waitUntil(collectTursoProvisional(env,directNow)
         .then(result=>console.log('BLUE_TURSO_PROVISIONAL status='+result.status+
           ' phase='+(result.phase||'NONE')+
+          ' sweep='+(result.sweep_mode||'NONE')+
           ' attempted='+(result.attempted||0)+
           ' saved='+(result.saved||0)+' rejected='+(result.rejected||0)+
           ' turnover_valid='+(result.turnover_valid||0)+' turnover_missing='+(result.turnover_missing||0)+

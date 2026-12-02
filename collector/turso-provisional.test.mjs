@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
 import {collectTursoProvisional,tursoProvisionalMode,provisionalStatements}
   from './src/turso-provisional.mjs';
 import {getKisDailyQuote,getKisChartDailyQuote} from './src/core.mjs';
@@ -41,6 +42,7 @@ function mockDb({auditDay='2026-11-18',count=2601,expected=2601,pacing=null,
       if(sql.includes('SELECT batch_cap,cooldown_until_utc'))return {rows:pacing?[pacing]:[]};
       if(sql.includes('CREATE TABLE IF NOT EXISTS blue_kis_provisional_pacing_v1')||
         sql.includes('INSERT INTO blue_kis_provisional_pacing_v1'))return {rows:[]};
+      if(sql.includes('sqlite_master')&&sql.includes('blue_kis_provisional_daily_v1'))return {rows:[]};
       if(sql.includes('SELECT e.code,e.name,e.close'))return {rows:research?[{
         code:'000660',name:'SK하이닉스',close:'160000'}]:[]};
       if(sql.includes('SELECT COUNT(*) AS n'))
@@ -382,7 +384,12 @@ for (const rosterSize of [10, 20, 50]) {
         db.execute=async query=>{
           const sql=typeof query==='string'?query:query.sql;
           if(sql.startsWith('SELECT r.roster_json'))return {rows:[{roster_json:JSON.stringify(roster)}]};
-          if(sql.includes('SELECT code,observed_at_utc'))return {rows:query.args.slice(2).filter(code=>receipts.has(code)).map(code=>({code,observed_at_utc:receipts.get(code)}))};
+          if(sql.includes('sqlite_master')&&sql.includes('blue_kis_provisional_daily_v1'))return {rows:[{name:'blue_kis_provisional_daily_v1'}]};
+          if(sql.includes('LEFT JOIN blue_kis_provisional_daily_v1')){
+            const pivot=query.args[3],width=query.args[4];
+            return {rows:[...market].sort((a,b)=>(receipts.get(a.code)||'').localeCompare(receipts.get(b.code)||'')||
+              Number(a.code<pivot)-Number(b.code<pivot)||a.code.localeCompare(b.code)).slice(0,width)};
+          }
           if(sql.includes('SELECT code,name,close')){
             if(sql.includes('OFFSET'))return {rows:market.slice(query.args[2],query.args[2]+query.args[1])};
             return {rows:market.filter(r=>query.args.slice(1).includes(r.code))};
@@ -410,3 +417,41 @@ for (const rosterSize of [10, 20, 50]) {
     }
   });
 }
+
+test('whole-market sweep recovers skipped pages and prioritizes missing current-phase receipts with real SQLite',async()=>{
+ const {db,state}=mockDb({pacing:{batch_cap:10,cooldown_until_utc:'2026-11-18T00:00:00Z'}});
+ const sqlite=new DatabaseSync(':memory:');
+ try{
+  sqlite.exec(`CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,close INTEGER,PRIMARY KEY(trade_day,code));
+    CREATE TABLE blue_kis_provisional_daily_v1(trade_day TEXT,code TEXT,market TEXT,reference_day TEXT,source TEXT,observed_at_utc TEXT,PRIMARY KEY(trade_day,code));`);
+  const e=sqlite.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?)');
+  const p=sqlite.prepare('INSERT INTO blue_kis_provisional_daily_v1 VALUES(?,?,?,?,?,?)');
+  for(let i=1;i<=2601;i++){
+    const code=String(i).padStart(6,'0');
+    e.run('2026-11-18',code,'fixture',66000);
+    if(i>20)p.run('2026-11-19',code,'J','2026-11-18','KIS_REST_INQUIRE_PRICE_PROVISIONAL','2026-11-19T00:01:00.000Z');
+  }
+  const execute=db.execute.bind(db);
+  db.execute=async q=>{
+    const sql=typeof q==='string'?q:q.sql;
+    if(sql.includes('sqlite_master')||sql.includes('LEFT JOIN blue_kis_provisional_daily_v1')||sql.includes('SELECT code,name,close'))
+      return {rows:sqlite.prepare(sql).all(...(q.args||[]))};
+    return execute(q);
+  };
+  const calls=[];
+  const r=await collectTursoProvisional(env({TURSO_PROVISIONAL_QUOTES_ENABLED:'true'}),NOW,deps(db,{
+    quote:async(_env,_token,_market,code)=>{calls.push(code);return quote();}
+  }));
+  assert.equal(r.sweep_mode,'MISSING_THEN_OLDEST');
+  assert.equal(r.saved,10);
+  assert.deepEqual(calls,Array.from({length:10},(_,i)=>String(i+1).padStart(6,'0')));
+  // Current regular observations cannot count as post-close daily receipts.
+  calls.length=0;
+  const after=await collectTursoProvisional(env({TURSO_PROVISIONAL_QUOTES_ENABLED:'true'}),POST_CLOSE,deps(db,{
+    receivedAt:POST_CLOSE,quoteDaily:async(_env,_token,_market,code)=>{calls.push(code);return quote({stck_bsop_date:'20261119'});}
+  }));
+  assert.equal(after.saved,10);assert.equal(after.sweep_mode,'MISSING_THEN_OLDEST');
+  assert.equal(calls[0],String(1761).padStart(6,'0'));
+  assert.equal(state.batches.length,2);
+ }finally{sqlite.close();}
+});

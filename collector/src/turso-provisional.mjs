@@ -144,25 +144,30 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     const base=await client.execute({sql:`SELECT code,name,close FROM blue_eod_daily_v1
       WHERE trade_day=? ORDER BY code LIMIT ? OFFSET ?`,args:[day,pageWidth,page*pageWidth]});
     let marketRows = base.rows || [];
-    if (mode === 'FULL' && marketRows.length) {
-      // Only inspect this page. Prioritize symbols without a stored price for
-      // this session, then the oldest receipt. A shortened KIS batch leaves
-      // the unserved tail eligible on the next visit, including after restart.
-      const pageCodes = marketRows.map(row => String(row.code));
-      try {
-        const saved = await client.execute({sql:`SELECT code,observed_at_utc
-          FROM blue_kis_provisional_daily_v1 WHERE trade_day=? AND market='J'
-          AND source=? AND code IN (${pageCodes.map(() => '?').join(',')})`,
-          args:[kst.date, afterClose ? 'KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL' :
-            'KIS_REST_INQUIRE_PRICE_PROVISIONAL', ...pageCodes]});
-        const receipts = new Map(saved.rows.map(row => [String(row.code), String(row.observed_at_utc)]));
-        marketRows = [...marketRows].sort((left, right) =>
-          (receipts.get(String(left.code)) || '').localeCompare(receipts.get(String(right.code)) || ''));
-      } catch {
-        // First run can precede creation of the provisional table. Rotate
-        // the starting symbol on repeat visits while receipts are unavailable.
-        const offset = Math.floor(minute / pages) % marketRows.length;
-        marketRows = marketRows.slice(offset).concat(marketRows.slice(0, offset));
+    let sweepMode='ROTATING_PAGE';
+    if(mode==='FULL'&&marketRows.length){
+      // A skipped cron minute must not strand an entire page until the next
+      // market rotation. Prioritize missing same-phase receipts across the
+      // whole audited universe, then the oldest saved receipt. Rotate the
+      // tie-break by the original page so repeatedly rejected codes cannot
+      // monopolize the first batch. The KIS request cap is unchanged.
+      const source=afterClose?'KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL':'KIS_REST_INQUIRE_PRICE_PROVISIONAL';
+      const pivot=String(marketRows[0].code);
+      const table=await client.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blue_kis_provisional_daily_v1'");
+      if(table.rows.length){
+        const next=await client.execute({sql:`SELECT e.code,e.name,e.close
+          FROM blue_eod_daily_v1 e LEFT JOIN blue_kis_provisional_daily_v1 p
+          ON p.trade_day=? AND p.code=e.code AND p.reference_day=e.trade_day AND p.market='J' AND p.source=?
+          WHERE e.trade_day=?
+          ORDER BY CASE WHEN p.code IS NULL THEN 0 ELSE 1 END,p.observed_at_utc,
+          CASE WHEN e.code>=? THEN 0 ELSE 1 END,e.code LIMIT ?`,
+          args:[kst.date,source,day,pivot,pageWidth]});
+        marketRows=next.rows||[];
+        if(!marketRows.length||marketRows.length>pageWidth)throw Error('INVALID_PROVISIONAL_SWEEP');
+        sweepMode='MISSING_THEN_OLDEST';
+      }else{
+        const offset=Math.floor(minute/pages)%marketRows.length;
+        marketRows=marketRows.slice(offset).concat(marketRows.slice(0,offset));
       }
     }
     // Every fifth minute, refresh a few recently audited pattern candidates
@@ -310,7 +315,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       PRIMARY KEY(trade_day,code))`);
     await client.batch(provisionalStatements(quotes),'write');
     return {status:rateLimited?'SAVED_WITH_KIS_COOLDOWN':'SAVED',mode,asof:day,trade_day:kst.date,
-      phase:afterClose?'KRX_POST_CLOSE':'KRX_REGULAR',
+      phase:afterClose?'KRX_POST_CLOSE':'KRX_REGULAR',sweep_mode:sweepMode,
       page,pages,attempted:previous,saved:quotes.length,rejected,
       rate_limited:rateLimited,window_ended:cutoffReached,batch_cap:batchCap,turnover_valid:turnoverValid,turnover_missing:turnoverMissing,reasons};
   }finally{client.close();}
