@@ -41,6 +41,19 @@ function inspectPilot(binding){
   return 'PLAINTEXT_PRESENT_EXPIRY_NOT_CHECKED';
 }
 
+// Report only documented boolean and numeric metadata; absence is unknown,
+// never evidence that logging is off. No provider payload or secret values.
+function summarizeObservability(raw){
+  const value=raw&&typeof raw==='object'?raw:{};
+  const logs=value.logs&&typeof value.logs==='object'?value.logs:{};
+  const bool=x=>typeof x==='boolean'?x:null;
+  const rate=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=1?x:null;
+  return {enabled:bool(value.enabled),head_sampling_rate:rate(value.head_sampling_rate),
+    logs_enabled:bool(logs.enabled),invocation_logs:bool(logs.invocation_logs),
+    logs_head_sampling_rate:rate(logs.head_sampling_rate),
+    logs_persist:bool(logs.persist)};
+}
+
 export function summarizeWorkerSettings(payload){
   if(payload?.success!==true||!Array.isArray(payload?.result?.bindings))
     throw Error('UNVERIFIABLE_BINDINGS');
@@ -56,7 +69,7 @@ export function summarizeWorkerSettings(payload){
   const mirrorOffRisk=mirror==='TRUE'?'POTENTIAL_EXISTING_MIRROR_INTERRUPTION':
     mirror==='FALSE'?'MIRROR_ALREADY_CONFIGURED_OFF':'MIRROR_RUNTIME_UNVERIFIED';
   return {worker:WORKER,method:'GET_ONLY',database_queries:0,
-    flags,pilot,mirror_off_deploy_risk:mirrorOffRisk,
+    flags,pilot,observability:summarizeObservability(payload.result.observability),mirror_off_deploy_risk:mirrorOffRisk,
     advisory:'SETTINGS_METADATA_ONLY_NO_DEPLOY_AUTHORIZATION'};
 }
 

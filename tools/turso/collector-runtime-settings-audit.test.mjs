@@ -91,3 +91,32 @@ test('manual audit workflow cannot deploy, mutate Worker secrets, issue tokenP o
   assert.match(workflow,/node --test tools\/turso\/collector-runtime-settings-audit.test.mjs/);
   assert.match(workflow,/node tools\/turso\/collector-runtime-settings-audit.mjs/);
 });
+
+test('observability metadata is whitelisted and absent settings remain unknown',()=>{
+ const a=summarizeWorkerSettings(payload([]));
+ assert.deepEqual(a.observability,{enabled:null,head_sampling_rate:null,logs_enabled:null,invocation_logs:null,logs_head_sampling_rate:null,logs_persist:null});
+ const input=payload([]);
+ input.result.observability={enabled:true,head_sampling_rate:1,logs:{enabled:true,invocation_logs:true,head_sampling_rate:0.5,persist:false,unknown:secret},other:secret};
+ const b=summarizeWorkerSettings(input);
+ assert.deepEqual(b.observability,{enabled:true,head_sampling_rate:1,logs_enabled:true,invocation_logs:true,logs_head_sampling_rate:0.5,logs_persist:false});
+ assert.ok(!JSON.stringify(b).includes(secret));
+ input.result.observability={enabled:'true',head_sampling_rate:2,logs:{enabled:secret,invocation_logs:false,head_sampling_rate:-1}};
+ const c=summarizeWorkerSettings(input);
+ assert.equal(c.observability.enabled,null);
+ assert.equal(c.observability.head_sampling_rate,null);
+ assert.equal(c.observability.logs_enabled,null);
+ assert.equal(c.observability.invocation_logs,false);
+ assert.equal(c.observability.logs_head_sampling_rate,null);
+});
+
+test('collector source persists diagnostic logs without changing schedule or collection flags',()=>{
+ const cfg=JSON.parse(readFileSync(new URL('../../collector/wrangler.jsonc',import.meta.url),'utf8'));
+ assert.equal(cfg.observability.enabled,true);
+ assert.equal(cfg.observability.logs.enabled,true);
+ assert.equal(cfg.observability.logs.invocation_logs,true);
+ assert.equal(cfg.observability.logs.head_sampling_rate,1);
+ assert.deepEqual(cfg.triggers.crons,['* * * * *']);
+ assert.equal(cfg.vars.COLLECTOR_ENABLED,'true');
+ assert.equal(cfg.vars.TURSO_PROVISIONAL_QUOTES_ENABLED,'true');
+ assert.equal(cfg.vars.TURSO_MIRROR_ENABLED,'false');
+});
