@@ -62,6 +62,7 @@ import './r15125-result-tools.css';
 import './r1581-scan-monitor.css';
 import './r-research-gold-outline.css';
 import './ai-search-summary.css';
+import './search-card-hierarchy.css';
 
 // Keep the existing production API and Cloudflare Access cookies.
 const API = (import.meta.env.VITE_API_BASE || 'https://blue-signal-lab-api-v2.ehdud6728.workers.dev').replace(/\/+$/, '');
@@ -1409,9 +1410,8 @@ function App(){
                   {weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}
                   <div className="blue-pc-stock-amount">{amountLabel(r)}</div>
                   <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
-                  <div className="blue-pc-stock-signals">{r.signals.map(s=>weeklySignalTag(r,s))}{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}{supplyTag(r)}</div>
+                  <div className="blue-pc-stock-signals">{r.signals.map(s=>weeklySignalTag(r,s))}{supplyTag(r)}</div>
                   <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>
-              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
                   {goldEvidenceBlock(r)}
                   {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
                 </section>
@@ -1436,6 +1436,8 @@ function App(){
                 <div><span>돌파선 후보</span><b>{present(r,'valid_line_candidates_json')?`${validLines(r).length}개`:'미계산'}</b></div>
                 <div className="blue-pc-stock-supply"><span>상단 매물대 추정</span><b>{supplyGrade(r)==='미확인'?'미확인':`상단물량 ${supplyGrade(r)} · ${money(num(r,'supply_reference_price'))}원`}</b><small>{supplyGrade(r)==='미확인'?'매물대 추정 재분석 필요':`약 ${money(num(r,'supply_volume_est_shares'))}주 · 비중 ${fmt(r,'supply_bin_share_pct',2)}%`}</small></div>
               </div>
+              {techBadges(r).length>0&&<div className="r1591-mobile-tech blue-pc-tech-tags">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
+              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
               <div className="blue-pc-stock-actions">
                 <button type="button" onClick={()=>openDetail(r)}>종목 상세 분석 <ChevronRight size={15}/></button>
                 <details className="blue-pc-stock-research"><summary>신호일 관찰 및 연구 종합 해석</summary>
@@ -1450,34 +1452,35 @@ function App(){
               <div className="stock-card" role="button" tabIndex={0} onClick={()=>openDetail(r)}
                 onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(r);}}}
                 aria-label={`${displayName(r)} 상세 분석 보기`}>
-              <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras}/></div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
+              <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras}/></div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'발견일 종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
               {r.provisional?<div className="r1599-mobile-meta">{observedKst(r.observed_at_utc)} 수신 · 미확정</div>:<PriceCompareMini compact data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
                 requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
+              <div className="stock-card-basket-action"><button type="button" className={'r151-mobile-add '+(inBasket(r)?'saved':'')}
+                title={inBasket(r)?'장바구니에 담김':basketBlocked(r)}
+                aria-label={`${displayName(r)} ${inBasket(r)?'장바구니에 담김':basketBlocked(r)}`}
+                disabled={inBasket(r)||!canBasket(r)||basketAtLimit(r.code)}
+                onClick={e=>{e.stopPropagation();quickBasket(r);}}
+                onKeyDown={e=>e.stopPropagation()}>
+                {inBasket(r)?<CheckCircle2 size={19}/>:<ShoppingBasket size={19}/>}
+                <span>{basketLabel(r)}</span>
+              </button></div>
               {weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}
               <div className="stock-tags">{mobileSignalTags(r).map(s=>weeklySignalTag(r,s))}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
               <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>
-              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
               {goldEvidenceBlock(r)}
               {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
               {(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
               {storageMode==="turso"&&searchSource==="patterns"&&(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF:patternBackend==="turso")&&<StockResearchReference compact key={r.code+":"+r.day} code={r.code} day={r.day} signals={r.signals} features={researchFeatures(r)} provisional={r.provisional} tomato={tomatoResearch(r)} recent={recentMatch(r)?matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional)[0]??null:null} validated={goldSignal(r)} extras={r.extras} referencePrice={r.close_price} onCombined={()=>{setAiResearchTab("combined");nav("ai");}} onProfit={()=>{setAiResearchTab("profit");nav("ai");}} onHigh={()=>{setAiResearchTab("highreturn");nav("ai");}}/>}
               {patternEvidenceBlock(r)}
               {patternDays(r).length>0&&<div className="r1599-pattern-dates" title={patternDays(r).join(' · ')}>과거 신호일 {patternDays(r).slice(-3).join(' · ')}{patternDays(r).length>3?' 외':''}</div>}
-              {techBadges(r).length>0&&<div className="r1591-mobile-tech">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
                <div className="stock-quick"><div><small>RSI</small><strong>{fmt(r,'rsi',1)}</strong></div><div><small>Slow GC</small><strong className={flag(r,'slow_14_3_3_gc')?'positive':''}>{crossed(r,'slow_14_3_3_gc')}</strong></div><div><small>MACD GC</small><strong className={flag(r,'macd_gc')?'positive':''}>{crossed(r,'macd_gc')}</strong></div><div><small>매물대 기준가</small><strong>{supplyGrade(r)==='미확인'?'미확인':money(num(r,'supply_reference_price'))+'원'}</strong></div></div>
+              {techBadges(r).length>0&&<div className="r1591-mobile-tech">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
+              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
             </div>
-              <button type="button" className={'r151-mobile-add '+(inBasket(r)?'saved':'')}
-                title={inBasket(r)?'장바구니에 담김':basketBlocked(r)}
-                aria-label={`${displayName(r)} ${inBasket(r)?'장바구니에 담김':basketBlocked(r)}`}
-                disabled={inBasket(r)||!canBasket(r)||basketAtLimit(r.code)}
-                onClick={()=>quickBasket(r)}>
-                {inBasket(r)?<CheckCircle2 size={19}/>:<ShoppingBasket size={19}/>}
-                <span>{basketLabel(r)}</span>
-              </button>
               {/* Quote refresh is now visible directly beside the saved quote above. */}
               </div>):<div className="mobile-empty"><Search size={30}/><strong>{appliedNameQuery?'전체 검색 결과에서 일치하는 종목이 없습니다.':total===0?'해당 조건의 종목이 없습니다.':'검색 조건을 선택해 주세요.'}</strong><p>{onlyPattern?'토마토 조건은 10거래일 패턴·최소 표본 수에 더해 선택한 골든크로스와 거래대금 조건도 모두 충족해야 합니다. GC 전체 종목 및 거래대금 전체로 비교해 보세요.':gcFields.length?'선택한 골든크로스 조건을 만족하는 종목이 없습니다.':'과거 거래일을 선택한 다음 검색 버튼을 누르세요.'}</p><button onClick={()=>nav('search')}>검색 조건 열기</button></div>}
           </div>
