@@ -51,7 +51,7 @@
 .observed-price-mini{margin:0;min-width:0;padding:5px 0 2px;border-top:1px solid #dbe5f1}
 .observed-price-mini figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;font-size:11px;font-weight:650;color:#526780}
 .observed-price-mini figcaption small{font-size:10px;font-weight:400;color:#64758a}
-.observed-price-plot{width:100%;height:auto;max-height:120px;display:block;overflow:visible}
+.observed-price-plot{width:100%;height:auto;max-height:144px;display:block;overflow:visible}
 .observed-price-legend{display:flex;flex-wrap:wrap;gap:3px 8px;font-size:10px;color:#64758a;align-items:center}
 .observed-price-legend>span,.price-summary-extreme>span{display:flex;align-items:center;gap:4px}
 .observed-high-dot,.observed-low-dot,.observed-latest-dot{display:inline-block;width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#c44b3c}

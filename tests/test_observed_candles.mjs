@@ -43,3 +43,23 @@ test('sparse later ten-session window stays inside the plot without compressing 
  assert.equal(p.before,3);assert.equal(p.after,1);assert.equal(p.missing,9);
  assert.equal(p.candles.at(-1).offset,10);assert.ok(p.candles.at(-1).x<310);
 });
+
+
+test('date labels share the exact first, discovery and last actual candle centers',()=>{
+ for(const [before,n,missing] of [[1,0,[]],[1,1,[]],[2,3,[2]],[11,0,[]],[11,10,[]],[11,10,[2,3,4,5,6,7,8,9,10]]]){
+  const p=observedCandleWindow(day,base,today,prior.slice(-before),path(n,missing));
+  const expected=p.candles.filter((b,i)=>i===0||b.offset===0||i===p.candles.length-1);
+  assert.deepEqual(p.dateLabels.map(({day,x,discovery})=>({day,x,discovery})),expected.map(b=>({day:b.t,x:b.x,discovery:b.offset===0})));
+  assert.equal(new Set(p.dateLabels.map(l=>l.day)).size,p.dateLabels.length);
+  assert.equal(p.dateLabels.filter(l=>l.discovery).length,1);
+  assert.ok(p.dateLabels.every(l=>l.x>=20&&l.x<=300));
+  for(let i=0;i<p.dateLabels.length;i++)for(let j=i+1;j<p.dateLabels.length;j++)if(p.dateLabels[j].x-p.dateLabels[i].x<38)assert.notEqual(p.dateLabels[i].row,p.dateLabels[j].row);
+ }
+});
+test('rendered date labels consume the shared candle coordinates rather than fixed viewport edges',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../web/src/ObservedPriceMiniChart.tsx',import.meta.url),'utf8');
+ assert.match(source,/plot\.dateLabels\.map\(label=>/);
+ assert.match(source,/<text x=\{label\.x\} y=\{label\.row===0\?126:138\} textAnchor="middle"/);
+ assert.doesNotMatch(source,/plot\.(firstDay|lastDay)\.slice/);
+});
