@@ -50,8 +50,9 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
   }
  }
  if(!anchor)return null;
- // Aim for ten actual candles early; retain at least three prior bars when available.
- const priorCount=Math.max(3,9-after.length);
+ // Aim for ten session slots early; retain three prior bars when available.
+ // Missing later sessions stay blank and must not push candles outside the viewBox.
+ const priorCount=Math.max(3,9-afterSlots);
  const before=archived.slice(0,-1).slice(-priorCount);
  const bars=[...before.map((bar,i)=>({bar,offset:i-before.length})),{bar:anchor,offset:0},...after];
  const min=Math.min(baseline*.995,...bars.map(x=>x.bar.l));

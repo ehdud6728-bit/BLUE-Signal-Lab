@@ -37,3 +37,9 @@ test('large price discontinuity stops the optional candle path without synthesiz
  const p=path(3);p.bars[2]={...p.bars[2],o:200,h:205,l:199,c:202};
  assert.equal(observedCandleWindow(day,base,today,prior,p).after,1);
 });
+
+test('sparse later ten-session window stays inside the plot without compressing missing days',()=>{
+ const p=observedCandleWindow(day,base,today,prior,path(10,[1,2,3,4,5,6,7,8,9]));
+ assert.equal(p.before,3);assert.equal(p.after,1);assert.equal(p.missing,9);
+ assert.equal(p.candles.at(-1).offset,10);assert.ok(p.candles.at(-1).x<310);
+});
