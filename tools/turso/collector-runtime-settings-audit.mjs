@@ -11,6 +11,8 @@ export const FLAG_NAMES=Object.freeze([
   'TURSO_PROVISIONAL_QUOTES_ENABLED',
   'TURSO_PROVISIONAL_PAUSED',
   'TURSO_INSTANT_QUOTES_ENABLED',
+  'BLUE_KIS_TOKEN_WATCHDOG_ENABLED',
+  'BLUE_PROVISIONAL_WATCHDOG_ENABLED',
 ]);
 export const PILOT_NAMES=Object.freeze([
   'TURSO_MIRROR_PILOT_UNTIL_UTC',
@@ -65,11 +67,13 @@ export function summarizeWorkerSettings(payload){
   const pilot=Object.fromEntries(PILOT_NAMES.map(name=>[
     name,inspectPilot(singleBinding(bindings,name))
   ]));
+  const dispatch=singleBinding(bindings,'BLUE_PROVISIONAL_WATCHDOG_GITHUB_TOKEN');
+  const watchdog_dispatch_credential=!dispatch?'ABSENT':dispatch.type==='secret_text'?'SECRET_PRESENT_VALUE_UNKNOWN':'UNVERIFIED_TYPE';
   const mirror=flags.TURSO_MIRROR_ENABLED;
   const mirrorOffRisk=mirror==='TRUE'?'POTENTIAL_EXISTING_MIRROR_INTERRUPTION':
     mirror==='FALSE'?'MIRROR_ALREADY_CONFIGURED_OFF':'MIRROR_RUNTIME_UNVERIFIED';
   return {worker:WORKER,method:'GET_ONLY',database_queries:0,
-    flags,pilot,observability:summarizeObservability(payload.result.observability),mirror_off_deploy_risk:mirrorOffRisk,
+    flags,pilot,watchdog_dispatch_credential,observability:summarizeObservability(payload.result.observability),mirror_off_deploy_risk:mirrorOffRisk,
     advisory:'SETTINGS_METADATA_ONLY_NO_DEPLOY_AUTHORIZATION'};
 }
 
