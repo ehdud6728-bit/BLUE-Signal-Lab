@@ -1,0 +1,102 @@
+name: BLUE Stage5 Rhythm Forward Observation (READ ONLY)
+on:
+  workflow_run:
+    workflows: ["BLUE R10 Forward Risk Validation (READ ONLY)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/BLUE_rhythm_forward_v1.py'
+      - 'scripts/blue_rhythm_forward_prior.mjs'
+      - 'tests/test_rhythm_forward_v1.py'
+      - 'tests/test_rhythm_forward_prior.mjs'
+      - '.github/workflows/blue_rhythm_forward_v1.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: blue-rhythm-forward-v1-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas==2.3.3' 'numpy==2.2.6'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/test_rhythm_forward_prior.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_R10_FORWARD_EVIDENCE
+          path: input/r10
+          run-id: '46897693951'
+          github-token: ${{ github.token }}
+      - run: python -m unittest discover -s tests -p 'test_rhythm_forward_v1.py' -v
+  research:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve source and separate prior
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/blue_rhythm_forward_prior.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_R10_FORWARD_EVIDENCE
+          path: input/r10
+          run-id: ${{ steps.prior.outputs.source_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.prior_run != ''
+        with:
+          name: BLUE_RHYTHM_FORWARD_V1
+          path: input/prior
+          run-id: ${{ steps.prior.outputs.prior_run }}
+          github-token: ${{ github.token }}
+      - name: Check source target
+        id: target
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          s=json.loads(Path('input/r10/audit.json').read_text())
+          p=Path('input/prior/audit.json')
+          # Equal-day sources must still go through validation; skip only exact source ID already used.
+          ready=not p.exists() or json.loads(p.read_text())['source_run']!=s['run_id']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('ready='+str(ready).lower()+'\n')
+          PY
+      - uses: actions/setup-python@v5
+        if: steps.target.outputs.ready == 'true'
+        with:
+          python-version: '3.11'
+      - if: steps.target.outputs.ready == 'true'
+        run: pip install 'pandas==2.3.3' 'numpy==2.2.6'
+      - name: Capture frozen rhythm observations
+        if: steps.target.outputs.ready == 'true'
+        env:
+          SOURCE_RUN: ${{ steps.prior.outputs.source_run }}
+          PRIOR_RUN: ${{ steps.prior.outputs.prior_run }}
+        run: python scripts/BLUE_rhythm_forward_v1.py
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.target.outputs.ready == 'true'
+        with:
+          name: BLUE_RHYTHM_FORWARD_V1
+          path: output/rhythm-forward/
+          if-no-files-found: error
+          retention-days: 90
