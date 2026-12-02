@@ -32,3 +32,34 @@
 .price-summary-source summary{cursor:pointer}.price-summary-source small{display:block;font-size:11px;line-height:1.5;margin-top:3px}
 
 .price-summary-basis{font-size:10px;color:#64758a}
+
+/* Chronological extrema: preserve the current quote as the primary value. */
+.price-summary-grid>.price-summary-extremes{gap:6px}
+.price-summary-extreme{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.price-summary-extreme+.price-summary-extreme{border-top:1px solid #dbe5f1;padding-top:6px}
+.price-summary-extreme>span{font-size:11px;color:#526780}
+.price-summary-extreme>strong{font-size:clamp(15px,4.5vw,19px);font-weight:700;color:#40536b;font-variant-numeric:tabular-nums}
+.price-summary-extreme>b{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.price-summary-v11 .price-summary-extreme .r1593-delta{color:#52677f}
+.price-summary-same-day{font-size:10px;line-height:1.4;color:#64758a}
+
+/* Full-width sparse plot, compact numerical rows; no extra request. */
+.price-summary-v11 .price-summary-grid{grid-template-columns:minmax(0,1fr)}
+.price-summary-grid>.price-summary-latest{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px}
+.price-summary-latest>span,.price-summary-latest>small{grid-column:1/-1}
+.price-summary-latest>b{text-align:right;white-space:nowrap}
+.observed-price-mini{margin:0;min-width:0;padding:5px 0 2px;border-top:1px solid #dbe5f1}
+.observed-price-mini figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;font-size:11px;font-weight:650;color:#526780}
+.observed-price-mini figcaption small{font-size:10px;font-weight:400;color:#64758a}
+.observed-price-plot{width:100%;height:auto;max-height:120px;display:block;overflow:visible}
+.observed-price-legend{display:flex;flex-wrap:wrap;gap:3px 8px;font-size:10px;color:#64758a;align-items:center}
+.observed-price-legend>span,.price-summary-extreme>span{display:flex;align-items:center;gap:4px}
+.observed-high-dot,.observed-low-dot,.observed-latest-dot{display:inline-block;width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#c44b3c}
+.observed-low-dot{background:#296ab9}
+.observed-latest-dot{box-sizing:border-box;background:transparent;border:1.5px solid #173655}
+.price-summary-v11>.price-summary-extremes{display:grid;gap:4px}
+.price-summary-v11 .price-summary-extreme{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;column-gap:6px;row-gap:1px}
+.price-summary-v11 .price-summary-extreme>strong{font-size:13px;font-weight:700;text-align:right}
+.price-summary-v11 .price-summary-extreme>b{font-size:12px;white-space:nowrap;text-align:right}
+.price-summary-v11 .price-summary-extreme>small{grid-column:1/-1;font-size:10px;color:#64758a}
+@media(max-width:350px){.price-summary-v11 .price-summary-extreme{grid-template-columns:minmax(0,1fr) auto}.price-summary-v11 .price-summary-extreme>b{grid-column:2}.price-summary-v11 .price-summary-extreme>small{grid-column:1;grid-row:2}}

@@ -180,7 +180,7 @@ test('main search requests published KIS snapshot before missing EOD fast path',
   assert.match(web,/setRows\(live\.items\.map/);
   assert.doesNotMatch(web,/<TursoProvisionalPatterns\b/);
   assert.match(web,/className="stock-card"/);
-  assert.match(web,/r\.provisional\?'KIS 관측가':'종가'/);
+  assert.match(web,/r\.provisional\?'KIS 관측가':'발견일 종가'/);
   assert.match(web,/canBasket=\(r:Signal\)=>\(!r\.provisional\|\|/);
   assert.match(web,/kind:'KIS_PROVISIONAL',observedAt/);
   assert.match(web,/rows\.some\(r=>r\.provisional\)/);

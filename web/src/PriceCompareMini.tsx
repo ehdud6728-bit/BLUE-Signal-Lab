@@ -1,5 +1,7 @@
 import type {PriceCompare} from './price-compare';
 import {sourceName} from './price-compare';
+import {orderedObservedExtremes} from './observed-extremes';
+import ObservedPriceMiniChart from './ObservedPriceMiniChart';
 import './r1593-price-compare.css';
 
 const cash=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)&&n>0?n.toLocaleString('ko-KR')+'원':'—';
@@ -28,26 +30,32 @@ export const quoteWarning=(status:string|null|undefined,reason:string|null|undef
 export default function PriceCompareMini({data,baseline,loading=false,compact=false,onRequest,requesting=false,requestDisabled=false,requestLabel='↻ 시세 갱신'}: {data?:PriceCompare;baseline?:number|null;loading?:boolean;compact?:boolean;onRequest?:()=>void;requesting?:boolean;requestDisabled?:boolean;requestLabel?:string}){
  const hasLatest=typeof data?.latest_price==='number'&&data.latest_price>0&&!!data.latest_day;
  const sameDayLatest=hasLatest&&data!.latest_day===data!.day;
- const hasHigh=typeof data?.period_high==='number'&&data.period_high>0&&!!data.period_high_day;
  const kstParts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23',weekday:'short'}).formatToParts(new Date());
  const kst=Object.fromEntries(kstParts.map(x=>[x.type,x.value]));
  const today=`${kst.year}-${kst.month}-${kst.day}`;
+ const {rows:extremes,high,sameDay}=orderedObservedExtremes(data,today);
  // A saved quote from a prior date is not advertised as today's price.
  // Weekend or pre-open snapshots remain clearly dated without false stale alarms.
  const oldQuote=hasLatest&&['Mon','Tue','Wed','Thu','Fri'].includes(kst.weekday)&&Number(kst.hour)>=10&&String(data!.latest_day)<today;
  const showRequest=!!onRequest;
  const queueWarning=quoteWarning(data?.quote_status,data?.quote_error);
  const recentReturn=hasLatest&&!sameDayLatest?difference(data!.latest_price,baseline):null;
- const highReturn=hasHigh?difference(data!.period_high,baseline):null;
- const drawdown=hasLatest&&hasHigh&&data!.period_high!>=data!.latest_price!&&!sameDayLatest?difference(data!.latest_price,data!.period_high):null;
+ const drawdown=hasLatest&&high.price!==null&&high.price>=data!.latest_price!&&!sameDayLatest?difference(data!.latest_price,high.price):null;
  return <div className={'r1593-compare price-summary-v11'+(compact?' r1593-compare-compact':'')}>
   <small className="price-summary-basis">발견가 대비 수익률 · 저장 시세</small>
   <div className="price-summary-grid">
-   <div><span>최근 확인가</span><strong>{hasLatest?cash(data!.latest_price):'—'}</strong><b>{recentReturn??'—'}</b>
+   <div className="price-summary-latest"><span>최근 확인가</span><strong>{hasLatest?cash(data!.latest_price):'—'}</strong><b>{recentReturn??'—'}</b>
     <small>{hasLatest?data!.latest_day:loading?'조회 중':'미수집'}</small>
     {sameDayLatest&&<small>발견일 관측</small>}</div>
-   <div><span>기간 내 관측 최고가</span><strong>{hasHigh?cash(data!.period_high):'—'}</strong><b>{highReturn??'—'}</b>
-    <small>{hasHigh?data!.period_high_day:loading?'조회 중':'미확인'}{hasHigh&&!data!.high_complete?' · 부분':''}</small></div>
+  </div>
+  <ObservedPriceMiniChart data={data} baseline={baseline} today={today}/>
+  <div className="price-summary-extremes" aria-label="기간 내 관측 최고·최저가, 날짜순">
+    {extremes.map(x=><div className="price-summary-extreme" key={x.kind}>
+     <span><i className={x.kind==='high'?'observed-high-dot':'observed-low-dot'}/>관측 {x.kind==='high'?'최고가':'최저가'}</span>
+     <strong>{cash(x.price)}</strong><b>{difference(x.price,baseline)??'—'}</b>
+     <small>{x.day??(loading?'조회 중':'미확인')}{x.day&&!x.complete?' · 부분':''}</small>
+    </div>)}
+    {sameDay&&<small className="price-summary-same-day">동일일 · 장중 선후 미확인</small>}
   </div>
   <div className="price-summary-actions"><small>{drawdown?<>최고가 대비 {drawdown}</>:<>발견가 기준 수익률</>}</small>
    {showRequest&&<button type="button" className="r1596-inline-request" disabled={requestDisabled||requesting} onClick={e=>{e.stopPropagation();onRequest?.();}} onKeyDown={e=>e.stopPropagation()}>{requesting?'확인 중…':requestLabel}</button>}
@@ -56,7 +64,8 @@ export default function PriceCompareMini({data,baseline,loading=false,compact=fa
   {queueWarning&&<small className="r1596-stale">{queueWarning}</small>}
   <details className="price-summary-source" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>시세 출처 · 확인 범위</summary>
    <small>{hasLatest?<>{data!.latest_day} · {sourceName(data!.latest_source)}{data!.latest_market?' · '+(data!.latest_market==='J'?'KRX':data!.latest_market==='NX'?'NXT':data!.latest_market):''}{data!.latest_at?' · 수집 '+received(data!.latest_at):''}{sameDayLatest?' · 검색일 당일 관측 (이후 수익률 아님)':''}</>:loading?'저장 시세 조회 중':data?.status==='NO_LATER_PRICE'?'검색일 이후 검증된 시세 없음':'후속 시세 미수집'}</small>
-   <small>{hasHigh?<>{data!.period_high_day} · {sourceName(data!.period_high_source)} · {data!.high_complete?'저장된 전 기간 확인':'확인된 구간만'}{data!.high_coverage_to?' ('+data!.high_coverage_to+'까지)':''}</>:loading?'고가 조회 중':'기간 고가 미확인'}</small>
+   {extremes.map(x=><small key={x.kind}>{x.kind==='high'?'최고가':'최저가'}: {x.day?<>{x.day} · {sourceName(x.source)} · {x.complete?'저장된 전 기간 확인':'확인된 구간만'}{x.from||x.to?' ('+(x.from??'시작 미확인')+'~'+(x.to??'종료 미확인')+')':''}</>:loading?'조회 중':'미확인'}</small>)}
+   {sameDay&&<small>최고·최저가 관측일이 같아 장중 발생 순서는 확인되지 않습니다.</small>}
    <small>저장 시세 · 실시간 체결가 아님</small>
   </details>
  </div>;
