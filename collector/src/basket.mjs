@@ -34,7 +34,7 @@ export function mergeDaily(prev,rows){
  }
  return {highest_price:top,highest_day:topDay,recent_close:close,recent_day:closeDay};
 }
-export async function dailyCandles(env,token,code,start,end,fetchFn=fetch){
+export async function dailyCandles(env,token,code,start,end,fetchFn=(input,init)=>globalThis.fetch(input,init)){
  const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice',BASE);
  for(const [k,v] of Object.entries({FID_COND_MRKT_DIV_CODE:'J',FID_INPUT_ISCD:code,
   FID_INPUT_DATE_1:dayQuery(start),FID_INPUT_DATE_2:dayQuery(end),

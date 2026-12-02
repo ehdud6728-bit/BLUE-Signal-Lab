@@ -4,6 +4,7 @@
  */
 import {createClient} from '@libsql/client/web';
 import {publicationGate} from './provisional-publication-gate.mjs';
+import {workerFetch,safeTransportFailure} from './request-budget.mjs';
 const API='https://api.github.com/repos/ehdud6728-bit/BLUE-Signal-Lab/actions/workflows/blue_provisional_pattern_publish.yml';
 const ACTIVE=['queued','in_progress','waiting','requested','pending'];
 const MINUTE=60000, COOLDOWN=30*MINUTE, STALE=40*MINUTE;
@@ -36,7 +37,7 @@ export async function runProvisionalWatchdog(env,now=new Date(),deps={}){
   const stamp=now.toISOString(),next=new Date(now.getTime()+COOLDOWN).toISOString();
   const claim=await db.execute({sql:'INSERT INTO blue_provisional_watchdog_v1 (trade_day,next_attempt_utc,attempts) VALUES (?,?,1) ON CONFLICT(trade_day) DO UPDATE SET next_attempt_utc=excluded.next_attempt_utc,attempts=blue_provisional_watchdog_v1.attempts+1 WHERE blue_provisional_watchdog_v1.next_attempt_utc<=? AND blue_provisional_watchdog_v1.attempts<24',args:[g.day,next,stamp]});
   if(claim.rowsAffected!==1)return {status:'COOLDOWN_OR_DAILY_CAP'};
-  const request=deps.fetchFn||fetch;
+  const request=deps.fetchFn||workerFetch;
   const headers={authorization:'Bearer '+token,accept:'application/vnd.github+json','content-type':'application/json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'blue-provisional-watchdog'};
   for(const status of ACTIVE){
    const r=await request(API+'/runs?status='+status+'&per_page=1',{method:'GET',headers,signal:AbortSignal.timeout(10000)});
@@ -51,6 +52,6 @@ export async function runProvisionalWatchdog(env,now=new Date(),deps={}){
   const r=await request(API+'/dispatches',{method:'POST',headers,body:JSON.stringify({ref:'main',inputs:{mode:'recovery'}}),signal:AbortSignal.timeout(10000)});
   // GitHub can accept a request while the response is lost. Do not retry here.
   return r.status===204||r.status===200?{status:'DISPATCH_ACCEPTED',day:g.day}:{status:'DISPATCH_REJECTED',http:r.status};
- }catch{return {status:'WATCHDOG_UNAVAILABLE'};}
+ }catch(error){const code=safeTransportFailure(error);return {status:'WATCHDOG_UNAVAILABLE',...(code==='UNCLASSIFIED'?{}:{code})};}
  finally{db.close();}
 }

@@ -151,7 +151,7 @@ export function parseQuote(candidate, market, phase, json, received, day){
     exchange_tick_time_verified:false,market_phase_verified:false,
     source:'KIS_REST_INQUIRE_PRICE',research_only:true};
 }
-export async function getKisQuote(env, token, market, code,fetchFn=fetch){
+export async function getKisQuote(env, token, market, code,fetchFn=(input,init)=>globalThis.fetch(input,init)){
   const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-price',KIS_BASE);
   url.searchParams.set('FID_COND_MRKT_DIV_CODE',market);
   url.searchParams.set('FID_INPUT_ISCD',code);
@@ -173,7 +173,7 @@ export async function getKisQuote(env, token, market, code,fetchFn=fetch){
  * must never infer today's date from a stale current-price response.
  * Return the same validated quote shape used by parseQuote, not an EOD audit.
  */
-export async function getKisDailyQuote(env,token,market,code,day,fetchFn=fetch){
+export async function getKisDailyQuote(env,token,market,code,day,fetchFn=(input,init)=>globalThis.fetch(input,init)){
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(day)||market!=='J'||!/^[0-9A-Z]{6}$/.test(code))
     throw Error('KIS_DAILY_INPUT_INVALID');
   const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-daily-price',KIS_BASE);
@@ -204,7 +204,7 @@ export async function getKisDailyQuote(env,token,market,code,day,fetchFn=fetch){
     }};
   }finally{clearTimeout(abort);}
 }
-export async function getKisChartDailyQuote(env,token,market,code,day,fetchFn=fetch){
+export async function getKisChartDailyQuote(env,token,market,code,day,fetchFn=(input,init)=>globalThis.fetch(input,init)){
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(day)||market!=='J'||!/^[0-9A-Z]{6}$/.test(code))
     throw Error('KIS_DAILY_INPUT_INVALID');
   const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice',KIS_BASE);

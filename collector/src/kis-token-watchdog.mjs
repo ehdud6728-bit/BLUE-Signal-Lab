@@ -3,6 +3,7 @@
  */
 import {createClient} from '@libsql/client/web';
 import {vaultScope} from './core.mjs';
+import {workerFetch,safeTransportFailure} from './request-budget.mjs';
 const API='https://api.github.com/repos/ehdud6728-bit/BLUE-Signal-Lab/actions/workflows/blue_turso_kis_token_steward.yml';
 const MIN=60000,HOUR=60*MIN,ACTIVE=['queued','in_progress','waiting','requested','pending'];
 export function renewalGate(row,ledger,now){
@@ -35,7 +36,7 @@ export async function runTokenWatchdog(env,now=new Date(),deps={}){
   const stamp=now.toISOString(),next=new Date(now.getTime()+15*MIN).toISOString();
   const claim=await db.execute({sql:'INSERT INTO blue_kis_token_watchdog_v1(scope,next_attempt_utc) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET next_attempt_utc=excluded.next_attempt_utc WHERE blue_kis_token_watchdog_v1.next_attempt_utc<=?',args:[scope,next,stamp]});
   if(claim.rowsAffected!==1)return {status:'COOLDOWN'};
-  const request=deps.fetchFn||fetch,headers={authorization:'Bearer '+token,accept:'application/vnd.github+json','content-type':'application/json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'blue-kis-token-watchdog'};
+  const request=deps.fetchFn||workerFetch,headers={authorization:'Bearer '+token,accept:'application/vnd.github+json','content-type':'application/json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'blue-kis-token-watchdog'};
   for(const state of ACTIVE){
    const r=await request(API+'/runs?status='+state+'&per_page=1',{headers,signal:AbortSignal.timeout(8000)});
    if(!r.ok)return {status:'GITHUB_LIST_FAILED',http:r.status};
@@ -47,5 +48,5 @@ export async function runTokenWatchdog(env,now=new Date(),deps={}){
   if(!['DUE','DUE_RETRY'].includes(second))return {status:'NO_LONGER_DUE',gate:second};
   const r=await request(API+'/dispatches',{method:'POST',headers,body:JSON.stringify({ref:'main',inputs:{mode:'issue',confirm_cutover:'blue-turso-kis-cutover',allow_early_cutover:'false'}}),signal:AbortSignal.timeout(8000)});
   return {status:r.status===204||r.status===200?'DISPATCH_ACCEPTED':'DISPATCH_REJECTED',http:r.status};
- }catch{return {status:'WATCHDOG_UNAVAILABLE'}}finally{db.close()}
+ }catch(error){const code=safeTransportFailure(error);return {status:'WATCHDOG_UNAVAILABLE',...(code==='UNCLASSIFIED'?{}:{code})};}finally{db.close()}
 }
