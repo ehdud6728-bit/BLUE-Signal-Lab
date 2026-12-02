@@ -1,5 +1,5 @@
 """Append verified EOD sessions to frozen R10 cohort; research only."""
-import json, os, shutil, contextlib, io
+import json, os, shutil, contextlib, io, subprocess, tempfile
 from pathlib import Path
 from datetime import datetime, date, time
 from zoneinfo import ZoneInfo
@@ -8,7 +8,7 @@ import numpy as np
 from BLUE_wave_r10_forward import START, BASE, SIGNAL_COLS, scan, outcomes, summary, sha
 from BLUE_wave_r8_cohort import canonical, COLS
 from market_scan import normalise
-from market_scan_r11 import pykrx_verified_day, openapi_verified_day, selected_provider, SourcePending
+from turso_history_replay_source import load_verified_day
 
 OUT=Path('output/r10-forward')
 BASE_HASHES={
@@ -25,6 +25,29 @@ def check_file(p,h):
 def read(p):
     return pd.read_csv(p,dtype={'code':str},float_precision='round_trip')
 def now(): return datetime.now(KST)
+def read_saved_eod_days(days, target, *, export=None):
+    """Use the original archived KRX bytes, never substitute another day."""
+    require(isinstance(days,list) and bool(days) and days==sorted(set(days))
+            and days[-1]==target,'R10_INVALID_EOD_DATES')
+    def invoke(root,reference,required):
+        script=Path(__file__).resolve().parents[1]/'tools/turso/provisional-reference-export.mjs'
+        subprocess.run(['node',str(script),str(root),reference,*required],check=True,timeout=180)
+    result=[]
+    with tempfile.TemporaryDirectory(prefix='blue-r10-reference-') as tmp:
+        root=Path(tmp)
+        (export or invoke)(root,target,days)
+        for day in days:
+            directory=root/day
+            raw,source=load_verified_day(directory,date.fromisoformat(day))
+            manifest=json.loads((directory/'manifest.json').read_text())
+            require(manifest['start_day']==day and manifest['end_day']==day
+                    and len(manifest['days'])==1 and manifest['days'][0]['day']==day
+                    and manifest['total_rows']==len(raw),'R10_EOD_MANIFEST_SCOPE')
+            z=canonical(normalise(raw))
+            require(set(z.date)=={day} and len(z)==len(raw) and len(z)>=1700,'INCOMPLETE_EOD')
+            result.append((day,z,source,manifest['data_sha256']))
+    return result
+
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
     audit={'status':'STARTED','writes_to_db':0,'frozen_start':START}
@@ -87,21 +110,12 @@ def main():
             old=ix0[ix0.date.eq('2026-11-30')].sort_values('market').reset_index(drop=True)
             new=newix[newix.date.eq('2026-11-30')].sort_values('market').reset_index(drop=True)
             pd.testing.assert_frame_equal(old,new,check_dtype=False)
-        key=os.getenv('KRX_AUTH_KEY','').strip()
-        account=bool((os.getenv('KRX_DATA_ID') or os.getenv('KRX_ID')) and (os.getenv('KRX_DATA_PW') or os.getenv('KRX_PW')))
-        provider=selected_provider('auto',key,account)
         additions=[];source=[]
-        for day in newdays:
-            try:
-                raw=pykrx_verified_day(date.fromisoformat(day)) if provider=='pykrx' else openapi_verified_day(date.fromisoformat(day),key)
-                used=provider
-            except SourcePending:
-                if provider!='pykrx' or not key:raise
-                raw=openapi_verified_day(date.fromisoformat(day),key);used='openapi_exact_fallback'
-            z=canonical(normalise(raw))
-            require(set(z.date)=={day} and len(z)>=1700,'INCOMPLETE_EOD')
+        for day,z,used,digest in read_saved_eod_days(newdays,last_target):
             additions.append(z[z.code.isin(codes)])
-            source.append({'day':day,'provider':used,'market_rows':len(z),'cohort_rows':len(additions[-1]),'missing_codes':sorted(codes-set(additions[-1].code))})
+            source.append({'day':day,'provider':used,'origin':'IMMUTABLE_TURSO_KRX_EOD_READBACK_HASH_EQUAL',
+                           'day_sha256':digest,'market_rows':len(z),'cohort_rows':len(additions[-1]),
+                           'missing_codes':sorted(codes-set(additions[-1].code))})
         ext=canonical(pd.concat([ext,*additions],ignore_index=True))
         require(ext.date.gt(BASE).all() and set(ext.code)<=codes,'EXTENSION_INVALID')
         iex=pd.concat([iex,newix[newix.date.gt(basecal[-1])]],ignore_index=True)
