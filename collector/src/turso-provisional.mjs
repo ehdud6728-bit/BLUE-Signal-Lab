@@ -90,6 +90,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
   const authToken=String(env.TURSO_AUTH_TOKEN||'').trim();
   if(!/^(libsql|https):\/\//.test(url)||!authToken)return {status:'TURSO_NOT_CONFIGURED'};
   const client=(deps.clientFactory||createClient)({url,authToken,intMode:'string'});
+  let stage='CURRENT_EOD_AUDIT';
   try{
     // An independently audited same-day KRX EOD wins after the market closes.
     // If absent or incomplete, KIS observations remain provisional through 22:00.
@@ -106,6 +107,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
           return {status:'VERIFIED_EOD_ALREADY_AVAILABLE',trade_day:kst.date};
       }
     }
+    stage='REFERENCE_AUDIT';
     const latest=await client.execute({sql:`SELECT trade_day,row_count
       FROM blue_eod_ingest_audit_v1
       WHERE trade_day<? AND row_count>=1700
@@ -119,6 +121,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     if(age<1||age>MAX_REFERENCE_AGE_DAYS)return {status:'STALE_EOD_REFERENCE',asof:day};
     const count=await client.execute({sql:'SELECT COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day=?',args:[day]});
     if(Number(count.rows?.[0]?.n)!==expected)return {status:'INCOMPLETE_EOD_REFERENCE',asof:day};
+    stage='PACING_READ';
     let batchCap=PILOT_PAGE;
     if(mode==='FULL'){
       await client.execute(`CREATE TABLE IF NOT EXISTS blue_kis_provisional_pacing_v1 (
@@ -137,6 +140,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
           retry_after_utc:String(state.cooldown_until_utc)};
       }else batchCap=FULL_START;
     }
+    stage='UNIVERSE_READ';
     const pageWidth=mode==='FULL'?FULL_PAGE:PILOT_PAGE;
     const pages=Math.ceil(expected/pageWidth);
     const minute=Math.floor((kst.seconds-9*3600)/60);
@@ -170,6 +174,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         marketRows=marketRows.slice(offset).concat(marketRows.slice(0,offset));
       }
     }
+    stage='OPTIONAL_PRIORITY';
     // Every fifth minute, refresh a few recently audited pattern candidates
     // before the rotating market sweep. Never use unaudited/D1 candidates.
     let priority=[];
@@ -230,6 +235,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         tracking = [];
       }
     }
+    stage='SELECTION';
     const seen=new Set();
     const selected={rows:[...tracking,...priority,...marketRows].filter(row=>{
       const code=String(row.code||'');
@@ -237,9 +243,11 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     }).slice(0,batchCap)};
     if(!selected.rows?.length)return {status:'EMPTY_PAGE',asof:day,page};
     // Unlike the shared research collector, this path never reads D1 backup.
+    stage='TOKEN_READ';
     const found=deps.token?{status:'READY',token:await deps.token(client,env,now)}:
       await tursoDirectCachedToken(client,env,now);
     if(!found.token)return {status:found.status==='READY'?'TURSO_TOKEN_MISSING':found.status,asof:day};
+    stage='QUOTE_COLLECTION';
     const quotes=[];let rejected=0,previous=0,rateLimited=false,cutoffReached=false;let turnoverValid=0,turnoverMissing=0;
     // Keep the original phase and trade day. A cron batch can cross a boundary
     // while pacing or awaiting an HTTP response; never label the next phase
@@ -293,6 +301,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         }
       }
     }
+    stage='PACING_WRITE';
     if(mode==='FULL'){
       const nextCap=rateLimited?Math.max(FULL_MIN,Math.floor(batchCap/2)):
         cutoffReached||rejected>selected.rows.length/2?batchCap:Math.min(FULL_PAGE,batchCap+5);
@@ -306,6 +315,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     if(!quotes.length)return {status:rateLimited?'KIS_RATE_LIMIT_BACKOFF':cutoffReached?'COLLECTION_WINDOW_ENDED':'NO_VALID_QUOTES',asof:day,page,
       attempted:previous,rejected,rate_limited:rateLimited,window_ended:cutoffReached,reasons};
     // No confirmed EOD/research/audit table is modified by these statements.
+    stage='PROVISIONAL_SCHEMA';
     await client.execute(`CREATE TABLE IF NOT EXISTS blue_kis_provisional_daily_v1 (
       trade_day TEXT NOT NULL,code TEXT NOT NULL,market TEXT NOT NULL,
       name TEXT NOT NULL,open INTEGER NOT NULL,high INTEGER NOT NULL,
@@ -313,10 +323,27 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       reference_day TEXT NOT NULL,observed_at_utc TEXT NOT NULL,
       date_basis TEXT NOT NULL,source TEXT NOT NULL,
       PRIMARY KEY(trade_day,code))`);
-    await client.batch(provisionalStatements(quotes),'write');
+    stage='BATCH_BUILD';
+    const statements=provisionalStatements(quotes);
+    stage='BATCH_WRITE';
+    await client.batch(statements,'write');
     return {status:rateLimited?'SAVED_WITH_KIS_COOLDOWN':'SAVED',mode,asof:day,trade_day:kst.date,
       phase:afterClose?'KRX_POST_CLOSE':'KRX_REGULAR',sweep_mode:sweepMode,
       page,pages,attempted:previous,saved:quotes.length,rejected,
       rate_limited:rateLimited,window_ended:cutoffReached,batch_cap:batchCap,turnover_valid:turnoverValid,turnover_missing:turnoverMissing,reasons};
+  }catch(error){
+    // Allowlisted codes only: no error message, SQL, URL, token or quote payload.
+    const allowed=new Set(['SQLITE_BUSY','SQLITE_LOCKED','SQLITE_ERROR','SQLITE_CONSTRAINT',
+      'SQLITE_CONSTRAINT_NOTNULL','SQLITE_CONSTRAINT_UNIQUE','SQLITE_CONSTRAINT_PRIMARYKEY',
+      'SQLITE_CONSTRAINT_CHECK','SQLITE_FULL','SQLITE_READONLY','SQLITE_INTERRUPT',
+      'SQLITE_IOERR','SQLITE_CORRUPT','SQLITE_TOOBIG','SQLITE_AUTH','SQLITE_MISMATCH',
+      'SQLITE_SCHEMA','HRANA_PROTO_ERROR','HRANA_HTTP_ERROR','SERVER_ERROR','TRANSACTION_CLOSED',
+      'CLIENT_CLOSED','REQUEST_TIMEOUT','HTTP_ERROR','FETCH_ERROR','NETWORK_ERROR']);
+    const internal=new Set(['INVALID_PROVISIONAL_SWEEP','INVALID_PROVISIONAL_QUOTE',
+      'TURSO_MIRROR_EMPTY_BATCH','TURSO_MIRROR_INVALID_QUOTE','TURSO_MIRROR_DUPLICATE_KEY']);
+    const code=allowed.has(error?.code)?error.code:
+      internal.has(error?.message)?error.message:'UNCLASSIFIED';
+    try{deps.onFailure?.({stage,code});}catch{/* Diagnostics cannot replace the original error. */}
+    throw error;
   }finally{client.close();}
 }
