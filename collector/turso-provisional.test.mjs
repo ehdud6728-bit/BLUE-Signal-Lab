@@ -455,3 +455,25 @@ test('whole-market sweep recovers skipped pages and prioritizes missing current-
   assert.equal(state.batches.length,2);
  }finally{sqlite.close();}
 });
+
+test('provisional failure reports bounded stage/code, preserves rejection and closes client',async()=>{
+  const {db,state}=mockDb(); const reports=[];
+  const failure=Object.assign(Error('sensitive simulated URL and token'),{code:'SQLITE_BUSY'});
+  db.batch=async()=>{throw failure;};
+  await assert.rejects(()=>collectTursoProvisional(env(),NOW,deps(db,{
+    onFailure:r=>reports.push(r)
+  })),e=>e===failure);
+  assert.deepEqual(reports,[{stage:'BATCH_WRITE',code:'SQLITE_BUSY'}]);
+  assert.equal(state.closed,true);
+});
+
+test('unknown diagnostic details cannot leak even when observer throws',async()=>{
+  const {db,state}=mockDb();const reports=[];
+  const failure=Object.assign(Error('simulated-secret'),{code:'simulated-secret'});
+  db.execute=async()=>{throw failure;};
+  await assert.rejects(()=>collectTursoProvisional(env(),NOW,deps(db,{
+    onFailure:r=>{reports.push(r);throw Error('observer error');}
+  })),e=>e===failure);
+  assert.deepEqual(reports,[{stage:'REFERENCE_AUDIT',code:'UNCLASSIFIED'}]);
+  assert.equal(state.closed,true);
+});

@@ -27,7 +27,9 @@ export default {
     // The full-market provisional pass has priority over the older research
     // candidates collector: never run two independent KIS polling loops.
     if(tursoProvisionalMode(env,directNow)!=='OFF'){
-      ctx.waitUntil(collectTursoProvisional(env,directNow)
+      ctx.waitUntil(collectTursoProvisional(env,directNow,{
+        onFailure:({stage,code})=>console.warn('BLUE_TURSO_PROVISIONAL_FAILURE_STAGE stage='+stage+' code='+code)
+      })
         .then(result=>console.log('BLUE_TURSO_PROVISIONAL status='+result.status+
           ' phase='+(result.phase||'NONE')+
           ' sweep='+(result.sweep_mode||'NONE')+
