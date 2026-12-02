@@ -109,13 +109,13 @@ test('observability metadata is whitelisted and absent settings remain unknown',
  assert.equal(c.observability.logs_head_sampling_rate,null);
 });
 
-test('collector source persists diagnostic logs without changing schedule or collection flags',()=>{
+test('collector source retains every-minute market collection and separate five-minute watchdog with diagnostic logs',()=>{
  const cfg=JSON.parse(readFileSync(new URL('../../collector/wrangler.jsonc',import.meta.url),'utf8'));
  assert.equal(cfg.observability.enabled,true);
  assert.equal(cfg.observability.logs.enabled,true);
  assert.equal(cfg.observability.logs.invocation_logs,true);
  assert.equal(cfg.observability.logs.head_sampling_rate,1);
- assert.deepEqual(cfg.triggers.crons,['* * * * *']);
+ assert.deepEqual(cfg.triggers.crons,['* * * * *','*/5 * * * *']);
  assert.equal(cfg.vars.COLLECTOR_ENABLED,'true');
  assert.equal(cfg.vars.TURSO_PROVISIONAL_QUOTES_ENABLED,'true');
  assert.equal(cfg.vars.TURSO_MIRROR_ENABLED,'false');

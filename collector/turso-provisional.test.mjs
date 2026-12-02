@@ -559,3 +559,20 @@ test('watchdog and market schedules are distinct, control does not invoke market
     {waitUntil:p=>waits.push(p)});
   assert.equal(waits.length,1);await Promise.all(waits);
 });
+
+test('installed libsql HTTP transport actually uses the invocation budget custom fetch',async()=>{
+  const {createClient}=await import('@libsql/client/http');
+  let calls=0;
+  const budget=createExternalRequestBudget({limit:8,reserve:2,fetchFn:async(_input,init)=>{
+    calls++;
+    assert.equal(init.redirect,'error');
+    throw Error('SIMULATED_TRANSPORT_FAILURE_NO_NETWORK');
+  }});
+  const client=createClient({url:'https://fixture.invalid',authToken:'fixture',fetch:budget.normal});
+  try{
+    await assert.rejects(()=>client.execute('SELECT 1'));
+    assert.ok(calls>0,'SDK must use the injected fetch');
+    assert.equal(budget.stats().spent,calls);
+    assert.ok(calls<=6);
+  }finally{client.close();}
+});

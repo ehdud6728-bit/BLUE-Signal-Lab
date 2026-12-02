@@ -7,6 +7,8 @@ on:
       - 'collector/src/core.mjs'
       - 'collector/test/core.test.mjs'
       - 'collector/src/turso-provisional.mjs'
+      - 'collector/src/request-budget.mjs'
+      - 'collector/src/basket.mjs'
       - 'tools/turso/provisional-fallback-gate.mjs'
       - 'tools/turso/provisional-fallback-gate.test.mjs'
       - '.github/workflows/blue_turso_daily_verified_eod_auto.yml'
