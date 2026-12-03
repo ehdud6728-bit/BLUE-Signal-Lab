@@ -44,3 +44,32 @@ test('actual SQLite append, hash readback and immutable sequence conflict; inspe
   db.exec("UPDATE blue_ai_paper_events_v1 SET payload_sha256='bad'");await assert.rejects(latestStates(client,[code]),/HASH/);
  }finally{db.close()}
 });
+
+test('closed trade frozen even when later price integrity review; open review is not marked as a gain',()=>{
+ let s=observe(initial(code),q(30,10000),now(30)).state;s=d(s,'ENTER',31,30);s=observe(s,q(32,10200),now(32)).state;
+ assert.equal(scores(observe(s,q(33,18000),now(33)).state).net,null);
+ s=observe(s,q(60,11000),now(60)).state;s=d(s,'EXIT',61,60);s=observe(s,q(62,11000),now(62)).state;
+ const later=observe(s,q(63,20000),now(63)).state;
+ assert.equal(later.status,'CLOSED');assert.equal(scores(later).net,scores(s).net);assert.equal(scores(later).postExitHigh,null);assert.equal(summarize([later]).closed,1);
+});
+test('runner end-to-end: real SQLite raw and history join, 250 audited bars, mock model, earliest later price',async()=>{
+ const db=new DatabaseSync(':memory:'),client={async execute(q){const p=db.prepare(q.sql);return /^(SELECT|WITH)/.test(q.sql)?{rows:p.all(...q.args)}:{rows:[],rowsAffected:Number(p.run(...q.args).changes)}}};
+ try{
+ db.exec('CREATE TABLE blue_tracking_roster_v1(owner TEXT,revision INT,roster_json TEXT);CREATE TABLE blue_kis_live_quotes_r141(trade_date TEXT,code TEXT,market TEXT,received_at_utc TEXT,payload_json TEXT);CREATE TABLE blue_kis_live_history_r141(trade_date TEXT,code TEXT,market TEXT,received_at_utc TEXT,price INT,volume INT,phase TEXT);CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT,row_count INT);CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,market TEXT,open INT,high INT,low INT,close INT,volume INT,amount INT)');
+ db.prepare('INSERT INTO blue_tracking_roster_v1 VALUES(?,?,?)').run('a'.repeat(64),1,JSON.stringify([{code,precise:true}]));
+ const days=Array.from({length:250},(_,i)=>new Date(Date.parse('2026-12-02T00:00:00Z')-(249-i)*86400000).toISOString().slice(0,10));
+ for(let i=0;i<days.length;i++){const c=10000+[0,20,40,60,80,60,40,20][i%8];db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES(?,?)').run(days[i],2650);db.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?,?,?)').run(days[i],code,'KOSPI',c,c+100,c-100,c,1000,10000000)}
+ const store=(m,price,latest=true)=>{const x=q(m,price);db.prepare('INSERT INTO blue_kis_live_history_r141 VALUES(?,?,?,?,?,?,?)').run(day,code,'J',x.at,price,1000,'KRX_REGULAR');
+ if(latest){db.exec('DELETE FROM blue_kis_live_quotes_r141');const p={code,trade_date_kst:day,received_at_utc:x.at,price,accumulated_volume:1000,open:10000,high:Math.max(10300,price),low:9800,market:'J',source:'KIS_REST_INQUIRE_PRICE',phase:'KRX_REGULAR',research_only:true,provisional_status:'IN_PROGRESS',provisional_date_basis:'KIS_REPORTED_TRADE_DATE',reported_trade_date:'20261203',eod_asof:'2026-12-02'};db.prepare('INSERT INTO blue_kis_live_quotes_r141 VALUES(?,?,?,?,?)').run(day,code,'J',x.at,JSON.stringify(p))}};
+ store(32,10000);
+ const provider=async()=>new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({decisions:[decision('ENTER')]})}]}}]}));
+ const inspect=await run(client,{now:new Date(at(33)),key:'fixture'});assert.equal(inspect.history_ready,1);assert.equal(inspect.writes,0);
+ const first=await run(client,{apply:true,now:new Date(at(33)),clock:()=>now(33),key:'fixture',runId:'1',fetchFn:provider});assert.equal(first.decisions,1);
+ assert.equal((await latestStates(client,[code])).get(code).state.entry,null);
+ store(34,10100,false);store(35,10200,true);
+ const second=await run(client,{apply:true,now:new Date(at(36)),clock:()=>now(36),key:'fixture',runId:'2',fetchFn:async()=>{throw Error('DUPLICATE_PROVIDER')}});
+ assert.equal(second.fills,1);assert.equal(second.ai_calls,0);
+ const s=(await latestStates(client,[code])).get(code).state;
+ assert.equal(s.entry.price,10100);assert.equal(s.last.price,10200);assert.equal(s.entry.at,at(34));
+ }finally{db.close()}
+});

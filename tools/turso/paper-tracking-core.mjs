@@ -30,10 +30,10 @@ export function initial(code){
 }
 const netFactor=x=>x*(1-COST)/(1+COST);
 export function scores(s){
- const marked=s.exit?.price??s.last?.price,ratio=s.entry&&marked?marked/s.entry.price:null;
+ const invalid=s.review&&s.status!=='CLOSED',marked=invalid?null:s.exit?.price??s.last?.price,ratio=s.entry&&marked?marked/s.entry.price:null;
  const gross=ratio===null?null:100*(s.grossCash+s.remaining*ratio-1);
  const net=ratio===null?null:100*(s.netCash+s.remaining*netFactor(ratio)-1);
- return {gross,net,entryHold:ratio===null?null:100*(netFactor(ratio)-1),firstHold:s.first&&marked?100*(netFactor(marked/s.first.price)-1):null,mdd:s.entry?100*s.mdd:null,postExitHigh:s.exit&&s.postExitHigh!==null?100*(s.postExitHigh/s.exit.price-1):null,postExitLow:s.exit&&s.postExitLow!==null?100*(s.postExitLow/s.exit.price-1):null};
+ return {gross,net,entryHold:ratio===null?null:100*(netFactor(ratio)-1),firstHold:s.first&&marked?100*(netFactor(marked/s.first.price)-1):null,mdd:s.entry&&!invalid?100*s.mdd:null,postExitHigh:s.exit&&!s.review&&s.postExitHigh!==null?100*(s.postExitHigh/s.exit.price-1):null,postExitLow:s.exit&&!s.review&&s.postExitLow!==null?100*(s.postExitLow/s.exit.price-1):null};
 }
 const copy=s=>JSON.parse(JSON.stringify(s));
 export function observe(old,q,now){
@@ -41,7 +41,7 @@ export function observe(old,q,now){
  if(old.last&&Date.parse(q.at)<=Date.parse(old.last.at))return null;
  const s=copy(old),events=[];
  // Adjacent observed-price jump is a conservative integrity hold, not a stop rule.
- if(s.last&&Math.abs(q.price/s.last.price-1)>=.4&&!s.review){s.review='PRICE_DISCONTINUITY_REVIEW';s.pending=null;s.status='REVIEW';events.push('REVIEW')}
+ if(s.last&&Math.abs(q.price/s.last.price-1)>=.4&&!s.review){s.review=s.status==='CLOSED'?'POST_EXIT_PRICE_DISCONTINUITY':'PRICE_DISCONTINUITY_REVIEW';s.pending=null;if(s.status!=='CLOSED')s.status='REVIEW';events.push('PRICE_DISCONTINUITY_REVIEW')}
  s.last=q;
  if(s.review)return {state:s,events};
  if(!s.first)s.first=q;
@@ -89,6 +89,7 @@ export function decide(old,d,slot,issued,model,refs){
  return s;
 }
 export function summarize(states){
- const done=states.filter(s=>s.status==='CLOSED'&&!s.review).map(scores),a=done.map(x=>x.net).sort((a,b)=>a-b),gain=a.filter(x=>x>0),loss=a.filter(x=>x<0),sum=v=>v.reduce((s,x)=>s+x,0),mean=v=>v.length?sum(v)/v.length:null;
- return {tracked:states.length,watch:states.filter(s=>s.status==='WATCH').length,open:states.filter(s=>s.status==='OPEN').length,closed:a.length,review:states.filter(s=>s.status==='REVIEW').length,pending:states.filter(s=>s.pending).length,winRate:a.length?100*gain.length/a.length:null,mean:mean(a),median:a.length?(a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2:null,payoff:gain.length&&loss.length?mean(gain)/-mean(loss):null,pf:loss.length?sum(gain)/-sum(loss):null,meanEntryHold:mean(done.map(x=>x.entryHold)),meanFirstHold:mean(done.map(x=>x.firstHold)),meanPairedDelta:mean(done.map(x=>x.net-x.entryHold))};
+ const done=states.filter(s=>s.status==='CLOSED').map(scores),a=done.map(x=>x.net).sort((a,b)=>a-b),gain=a.filter(x=>x>0),loss=a.filter(x=>x<0),sum=v=>v.reduce((s,x)=>s+x,0),mean=v=>v.length?sum(v)/v.length:null;
+ const watch=states.filter(s=>s.status==='WATCH'&&s.first&&s.last&&!s.review).map(s=>scores(s).firstHold).filter(x=>x!==null);
+ return {watchMarked:watch.length,watchMean:mean(watch),watchPositive:watch.filter(x=>x>0).length,watchNegative:watch.filter(x=>x<0).length,tracked:states.length,watch:states.filter(s=>s.status==='WATCH').length,open:states.filter(s=>s.status==='OPEN').length,closed:a.length,review:states.filter(s=>s.review!==null).length,pending:states.filter(s=>s.pending).length,winRate:a.length?100*gain.length/a.length:null,mean:mean(a),median:a.length?(a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2:null,payoff:gain.length&&loss.length?mean(gain)/-mean(loss):null,pf:loss.length?sum(gain)/-sum(loss):null,meanEntryHold:mean(done.map(x=>x.entryHold)),meanFirstHold:mean(done.map(x=>x.firstHold)),meanPairedDelta:mean(done.map(x=>x.net-x.entryHold))};
 }

@@ -1,5 +1,5 @@
 import {createClient} from '@libsql/client/web';
-import {validateRoster} from './turso-tracking-registry';
+import {validateRoster} from './turso-tracking-registry.ts';
 import {scores,summarize,VERSION,COST} from '../../tools/turso/paper-tracking-core.mjs';
 type Env={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 const hash=async(raw:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw)))).map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -34,9 +34,9 @@ export async function paperTracking(env:Env,owner:string,params:URLSearchParams,
     const raw=String(r.payload_json);if(raw.length>100000||await hash(raw)!==r.payload_sha256)throw Error('PAPER_HASH');const p=JSON.parse(raw);
     if(p.version!==VERSION||p.state?.code!==requested)throw Error('PAPER_SCHEMA');
     if(p.event.type==='AI_DECISION')history.push({type:'AI_DECISION',at:p.recorded_at,decision:p.event.decision});
-    else if(p.event.type==='OBSERVATIONS')for(const x of p.event.observed??[])if(x.events?.length)history.push({type:'OBSERVATION',at:x.quote.at,price:x.quote.price,events:x.events});
+    else if(p.event.type==='OBSERVATIONS'){for(const x of p.event.observed??[])if(x.events?.length)history.push({type:'OBSERVATION',at:x.quote.at,price:x.quote.price,events:x.events});if(p.event.expired)history.push({type:'OBSERVATION',at:p.recorded_at,events:['EXPIRED_NO_OBSERVED_FILL']});}
    }
   }
-  return {status:200,body:{status:'OK',version:VERSION,registered:codes.length,cost:COST,summary:summarize(states),items,history}};
+  return {status:200,body:{status:'OK',version:VERSION,registered:codes.length,cost:COST,summary:summarize(states),items,history:history.sort((a:any,b:any)=>String(b.at).localeCompare(String(a.at)))}};
  }finally{db.close()}
 }

@@ -73,7 +73,7 @@ export async function run(db,{apply=false,now=new Date(),clock=()=>Date.now(),ke
  const p=await roster(db,now);
  if(!p.codes.length)return {status:p.status,codes:0,writes:0,kis_calls:0,ai_calls:0};
  const quotes=await inputs(db,p.codes,at),ledger=await latestStates(db,p.codes);
- if(!apply)return {status:'INSPECT_ONLY',codes:p.codes.length,fresh:quotes.size,planned:p.tasks.length,existing:ledger.size,writes:0,kis_calls:0,ai_calls:0};
+ if(!apply){let checked=0,ready=0;for(const t of p.tasks){const q=quotes.get(t.code);if(!q||Date.parse(q.at)<Date.parse(t.window_end)||checked>=8)continue;checked++;if(await evidence(db,q))ready++}return {status:'INSPECT_ONLY',codes:p.codes.length,fresh:quotes.size,planned:p.tasks.length,existing:ledger.size,history_checked:checked,history_ready:ready,gemini_configured:!!key,writes:0,kis_calls:0,ai_calls:0};}
  need(MODELS.includes(model)&&Number.isInteger(cap)&&cap>=1&&cap<=60&&/^[1-9]\d{0,19}$/.test(runId),'PAPER_CONFIG');
  await prepare(db);let events=0,fills=0,decisions=0;
  // Process each new historical observation in actual receive order. Never
