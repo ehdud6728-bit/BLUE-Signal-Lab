@@ -10,6 +10,7 @@ on:
       - 'scripts/BLUE_rhythm_forward_v1.py'
       - 'scripts/blue_rhythm_forward_prior.mjs'
       - 'tests/test_rhythm_forward_v1.py'
+      - 'tests/integration_rhythm_forward_v1.py'
       - 'tests/test_rhythm_forward_prior.mjs'
       - '.github/workflows/blue_rhythm_forward_v1.yml'
 permissions:
@@ -40,6 +41,8 @@ jobs:
           run-id: '46897693951'
           github-token: ${{ github.token }}
       - run: python -m unittest discover -s tests -p 'test_rhythm_forward_v1.py' -v
+      - name: Require real frozen artifact and exact Stage5 parity
+        run: python -m unittest discover -s tests -p 'integration_rhythm_forward_v1.py' -v
   research:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request'))
     runs-on: ubuntu-latest
