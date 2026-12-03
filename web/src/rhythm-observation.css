@@ -14,3 +14,41 @@
 .rhythm-structure-summary{display:grid;gap:3px;padding:7px 8px;background:#f3f6fb;color:#263d58;border-radius:7px;overflow-wrap:anywhere;min-width:0}.rhythm-structure-summary b{font-size:12px}.rhythm-structure-summary small,.rhythm-structure-missing{font-size:11px;line-height:1.5}.rhythm-structure-detail{border-top:1px solid #dbe4ef;padding:8px 0;margin:8px 0;min-width:0;overflow-wrap:anywhere}.rhythm-structure-detail h4{font-size:14px;margin:4px 0 6px}.rhythm-structure-detail .rhythm-grid b{font-size:13px}.rhythm-structure-detail>small{display:block;font-size:11px;line-height:1.5}.rhythm-structure-detail button{margin:6px 0}.rhythm-structure-detail details{padding:5px 0}
 
 .line-role-summary{display:grid;gap:4px;min-width:0;padding:7px 0;border-top:1px solid #dbe5f1;color:#435b76;font-size:11px}.line-role-summary>b{color:#284f85}.line-role-row{display:flex;justify-content:space-between;align-items:baseline;gap:6px;flex-wrap:wrap}.line-role-row strong{color:#405f88;font-size:11px;font-weight:750}.line-role-summary small{display:block;font-size:10px;line-height:1.5;color:#64758a;overflow-wrap:anywhere}.line-role-summary summary{cursor:pointer;font-size:10px}.line-role-evidence{padding:5px 0;border-top:1px solid #dbe5f1}.line-role-context{padding:3px 0}
+
+/* Mobile first: separate role, maintained reactions and transitions.
+   Colors identify roles, not positive/negative investment outcomes. */
+.line-analysis-card{display:grid;gap:8px;min-width:0;border-top:1px solid #dbe4ef;padding-top:8px}
+.line-analysis-title{font-size:14px;color:#203b5f}
+.line-analysis-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 8px}
+.line-analysis-heading>b,.rhythm-structure-summary .line-analysis-heading>b{font-size:12px;color:#284f85}
+.line-analysis-heading>small{font-size:11px!important}
+.line-analysis-card .line-role-summary{border-top:0;padding:0;gap:5px}
+.line-role-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:5px;padding:5px 6px;border:1px solid #e0e7ef;border-radius:6px;background:#fff}
+.line-role-row>span{font-size:12px;font-weight:700;color:#263d58;overflow-wrap:anywhere}
+.line-role-row .line-role-kind{font-size:11px;line-height:1.35;text-align:right;overflow-wrap:anywhere}
+.line-role-kind.resistance{color:#a25e35}.line-role-kind.support{color:#247565}.line-role-kind.warning{color:#87581e}.line-role-kind.neutral{color:#53647a}
+.line-role-await{font-size:11px!important;line-height:1.5!important;color:#64758a}
+.line-role-context{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;padding:2px 0}
+.line-role-context-tags{display:flex;flex-wrap:wrap;gap:4px}
+.line-role-context-tags>span{padding:2px 5px;border:1px solid #dce4ee;border-radius:4px;background:#f6f8fb;color:#425d7a;font-size:11px;overflow-wrap:anywhere}
+.rhythm-structure-summary{background:transparent;border:0;border-top:1px solid #dbe4ef;border-radius:0;padding:8px 0 0;gap:7px}
+.line-reaction-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+.line-reaction-column{min-width:0;padding:8px;border:1px solid;border-radius:8px;display:grid;align-content:start;gap:3px}
+.line-reaction-column.support{background:#eff7f4;border-color:#d3e8de;color:#226c58}
+.line-reaction-column.resistance{background:#fff5ee;border-color:#f0dfd0;color:#9d5939}
+.line-reaction-title{font-size:11px;font-weight:700;line-height:1.4}
+.line-reaction-name{font-size:13px;font-weight:750;line-height:1.4;overflow-wrap:anywhere}
+.line-transition-section{display:grid;gap:6px;min-width:0}
+.line-transition-section>b{font-size:12px;color:#284f85}
+.line-transition{display:grid;gap:4px;min-width:0}
+.line-transition-title{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px}
+.line-transition-title b{font-size:11px}
+.line-transition-title small{font-size:10px!important}
+.line-transition-flow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:4px;min-width:0}
+.line-transition-flow>div{background:#f3f6fb;border:1px solid #e0e7ef;border-radius:5px;padding:5px 6px;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.line-transition-flow>div:last-child{font-weight:750}
+.line-transition-flow>span{color:#637b99;font-weight:800}
+.line-analysis-details{border:1px solid #dbe4ef;border-radius:6px;padding:5px 7px;min-width:0;background:#fff}
+.line-analysis-details>summary{font-size:11px;font-weight:700;color:#405f88;cursor:pointer;line-height:1.6;overflow-wrap:anywhere}
+.line-analysis-details[open]>summary{margin-bottom:6px}
+@media(min-width:791px){.line-role-row>span,.line-role-row .line-role-kind,.line-transition-flow>div{font-size:13px}.line-reaction-name{font-size:14px}.line-analysis-details>summary{font-size:12px}}
