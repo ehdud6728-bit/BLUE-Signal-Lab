@@ -22,6 +22,7 @@ import {fetchResearchEvidenceTursoFirst} from './turso-research-reader';
 import {discoveryTechnicalBadges,validDiscoveryTechnicalBadges,type DiscoveryTechBadge} from './discovery-technical';
 import {pendingBasketQuickAdds} from './basket-quick-queue';
 import BasketTrackingRegistry from './BasketTrackingRegistry';
+import PaperTrackingPanel from './PaperTrackingPanel';
 import {MAX_BASKET_CODES,INITIAL_PRECISE_CODES,uniqueCodes,preciseCodes,canAddCode,dedupeRecords,appendTracked,togglePrecise,withinTrackingLimits} from './basket-tracking-limits';
 import {highestObservedPrice,lowestObservedPrice,basketReturn,rankBasketRecords,chooseBasketObservation,confirmedTrailingHigh,
  type BasketRank,type GainBasis} from './basket-rank';
@@ -495,7 +496,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
      <div><span>AI 선택</span><strong>{items.filter(x=>x.source==='AI').length}</strong></div>
      <div><span>성과 차이</span><strong>{comparable?((machine.avg??0)-(manual.avg??0)>0?'+':'')+((machine.avg??0)-(manual.avg??0)).toFixed(2)+'%p':'—'}</strong></div>
    </div>
-   <div className="r158-capacity" role="status"><span>전체 <strong>{codeCount}/{MAX_BASKET_CODES}종목</strong></span><span>정밀 <strong>{pinnedCodes.size}/{INITIAL_PRECISE_CODES}종목</strong></span><span>기본 <strong>{codeCount-pinnedCodes.size}종목</strong></span><small>장기 관찰 {lockedCount}건 · 기존 기록 보호 유지 · 추적 등급 지정만 가능 (30/120분 자동 분석 미연결)</small>{codeCount>MAX_BASKET_CODES&&<small role="alert">기존 {codeCount}종목 보존 중 · 신규 종목 추가 전 정리 필요</small>}</div>
+   <div className="r158-capacity" role="status"><span>전체 <strong>{codeCount}/{MAX_BASKET_CODES}종목</strong></span><span>정밀 <strong>{pinnedCodes.size}/{INITIAL_PRECISE_CODES}종목</strong></span><span>기본 <strong>{codeCount-pinnedCodes.size}종목</strong></span><small>장기 관찰 {lockedCount}건 · 기존 기록 보호 유지 · 서버 등록 · 30/120분 가상 연구 별도 활성화</small>{codeCount>MAX_BASKET_CODES&&<small role="alert">기존 {codeCount}종목 보존 중 · 신규 종목 추가 전 정리 필요</small>}</div>
    {ai?.status==='READY'&&<details className="r152-ai-candidates" open={showAi} onToggle={e=>setShowAi(e.currentTarget.open)}>
      <summary><span>AI 관찰 후보 <strong>{(ai.items||[]).length}종목</strong></span><small>{ai.asof} · {ai.cached?'저장된 분석':'새 분석'}</small></summary>
      <div className="basket-ai-results"><small>Gemini 검토 결과 · {ai.model}</small>
@@ -660,7 +661,8 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
        <label className="basket-memo">관찰 메모<input value={it.memo} maxLength={240} placeholder="추세선·거래량·다음 확인 항목" onChange={e=>setItems(old=>old.map(x=>x.id===it.id?{...x,memo:e.target.value}:x))}/></label>
      </details>
     </article>})}</div>}</section>)}</div>}
-  <p className="basket-foot">장기 관찰 보호는 이 브라우저에서의 목록 정리·삭제 방지 기능입니다. 캐시 삭제·기기 변경까지 보장하지 않으므로 JSON 백업을 보관하세요. R1.5.3 검색일 다음 거래일부터의 KIS 원주가 일봉 고가를 사용합니다. 액면분할·합병에 따른 가격 보정은 하지 않아 수익률 왜곡 가능성이 있습니다. 수집 토큰 상태·장외시간에 따라 2분 안에 값이 표시되지 않을 수 있습니다. 장중 확인가는 확정 종가와 다릅니다. 연구 전용 · 등록 기준은 실제 체결가가 아닌 과거 확정 종가 또는 최초 KIS 관측가입니다. 성과는 후속 KRX 수집 스냅샷이 있을 때만 참고 비교하며, 최신 체결 확인·수수료·세금·배당·수정주가를 반영하지 않습니다. AI 후보는 검증된 투자 우위가 아닙니다. 빨간 책갈피는 정밀 추적, 회색은 기본 추적입니다. 노란 자물쇠는 장기 관찰 보호입니다. 브라우저의 목록과 서버 등록 목록은 별도이며, 자동 30/120분 분석 및 시세 5분 보장은 아직 연결되지 않았습니다.</p>
+  <p className="basket-foot">장기 관찰 보호는 이 브라우저에서의 목록 정리·삭제 방지 기능입니다. 캐시 삭제·기기 변경까지 보장하지 않으므로 JSON 백업을 보관하세요. R1.5.3 검색일 다음 거래일부터의 KIS 원주가 일봉 고가를 사용합니다. 액면분할·합병에 따른 가격 보정은 하지 않아 수익률 왜곡 가능성이 있습니다. 수집 토큰 상태·장외시간에 따라 2분 안에 값이 표시되지 않을 수 있습니다. 장중 확인가는 확정 종가와 다릅니다. 연구 전용 · 등록 기준은 실제 체결가가 아닌 과거 확정 종가 또는 최초 KIS 관측가입니다. 성과는 후속 KRX 수집 스냅샷이 있을 때만 참고 비교하며, 최신 체결 확인·수수료·세금·배당·수정주가를 반영하지 않습니다. AI 후보는 검증된 투자 우위가 아닙니다. 빨간 책갈피는 정밀 추적, 회색은 기본 추적입니다. 노란 자물쇠는 장기 관찰 보호입니다. 브라우저의 목록과 서버 등록 목록은 별도이며, 가상 연구는 별도 활성화 상태에 따르며 30/120분 분석 및 시세 5분 간격은 보장하지 않습니다.</p>
+   <PaperTrackingPanel/>
    <BasketTrackingRegistry items={[...uniqueCodes(items)].sort().map(code=>({code,precise:pinnedCodes.has(code)}))}/>
    <details className="r152-data-management"><summary>데이터 관리 · 기기 변경 시 백업</summary>
      <div className="basket-actions"><button type="button" onClick={saveBackup}><Download size={15}/> 백업 저장</button>
