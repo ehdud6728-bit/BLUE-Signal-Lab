@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [inspect, publish]
+        options: [inspect, publish, coverage]
         default: inspect
         required: true
       source:
@@ -21,6 +21,8 @@ on:
     paths:
       - 'tools/turso/stock-card-classification.mjs'
       - 'tests/test_stock_card_classification.mjs'
+      - 'tools/turso/stock-card-coverage.mjs'
+      - 'tests/test_stock_card_coverage.mjs'
       - 'scripts/collect_card_classification.py'
       - '.github/workflows/blue_stock_card_classification.yml'
 permissions:
@@ -39,9 +41,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
-      - run: node --test tests/test_stock_card_classification.mjs
+      - run: node --test tests/test_stock_card_classification.mjs tests/test_stock_card_coverage.mjs
       - name: Restore frozen KRX industry source
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.source == 'seed'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.mode != 'coverage' && inputs.source == 'seed'
         uses: actions/download-artifact@v4
         with:
           name: BLUE_DATED_CLASSIFICATION_SOURCE
@@ -49,7 +51,7 @@ jobs:
           run-id: 46152265700
           github-token: ${{ github.token }}
       - name: Restore frozen KRX theme members
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.source == 'seed'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.mode != 'coverage' && inputs.source == 'seed'
         uses: actions/download-artifact@v4
         with:
           name: BLUE_DATED_THEME_MEMBERS
@@ -57,11 +59,11 @@ jobs:
           run-id: 46154043411
           github-token: ${{ github.token }}
       - uses: actions/setup-python@v5
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.source == 'fresh'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.mode != 'coverage' && inputs.source == 'fresh'
         with:
           python-version: '3.12'
       - name: Collect explicitly dated new snapshot
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.source == 'fresh'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.mode != 'coverage' && inputs.source == 'fresh'
         env:
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
@@ -72,8 +74,14 @@ jobs:
           pip install 'pykrx==1.2.9'
           python scripts/research_dated_classification.py --test
           python scripts/collect_card_classification.py --day "$DAY" --out output/card-classification
+      - name: Inspect stored coverage (read-only)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.mode == 'coverage'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/stock-card-coverage.mjs
       - name: Verify original EOD digest and classify (publish only when explicitly selected)
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.mode != 'coverage'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
