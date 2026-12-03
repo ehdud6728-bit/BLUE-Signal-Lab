@@ -16,6 +16,8 @@ class LiveInspectionTests(unittest.TestCase):
     def test_binding_summary_no_secrets(self):
         report=summary_bindings("blue-signal-lab-api-v2",[{"type":"plain_text","name":"BLUE_WEB_ACCESS_AUD","text":"sensitive-value"}])
         self.assertTrue(report["access_aud_present"])
+        self.assertFalse(report["gemini_binding_present"])
+        self.assertTrue(summary_bindings("blue-signal-lab-api-v2",[{"type":"secret_text","name":"GEMINI_API_KEY"}])["gemini_binding_present"])
         self.assertNotIn("sensitive-value",json.dumps(report))
         self.assertEqual(summary_bindings("blue-signal-lab",[GOOD])["gateway"],"EXACT")
         self.assertEqual(summary_bindings("blue-signal-lab",[])["gateway"],"ABSENT")

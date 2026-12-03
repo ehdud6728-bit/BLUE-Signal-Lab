@@ -21,7 +21,7 @@ export async function handleVerifiedGateway(req,env,invoke,options={}){
  // Only this private service binding callback carries the verified subject.
  // Derive a pseudonymous account key only for the new tracking route.
  let owner;
- if(new URL(req.url).pathname==='/api/basket/tracking'){
+ if(['/api/basket/tracking','/api/basket/paper'].includes(new URL(req.url).pathname)){
   try{
    const payload=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
    const claims=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload.padEnd(Math.ceil(payload.length/4)*4,'=')),c=>c.charCodeAt(0))));

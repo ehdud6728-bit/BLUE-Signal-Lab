@@ -9,6 +9,7 @@ import {validChartCode} from './chart-query';
 import {lookupSymbolAnalysis,lookupSymbolDirectory,validAnalysisCode} from './symbol-analysis';
 import {lookupSymbolLive,requestSymbolLive,validLiveCode} from './symbol-live';
 import {runEodCloudflareCron} from './eod-cron';
+import {PAPER_GEMINI_CRON,runPaperGeminiCron} from './paper-gemini-cron';
 import {InvalidEodQuery,tursoEodDates,tursoEodSearch,tursoEodCompare,tursoRhythmPath} from './turso-eod';
 import {tursoMarketRotation} from './turso-market-rotation';
 import {tursoMarketTrends} from './turso-market-trends';
@@ -876,6 +877,10 @@ export default {
     }
   },
   async scheduled(event:ScheduledController,env:Env,ctx:ExecutionContext):Promise<void>{
+    if(event.cron===PAPER_GEMINI_CRON){
+      ctx.waitUntil(runPaperGeminiCron(event,env).catch(()=>console.warn('BLUE_PAPER_GEMINI_CRON_FAILED')));
+      return;
+    }
     ctx.waitUntil(runEodCloudflareCron(event,env).catch(error=>{
       console.warn('BLUE_EOD_CRON_FAILED',error instanceof Error?error.name:'Unknown');
     }));

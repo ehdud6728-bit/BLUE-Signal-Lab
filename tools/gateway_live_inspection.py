@@ -40,6 +40,7 @@ def summary_bindings(worker, bindings):
                 "assets_present":any(b.get("type")=="assets" for b in bindings)}
     return {"metadata":"REPORTED","binding_count":len(bindings),
             "db":any(b.get("name")=="DB" and b.get("type")=="d1" for b in bindings),
+            "gemini_binding_present":any(b.get("name")=="GEMINI_API_KEY" and b.get("type") in ("secret_text","secret_key") for b in bindings),
             "collector":any(b.get("name")=="KIS_COLLECTOR" and b.get("type")=="service" for b in bindings),
             "access_team_present":any(b.get("name")=="BLUE_WEB_ACCESS_TEAM" and b.get("type")=="plain_text" for b in bindings),
             "access_aud_present":any(b.get("name")=="BLUE_WEB_ACCESS_AUD" and b.get("type")=="plain_text" for b in bindings)}
