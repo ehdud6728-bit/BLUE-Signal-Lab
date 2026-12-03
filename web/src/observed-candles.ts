@@ -2,6 +2,10 @@
  * A stored-session offset is not proof of a complete exchange calendar.
  */
 export type MiniCandle={t:string;o:number;h:number;l:number;c:number};
+export type LatestPlot=MiniCandle&{market:string;at:string;basis:'KIS_SAVED_OHLC_PROVISIONAL'};
+type LatestObservation={day?:unknown;latest_day?:unknown;latest_price?:unknown;latest_source?:unknown;latest_at?:unknown;latest_market?:unknown;latest_plot?:unknown};
+const EOD_SOURCES=['KRX_VERIFIED_EOD_CLOSE','VERIFIED_CHART_EOD','KIS_DAILY_CLOSE'];
+const QUOTE_SOURCES=['KIS_TURSO_SNAPSHOT','KIS_SAVED_QUOTE','KIS_STORED_SNAPSHOT','KIS_SEARCH_PRIORITY_R1594'];
 export type MiniPath={basis:'AUDITED_STORED_SESSIONS';days:string[];bars:MiniCandle[]};
 const day=(v:unknown):v is string=>typeof v==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 const positive=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0;
@@ -27,7 +31,7 @@ export function archivedDiscoveryCandles(raw:unknown,discovery:unknown,baseline:
  }
  return out;
 }
-export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown){
+export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown,latest?:LatestObservation){
  if(!day(discovery)||!day(today)||discovery>today||!positive(baseline))return null;
  let archived=archivedDiscoveryCandles(prior,discovery,baseline);
  let anchor=archived.at(-1);
@@ -55,8 +59,21 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  const priorCount=Math.max(3,9-afterSlots);
  const before=archived.slice(0,-1).slice(-priorCount);
  const bars=[...before.map((bar,i)=>({bar,offset:i-before.length})),{bar:anchor,offset:0},...after];
- const min=Math.min(baseline*.995,...bars.map(x=>x.bar.l));
- const max=Math.max(baseline*1.005,...bars.map(x=>x.bar.h));
+ // Recent price is a separate observation, never a fabricated audit-session candle.
+ const q=latest,source=typeof q?.latest_source==='string'?q.latest_source:'';
+ const quote=QUOTE_SOURCES.includes(source),eod=EOD_SOURCES.includes(source);
+ const qday=q?.latest_day,price=q?.latest_price,at=q?.latest_at;
+ const last=bars.at(-1)!.bar;
+ const timeOK=typeof at==='string'&&Number.isFinite(Date.parse(at))&&new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10)===qday;
+ const valid=q?.day===discovery&&day(qday)&&qday>=discovery&&qday<=today&&qday>=last.t&&positive(price)&&(eod||quote&&timeOK);
+ const existing=valid?bars.find(b=>b.bar.t===qday&&b.bar.c===price):undefined;
+ // Do not portray a conflicting confirmed close as a later candle.
+ const conflict=valid&&eod&&bars.some(b=>b.bar.t===qday&&b.bar.c!==price);
+ const detached=valid&&!conflict&&!existing;
+ const raw=q?.latest_plot as LatestPlot|undefined;
+ const provisional=detached&&quote&&validMiniCandle(raw)&&raw.basis==='KIS_SAVED_OHLC_PROVISIONAL'&&raw.t===qday&&raw.c===price&&raw.at===at&&raw.market===q?.latest_market&&['J','NX'].includes(raw.market)&&!bars.some(b=>b.bar.t===qday)?raw:null;
+ const min=Math.min(baseline*.995,...bars.map(x=>x.bar.l),...(detached?[Number(price),...(provisional?[provisional.l]:[])]:[]));
+ const max=Math.max(baseline*1.005,...bars.map(x=>x.bar.h),...(detached?[Number(price),...(provisional?[provisional.h]:[])]:[]));
  if(!Number.isFinite(max-min)||max<=min)return null;
  // Fixed spacing, never stretch a few candles to fill the chart.
  const step=21,firstOffset=-before.length;
@@ -71,7 +88,11 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
   const row:0|1=previous&&b.x-previous.x<38&&previous.row===0?1:0;
   dateLabels.push({day:b.t,x:b.x,row,discovery:b.offset===0});
  }
- return {candles,dateLabels,
+ // The separate lane does not claim consecutive trading dates or intraday sequence.
+ const boundary=x(afterSlots)+10,markerX=detached?Math.max(boundary+20,60):existing?x(existing.offset):null;
+ const viewWidth=detached?Math.max(320,markerX!+32):320;
+ const marker=valid&&!conflict&&markerX!==null?{day:qday as string,price:price as number,x:markerX,y:y(price as number),detached,quote,at:typeof at==='string'?at:null,market:typeof q?.latest_market==='string'?q.latest_market:null,provisional:provisional?{...provisional,top:y(Math.max(provisional.o,provisional.c)),bottom:y(Math.min(provisional.o,provisional.c)),wickTop:y(provisional.h),wickBottom:y(provisional.l)}:null}:null;
+ return {candles,dateLabels,marker,boundary,viewWidth,
   zeroY:y(baseline),discoveryX:x(0),before:before.length,after:after.length,afterSlots,firstDay:bars[0].bar.t,lastDay:bars.at(-1)!.bar.t,
   missing:Math.max(0,afterSlots-after.length),discoveryDay:discovery};
 }

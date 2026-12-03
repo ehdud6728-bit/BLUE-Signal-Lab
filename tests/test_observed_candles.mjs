@@ -63,3 +63,19 @@ test('rendered date labels consume the shared candle coordinates rather than fix
  assert.match(source,/<text x=\{label\.x\} y=\{label\.row===0\?126:138\} textAnchor="middle"/);
  assert.doesNotMatch(source,/plot\.(firstDay|lastDay)\.slice/);
 });
+
+test('latest stored observation is separated from fixed audited candles, with genuine provisional OHLC only',()=>{
+ const qday=dates[15],at=qday+'T02:30:00Z',q={day,latest_day:qday,latest_price:125,latest_source:'KIS_TURSO_SNAPSHOT',latest_at:at,latest_market:'J'};
+ const old=observedCandleWindow(day,base,today,prior,path(4));
+ const p=observedCandleWindow(day,base,today,prior,path(4),q);
+ assert.equal(p.candles.length,old.candles.length);assert.equal(p.marker.price,125);assert.equal(p.marker.provisional,null);assert.equal(p.marker.detached,true);
+ assert.ok(p.marker.x>p.candles.at(-1).x&&p.marker.x<p.viewWidth);assert.ok(p.marker.y>=17&&p.marker.y<=100);
+ const raw={t:qday,o:120,h:127,l:115,c:125,at,market:'J',basis:'KIS_SAVED_OHLC_PROVISIONAL'};
+ assert.equal(observedCandleWindow(day,base,today,prior,path(4),{...q,latest_plot:raw}).marker.provisional.o,120);
+ assert.equal(observedCandleWindow(day,base,today,prior,path(4),{...q,latest_plot:{...raw,c:124}}).marker.provisional,null);
+ assert.equal(observedCandleWindow(day,base,today,prior,path(4),{...q,latest_at:'2026-01-01T01:00:00Z'}).marker,null);
+ const same={day,latest_day:dates[14],latest_price:bars[14].c,latest_source:'KRX_VERIFIED_EOD_CLOSE'};
+ const e=observedCandleWindow(day,base,today,prior,path(4),same);assert.equal(e.marker.detached,false);assert.equal(e.marker.x,e.candles.at(-1).x);
+ const long=observedCandleWindow(day,base,today,prior,path(10),{...q,latest_day:dates[24],latest_at:dates[24]+'T02:30:00Z'});
+ assert.equal(long.after,10);assert.ok(long.marker.x>long.candles.at(-1).x&&long.marker.x<long.viewWidth);
+});
