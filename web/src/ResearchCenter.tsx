@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react';
+import RhythmForwardResearch from './RhythmForwardResearch';
 import {ForwardMarketResearch,ForwardSymbolResearch} from './ForwardResearch';
 import PrivateResearchCases from './PrivateResearchCases';
 import {RECENT_ASOF,RECENT_ROWS,RECENT_SESSIONS,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
@@ -59,27 +60,30 @@ export default function ResearchCenter({onNavigate}:{onNavigate:(tab:ResearchTab
  const i=metric==='up'?3:metric==='mean'?4:5;
  return <section className="rc-center">
  <header className="rc-title"><div><h2>BLUE 통합 연구센터</h2><small>{RECENT_ASOF} 기준 · 최근 {RECENT_SESSIONS}개 감사 관측일 범위</small></div><span>연구용</span></header>
- <div className="rc-note">기술패턴 성과는 신호일 종가 기준 과거 관측이며 미래 상승 확률이 아닙니다. 기간별 표본이 다르고 독립 검증 전입니다.</div>
- <section className="rc-section"><h3>종목별 기준선 리듬 연구</h3><small>5차 역사 연구 · 2026-11-27 원본 기준 · 신규 전진 검증 별도</small><div className="rc-metrics"><div><span>가격 변곡 관찰</span><b>127,334건</b></div><div><span>구름대 반응</span><b>13,760건</b></div><div><span>기준선 이탈일</span><b>13,819건</b></div></div><p>기준선·구름대 동시 반응은 관찰 후보입니다. 기존 기준선 단독 대비 다음 실제 저점의 조건부 차이 2025 +2.13%p / 2026 +4.68%p, 전체 포착률 약 1~1.4%. 실전 예측력 미검증.</p><p>신규 시장 성과는 감사된 전진 원장이 게시되기 전에는 미확인입니다.</p><a href="https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/workflows/blue_rhythm_forward_v1.yml" target="_blank" rel="noreferrer">독립 날짜 연구 실행 기록</a></section>
- <ForwardMarketResearch/>
- <ForwardSymbolLookup/>
- <PrivateResearchCases/>
+ <small className="rc-basis-note">신호일 종가 기준 과거 관측 · 미래 상승 확률 아님 · 기간별 표본 상이 · 독립 검증 전</small>
+ <section className="rc-section rc-primary-result"><div className="rc-heading"><h3>핵심 상승 관찰 조건</h3><button type="button" className="rc-link" onClick={()=>onNavigate('recommend')}>전체 보기 ›</button></div>
  <Periods value={h} onChange={setH}/>
- <section className="rc-section"><div className="rc-heading"><h3>핵심 상승 관찰 조건</h3><button type="button" className="rc-link" onClick={()=>onNavigate('recommend')}>전체 보기 ›</button></div>
  {best?<><strong className="rc-best">{patternLabel(best.pattern)}</strong><div className="rc-metrics"><div><span>상승 관측률</span><b className="rc-up">{pct(best.positive_return_probability_pct)}</b></div><div><span>중앙 수익률</span><b className={tone(best.median_return_pct)}>{signed(best.median_return_pct)}</b></div><div><span>표본</span><b>{best.sample_count}건</b></div></div><small>{best.distinct_signal_dates}개 신호일 · {best.distinct_stocks}종목 · 최악 종가 수익률 {signed(best.min_return_pct)}</small></>:<p>이 기간에 게시된 단기 추천 조건이 없습니다.</p>}
  <div className="rc-list">{unique.slice(1,3).map(r=><div key={r.pattern}><strong>{patternLabel(r.pattern)}</strong><b>{pct(r.positive_return_probability_pct)}</b><small>중앙 {signed(r.median_return_pct)} · {r.sample_count}건</small></div>)}</div>
  </section>
- <section className="rc-section"><div className="rc-heading"><h3>기간별 성과 히트맵</h3><button type="button" className="rc-link" onClick={()=>onNavigate('ranking')}>상세 순위 ›</button></div>
+ <details className="rc-section rc-fold"><summary>기간별 성과 히트맵</summary><div className="rc-heading"><small>1·2·3·5·10·20일 비교</small><button type="button" className="rc-link" onClick={()=>onNavigate('ranking')}>상세 순위 ›</button></div>
  <div className="rc-toggle">{([['up','상승 관측률'],['median','중앙 수익률'],['mean','평균 수익률']] as const).map(([v,l])=><button key={v} type="button" aria-pressed={metric===v} onClick={()=>setMetric(v)}>{l}</button>)}</div>
  <div className="rc-table-scroll"><table className="rc-heat"><thead><tr><th scope="col">패턴</th>{periods.map(n=><th key={n} scope="col">{n}일</th>)}</tr></thead><tbody>{ranked.slice(0,all?ranked.length:6).map(([name,values])=><tr key={name}><th scope="row">{patternLabel(name)}</th>{periods.map(n=>{const r=values.find(x=>x[0]===n);const v=r?.[i];const adequate=!!r&&r[1]>=30&&r[2]>=5;const level=v==null||!adequate?'rc-missing':metric==='up'?v>=70?'rc-hot':v>=55?'rc-warm':v>=45?'rc-neutral':v>=30?'rc-cool':'rc-cold':v>=5?'rc-hot':v>0?'rc-warm':v===0?'rc-neutral':v>=-5?'rc-cool':'rc-cold';return <td key={n} className={level} title={r?String(r[1])+'건 · '+r[2]+'일'+(!adequate?' · 표본 부족':''):'관측 없음'}>{v==null?'—':v.toFixed(1)}{r&&!adequate?'*':''}</td>;})}</tr>)}</tbody></table></div>
  <small>단위 % · 행은 선택한 {h}일 상승 관측률 순 · * 표본 30건 또는 신호일 5일 미만 (회색) · 종목 수 미검증</small>
  {ranked.length>6&&<button type="button" className="rc-action" onClick={()=>setAll(v=>!v)}>{all?'접기':'전체 '+ranked.length+'개 비교'}</button>}
- </section>
+ </details>
  <section className="rc-section"><div className="rc-heading"><h3>수익성 · 고수익 특성</h3><button type="button" className="rc-link" onClick={()=>onNavigate('profit')}>손익비 연구 ›</button></div>
  {profit?<><small>동일 기준일 수익성 자료 · 70% 미만 조건 포함</small>{[...profit.rows].filter(r=>r.horizon===h&&r.up_pct<70&&r.mean_pct>0).sort((a,b)=>b.mean_pct-a.mean_pct).slice(0,2).map(r=><div key={r.group+r.pattern} className="rc-profit-row"><strong>{patternLabel(r.pattern)}</strong><small>평균 {signed(r.mean_pct)} · 손익비 {ratio(r.payoff_ratio)} · 상승 {pct(r.up_pct)} · {r.n}건</small></div>)}</>:<p>손익비·극단 손실 연구 결과 게시 대기</p>}
  <div className="rc-heading"><small>{high?`고수익 특성 ${high.published_rows.toLocaleString()}건 게시 / 전체 ${high.source_rows.toLocaleString()}건`:"고수익 특성 집계 게시 대기"}</small><button type="button" className="rc-link" onClick={()=>onNavigate('highreturn')}>특성 비교 ›</button></div>
  </section>
  <section className="rc-section"><div className="rc-heading"><h3>복합 조건 연구</h3><button type="button" className="rc-link" onClick={()=>onNavigate('combined')}>동시 조건 비교 ›</button></div><small>{currentCombined()?'동일 기준일 집계 연결 · 저장 지표 탐색 연구':'동일 기준일 복합 연구 집계 게시 대기'}</small></section>
+ <section className="rc-section rc-evidence-group"><h3>리듬·전진 검증</h3><small>과거 연구와 당일 최초 관찰 성과를 구분합니다.</small>
+ <details className="rc-fold"><summary>기준선 리듬 · 5차 역사 연구</summary><small>5차 역사 연구 · 2026-11-27 원본 기준 · 신규 전진 검증 별도</small><div className="rc-metrics"><div><span>가격 변곡 관찰</span><b>127,334건</b></div><div><span>구름대 반응</span><b>13,760건</b></div><div><span>기준선 이탈일</span><b>13,819건</b></div></div><p>기준선·구름대 동시 반응은 관찰 후보입니다. 기존 기준선 단독 대비 다음 실제 저점의 조건부 차이 2025 +2.13%p / 2026 +4.68%p, 전체 포착률 약 1~1.4%. 실전 예측력 미검증.</p><p>신규 시장 성과는 감사된 전진 원장이 게시되기 전에는 미확인입니다.</p><a href="https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/workflows/blue_rhythm_forward_v1.yml" target="_blank" rel="noreferrer">독립 날짜 연구 실행 기록</a></details>
+ <RhythmForwardResearch/>
+ <ForwardMarketResearch/>
+ <details className="rc-fold"><summary>종목별 발견일 성과 · 익절 연구</summary><ForwardSymbolLookup/></details>
+ <PrivateResearchCases/>
+ </section>
  <div className="rc-nav-grid">{([['market','시황·순환매','대장주·후발주 / AI 대응'],['radar','시장 변화·이력','상승·하락 방향성 / 신규 조건'],['overview','연구 관리','데이터 확보 / 익절·손절'],['profit','수익성 연구','손익비 / 큰 손실']] as const).map(([tab,title,desc])=><button key={tab} type="button" onClick={()=>onNavigate(tab)}><strong>{title} ›</strong><small>{desc}</small></button>)}</div>
  </section>;
 }

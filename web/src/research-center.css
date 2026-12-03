@@ -78,3 +78,19 @@
 .rc-tabs{display:flex;overflow-x:auto;flex-wrap:nowrap;gap:6px;scrollbar-width:thin;padding-bottom:4px}
 .rc-tabs button{flex:0 0 auto;white-space:nowrap;padding:8px 11px!important}
 @media(prefers-color-scheme:dark){.hr-dashboard{background:#1c293a;border-color:#425873}.hr-dashboard h2{color:#b3d1ff}.hr-dashboard .rc-note{background:#26374b;color:#e1eaf6}.hr-dashboard .hr-result-card,.hr-dashboard .hr-filter-card,.hr-dashboard .hr-overview>div{background:#253448;color:#e1eaf6;border-color:#425873}.hr-dashboard .hr-feature,.hr-dashboard .hr-overview b{color:#b3d1ff}.hr-dashboard .hr-state{color:#f5d089}.hr-dashboard .rc-filter select,.hr-dashboard .rc-filter input{background:#253448;color:#e1eaf6}.hr-dashboard .hr-track{background:#3c506a}}
+
+/* Research navigation: all primary destinations visible without horizontal scrolling. */
+.rc-research-nav{display:grid;gap:8px;margin:0 0 12px;min-width:0}
+.rc-primary-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.rc-secondary-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px;border:1px solid #819bc044;border-radius:10px;background:#819bc009}
+.blue-research .rc-primary-nav button,.blue-research .rc-secondary-nav button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px;font-size:12px;padding:7px 3px;line-height:1.35}
+.rc-secondary-nav button:last-child:nth-child(odd){grid-column:1/-1}
+.rc-primary-result{border-color:#819bc088}
+.rc-basis-note{line-height:1.6;font-size:11px}
+.rc-center .rc-fold{min-width:0;overflow-wrap:anywhere}
+.rc-center .rc-fold>summary{font-size:14px;padding:9px 0;font-weight:700;cursor:pointer}
+.rc-evidence-group>h3{margin:0;font-size:15px}
+.rc-evidence-group>.rc-fold,.rc-evidence-group>.fwd-panel{border-top:1px solid #819bc044;padding:6px 0;margin:5px 0}
+.rc-ranking-controls{margin:10px 0}
+.rc-ranking-controls input,.rc-ranking-controls select{min-height:42px;width:100%;box-sizing:border-box;font-size:13px}
+@media(min-width:700px){.rc-secondary-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.rc-secondary-nav button:last-child:nth-child(odd){grid-column:auto}.rc-secondary-nav:has(button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}

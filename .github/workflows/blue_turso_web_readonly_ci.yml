@@ -16,6 +16,7 @@ on:
       - 'tests/test_compact_research_summary.mjs'
       - 'tests/test_rhythm_observation.mjs'
       - 'tests/test_rhythm_structure.mjs'
+      - 'tests/test_research_navigation.mjs'
       - 'tests/test_turso_rhythm_path.mjs'
       - 'tests/test_moving_average_summary.mjs'
       - 'worker/src/stock-card-classification.ts'
@@ -117,7 +118,7 @@ jobs:
       - name: Verify weekly pattern card matching (no credentials)
         run: node --experimental-strip-types --test tests/test_weekly_pattern_match.mjs tests/test_observed_extremes.mjs tests/test_observed_candles.mjs
       - name: Verify rhythm observation (no credentials)
-        run: node --experimental-strip-types --test tests/test_rhythm_observation.mjs tests/test_turso_rhythm_path.mjs tests/test_rhythm_structure.mjs
+        run: node --experimental-strip-types --test tests/test_rhythm_observation.mjs tests/test_turso_rhythm_path.mjs tests/test_rhythm_structure.mjs tests/test_research_navigation.mjs
       - name: Install browser build dependencies
         working-directory: web
         run: npm install --no-package-lock --no-audit --no-fund
