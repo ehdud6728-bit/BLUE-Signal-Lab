@@ -280,3 +280,20 @@ test('latest optional candle uses the exact validated KIS snapshot open; missing
  const good=await run(23600);assert.deepEqual(good.latest_plot,{t:'2026-11-19',o:23600,h:23950,l:23400,c:23700,market:'J',at:q.received_at_utc,basis:'KIS_SAVED_OHLC_PROVISIONAL'});
  for(const bad of [null,0,25000,'23600'])assert.equal((await run(bad)).latest_plot,null);
 });
+
+test('opt-in repeat history only uses matched audit and EOD close, one extra bounded read, original performance unchanged',async()=>{
+ const days=Array.from({length:25},(_,i)=>new Date(Date.UTC(2026,10,1+i)).toISOString().slice(0,10)),anchor=days[10],today=days.at(-1);
+ const rows=days.map((trade_day,i)=>({trade_day,code:'225190',market:'KOSDAQ',open:100+i,close:101+i,high:102+i,low:99+i}));
+ const repeat=rows.map((r,i)=>({...r,wanted_code:r.code,anchor,day:r.trade_day,matched_close:[0,10,20].includes(i)?r.close:i===12?999:null,signals:[0,10,12,20].includes(i)?'BB20':null}));
+ let calls=[];
+ const factory=()=>({execute:async q=>{calls.push(q);if(q.sql.includes('WITH wanted'))return {rows:repeat};if(q.sql.includes('FROM blue_kis_live_quotes'))return {rows:[]};if(q.sql.includes('SELECT trade_day AS day'))return {rows:days.filter(d=>d>=anchor).map(day=>({day}))};return {rows:rows.filter(r=>r.trade_day>=anchor)};},close(){}});
+ const params=new URLSearchParams({items:'225190:'+anchor});
+ const old=(await tursoEodCompare(env,params,today,factory)).items[0];assert.equal(calls.length,3);assert.equal(old.repeat_mini_path,undefined);
+ calls=[];params.set('include_repeats','1');
+ const next=(await tursoEodCompare(env,params,today,factory)).items[0];assert.equal(calls.length,4);
+ assert.match(calls[3].sql,/s.source_payload_sha256=sa.source_payload_sha256/);
+ assert.deepEqual(next.repeat_mini_path.hits.map(x=>x.day),[days[0],days[10],days[20]]);
+ assert.equal(next.repeat_mini_path.bars.length,25);const {repeat_mini_path,...same}=next;assert.deepEqual(same,old);
+ repeat[10].matched_close=999;
+ assert.equal((await tursoEodCompare(env,params,today,factory)).items[0].repeat_mini_path,null);
+});

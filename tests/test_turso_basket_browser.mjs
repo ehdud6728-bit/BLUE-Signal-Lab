@@ -73,7 +73,9 @@ test('Turso reader supports audited alphanumeric KRX symbols',async()=>{
 
 test('pattern search price is Turso-first; manual KIS refresh saves and then reads Turso only',async()=>{
  const main=await readFile(new URL('../web/src/main.tsx',import.meta.url),'utf8');
- assert.match(main,/const readPrices=patternBackend==='turso'\?fetchComparedTursoFirst:fetchCompared/);
+ assert.match(main,/const readPrices=patternBackend==='turso'\?\(\(items:typeof rows,signal:AbortSignal,onBatch:\(partial:Record<string,PriceCompare>\)=>void\)=>fetchComparedTursoFirst\(items,signal,onBatch,false,true\)\):fetchCompared/);
+ assert.match(main,/fetchComparedTursoOnly\(\[item\],ctrl\.signal,undefined,true\)/);
+ assert.match(main,/fetchComparedTursoOnly\(\[\{code:r\.code,day:r\.day\}\],undefined,undefined,true\)/);
  assert.match(main,/if\(patternBackend==='turso'\)\{\s*const result=await refreshKisQuoteToTurso\(r\.code\)/);
  assert.match(main,/const saved=await fetchComparedTursoOnly/);
  assert.match(main,/requestLabel=\{patternBackend==='turso'\?'↻ KIS 최신가 조회':'↻ 시세 갱신'\}/);
@@ -159,5 +161,25 @@ test('basket rhythm opt-in uses same price batch; ordinary search does not reque
   assert.equal(urls[0].searchParams.has('include_rhythm'),false);
   assert.equal(urls[1].searchParams.get('include_rhythm'),'1');
   assert.ok(urls.every(u=>u.pathname==='/api/eod/prices/compare'));
+ }finally{globalThis.fetch=prev;}
+});
+
+test('repeat chart opt-in uses existing Turso batch and survives refresh without extra D1 or KIS reads',async()=>{
+ const prev=globalThis.fetch,urls=[];
+ try{
+  const repeat={basis:'AUDITED_REPEAT_SESSIONS',start:'2026-11-01',end:'2026-11-19',days:[],bars:[],hits:[]};
+  globalThis.fetch=async url=>{urls.push(new URL(url));return response({storage:'TURSO',items:[{...snapshot,repeat_mini_path:repeat}]});};
+  await fetchComparedTursoFirst(request);
+  const a=await fetchComparedTursoFirst(request,undefined,undefined,false,true);
+  const c=await fetchComparedTursoOnly(request,undefined,undefined,true);
+  assert.equal(urls.length,3);
+  assert.ok(urls.every(u=>u.pathname==='/api/eod/prices/compare'&&u.searchParams.get('items')==='225190:2026-11-17'&&!u.searchParams.has('include_rhythm')));
+  assert.deepEqual(urls.map(u=>u.searchParams.get('include_repeats')),[null,'1','1']);
+  assert.deepEqual(a['225190:2026-11-17'].repeat_mini_path,repeat);
+  assert.deepEqual(c['225190:2026-11-17'].repeat_mini_path,repeat);
+  globalThis.fetch=async url=>{urls.push(new URL(url));return response({},401);};
+  await assert.rejects(()=>fetchComparedTursoOnly(request,undefined,undefined,true),/TURSO_EOD_HTTP_401/);
+  assert.equal(urls.length,4);
+  assert.equal(urls[3].pathname,'/api/eod/prices/compare');
  }finally{globalThis.fetch=prev;}
 });

@@ -296,7 +296,7 @@ function App(){
     if(activeView!=='research'||!rows.length||rows.some(r=>r.provisional))return;
     const ctrl=new AbortController();setR1593Busy(true);setR1593Error('');setR1593Prices({});
     setR1593AutoStatus('');
-    const readPrices=patternBackend==='turso'?fetchComparedTursoFirst:fetchCompared;
+    const readPrices=patternBackend==='turso'?((items:typeof rows,signal:AbortSignal,onBatch:(partial:Record<string,PriceCompare>)=>void)=>fetchComparedTursoFirst(items,signal,onBatch,false,true)):fetchCompared;
     void readPrices(rows,ctrl.signal,partial=>{if(!ctrl.signal.aborted)setR1593Prices(prev=>({...prev,...partial}));}).then(result=>{
       if(ctrl.signal.aborted)return;
       setR1593Prices(prev=>({...prev,...result}));
@@ -324,7 +324,7 @@ function App(){
           try{
             const fetched=await refreshKisQuoteToTurso(item.code,ctrl.signal);
             if(['SAVED','COOLDOWN'].includes(fetched.status)){
-              const latest=await fetchComparedTursoOnly([item],ctrl.signal);
+              const latest=await fetchComparedTursoOnly([item],ctrl.signal,undefined,true);
               if(!ctrl.signal.aborted){setR1593Prices(prev=>({...prev,...latest}));
                 if(latest[comparisonKey(item)]?.status==='READY')refreshed++;}
             }
@@ -1035,7 +1035,7 @@ function App(){
       if(patternBackend==='turso'){
         const result=await refreshKisQuoteToTurso(r.code);
         if(['SAVED','COOLDOWN','MARKET_CLOSED'].includes(result.status)){
-          const saved=await fetchComparedTursoOnly([{code:r.code,day:r.day}]);
+          const saved=await fetchComparedTursoOnly([{code:r.code,day:r.day}],undefined,undefined,true);
           setR1593Prices(prev=>({...prev,...saved}));
         }
         const received=result.received_at_utc?new Date(result.received_at_utc):null;
