@@ -13,7 +13,7 @@ type CaseRow={signal_day:string;entry_day:string;exit_day:string;return_pct:numb
 type Horizon={n:number;up_pct:number|null;down_pct:number|null;mean_return_pct:number|null;median_return_pct:number|null;mean_mae_pct:number|null;mean_mfe_pct:number|null;small_sample:boolean;holdout?:{n:number;up_pct:number;mean_return_pct:number}|null;cases?:CaseRow[]};
 type Setup={code:string;label:string;factors:string[];factor_count:number;total_signals_seen:number;horizons:Record<string,Horizon>;quality:'EXPLORATORY'|'INSUFFICIENT_SAMPLE';up_lift_vs_baseline_10d_pp:number|null};
 type Stats={zone_reaction?:ZoneReactionStats;version:string;asof:string;status:string;history_start:string|null;history_end:string;method?:string;limitations?:string[];active_factors?:{code:string;label:string}[];candidate_count?:number;eligible_candidate_count?:number;baseline?:Record<string,Horizon>;sector_lag?:{status:string;reason?:string};setups:Setup[]};
-type Payload={status:string;chart?:{bars:Bar[];asof:string;corporate_action_status?:string};stats?:Stats;message?:string};
+type Payload={status:string;chart?:{bars:Bar[];asof:string;corporate_action_status?:string;price_adjusted?:boolean};stats?:Stats;message?:string};
 type LineCandidate={signal:string;price:number};
 type Props={provisionalSnapshot?:string;code:string;day:string;name:string;supplyPrice?:number|null;supplyGrade?:string;lineCandidates?:LineCandidate[];highlightThreshold?:number|null;highlightSamplesMin?:number;analysisMode?:boolean;researchBackend?:'turso'|'d1'};
 
@@ -222,7 +222,7 @@ export default function StockChart({code,day,name,lineCandidates,highlightThresh
     {data?.status==='READY'&&data.chart&&validChartBars&&<>
       {data.message&&<p className="r15108-recovered-chart-note">{data.message}</p>}
       <PriceChart bars={data.chart.bars} day={day} lineCandidates={lineCandidates} allowLegacy={data.chart.corporate_action_status!=='CORPORATE_ACTION_REVIEW_REQUIRED'}/>
-      {provisionalSnapshot?<p className="blue-chart-note">리듬 분석은 확정 일봉만 사용합니다. 장중 잠정 캔들은 최초 리듬 기록으로 저장하지 않습니다.</p>:<SearchRhythmPanel code={code} day={day} asof={data.chart.asof} bars={data.chart.bars}/>} 
+      {provisionalSnapshot?<p className="blue-chart-note">리듬 분석은 확정 일봉만 사용합니다. 장중 잠정 캔들은 최초 리듬 기록으로 저장하지 않습니다.</p>:<SearchRhythmPanel code={code} day={day} asof={data.chart.asof} bars={data.chart.bars} allowStructure={data.chart.price_adjusted!==true&&data.chart.corporate_action_status!=='CORPORATE_ACTION_REVIEW_REQUIRED'}/>} 
       <IndicatorChart bars={data.chart.bars} type="volume"/>
       <IndicatorChart bars={data.chart.bars} type="rsi"/>
       <IndicatorChart bars={data.chart.bars} type="slow"/>

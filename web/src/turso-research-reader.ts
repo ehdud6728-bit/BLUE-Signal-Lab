@@ -8,7 +8,7 @@ const DAY=/^20\d{2}-\d{2}-\d{2}$/;
 const CODE=/^[0-9A-Z]{6}$/;
 
 type ChartBar={t:string;c:number};
-export type ResearchChart={status:'READY';chart:{asof:string;bars:ChartBar[]};stats?:unknown};
+export type ResearchChart={status:'READY';chart:{asof:string;bars:ChartBar[];price_adjusted?:boolean;corporate_action_status?:string};stats?:unknown};
 export type ResearchEvidence={code:string;day:string;extras?:Record<string,unknown>};
 
 function path(route:string,code:string,day:string){

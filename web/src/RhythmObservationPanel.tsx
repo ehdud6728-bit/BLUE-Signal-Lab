@@ -1,5 +1,7 @@
 import RhythmCaseEvidence, {rhythmEvidenceStatus} from './RhythmCaseEvidence';
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
+import RhythmStructurePanel from './RhythmStructurePanel';
+import {makeRhythmStructure,joinStructurePath,validRhythmStructure,type RhythmStructure} from './rhythm-structure.mjs';
 import type {AuditedRhythmPath} from './price-compare';
 import {makeRhythmRecord,compareRhythm,validRhythmRecord,type RhythmRecord,type RhythmComparison} from './rhythm-observation.mjs';
 import {fetchResearchChartTursoFirst,type ResearchChart} from './turso-research-reader';
@@ -53,16 +55,16 @@ function RecordBody({record,comparison}:{record:RhythmRecord;comparison?:RhythmC
  {band&&<p>10번째 저장봉 참고 범위 {money(record.baseline*(1+band.low/100))} ~ {money(record.baseline*(1+band.high/100))} (중앙 {pct(band.mid)})</p>}
  <details><summary>산출 기준·한계</summary><p>동일 종목의 각 비교일 당시 가장 최근 확정 고점 이후 같은 경과 봉수와 고점 대비 방향이 같은 구간 중, 기준일 전에 후속 10봉이 끝난 비중첩 최근 최대 5개를 사용합니다. 종합 경로는 최소 3개일 때만 표시하고 개별 과거 사례는 1개부터 표시합니다. 구간 선택에는 이후 수익률을 쓰지 않습니다. 정량 유사도 점수는 없으며 파동 모양·거래량·시장·검색 신호의 유사성은 이 선택 기준에 포함되지 않습니다.</p><p>표본 날짜: {record.sampleDays.join(' · ')||'없음'}. 원주가 저장봉 기준으로 거래일 누락·기업행위 독립 확인 전입니다. R10의 250개 연속 거래일 기준과 동일한 검증이 아니며 시장 리듬·검색패턴별 예측력 미검증입니다. 참고 범위는 확률·목표가·손절가가 아닙니다.</p></details></>;
 }
-export function SearchRhythmPanel({code,day,bars,asof}:{code:string;day:string;bars:unknown;asof:string}){
+export function SearchRhythmPanel({code,day,bars,asof,allowStructure=true}:{code:string;day:string;bars:unknown;asof:string;allowStructure?:boolean}){
  const rec=useMemo(()=>{
   if(asof!==day||!Array.isArray(bars))return null;
-  return makeRhythmRecord(bars,day,bars.at(-1)?.c,new Date().toISOString(),'DISPLAY');
- },[bars,day,asof]);
+  return makeRhythmRecord(bars,day,bars.at(-1)?.c,new Date().toISOString(),'DISPLAY',allowStructure);
+ },[bars,day,asof,allowStructure]);
  return <section className="rhythm-panel"><h4>리듬 분석 · 연구 관찰</h4>
  <div className="rhythm-entry-status"><strong>진입 판단 보류</strong><small>예측력 미검증 · 과거 사례 참고</small></div>
- {rec?<RecordBody record={rec}/>:<p>발견일과 정확히 일치하는 확정 일봉이 없습니다.</p>}</section>;
+ {rec?<><RhythmStructurePanel value={rec.structure} day={day} baseline={rec.baseline}/><RecordBody record={rec}/></>:<p>발견일과 정확히 일치하는 확정 일봉이 없습니다.</p>}</section>;
 }
-export default function BasketRhythmPanel({day,baseline,record,correctedRecord,provisional,busy,latestDay,latestPrice,path,onCapture}:{code:string;day:string;baseline:number;record?:RhythmRecord;correctedRecord?:RhythmRecord;provisional:boolean;busy:boolean;latestDay:string|null;latestPrice:number|null;path?:AuditedRhythmPath|null;onCapture:()=>void;active:boolean}){
+export default function BasketRhythmPanel({code,day,baseline,record,correctedRecord,provisional,busy,latestDay,latestPrice,path,onCapture}:{code:string;day:string;baseline:number;record?:RhythmRecord;correctedRecord?:RhythmRecord;provisional:boolean;busy:boolean;latestDay:string|null;latestPrice:number|null;path?:AuditedRhythmPath|null;onCapture:()=>void;active:boolean}){
  const original=validRhythmRecord(record,day,baseline)?record:null;
  const legacy=original?.version===1?original:null;
  const corrected=legacy&&validRhythmRecord(correctedRecord,day,baseline)&&correctedRecord.version===2?correctedRecord:null;
@@ -79,10 +81,45 @@ export default function BasketRhythmPanel({day,baseline,record,correctedRecord,p
  {open&&(provisional?<p>잠정 발견 기록은 확정 일봉으로 소급 대체하지 않습니다. 최초 리듬 미기록.</p>:!saved?<><p>{legacy?'발견일의 원본 자료로 고점 기준을 정정합니다. 최초 기록을 덮어쓰지 않습니다.':'기존 장바구니는 최초 리듬 기록이 없습니다. 발견일 자료만 복원할 수 있습니다. 복원 시각을 별도 기록합니다.'}</p><button type="button" disabled={busy} onClick={onCapture}>{busy?'조회 중':legacy?'발견일 리듬 정정 계산':'발견일 참고 리듬 복원'}</button></>:<>
  <p className="rhythm-muted">{corrected?'기준 고점 정정 · 사후 재계산':saved.capture==='AT_ADD'?'장바구니 추가 시 계산':'발견일 자료 사후 복원'} · 기준일 {saved.asof} · 기록 시각 {new Date(saved.capturedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</p>
  <strong className="rhythm-decision">{status}</strong>
+ <BasketStructureComparison code={code} day={day} baseline={baseline} saved={saved} latestDay={latestDay}/>
  <RecordBody record={saved} comparison={comp}/>
  {comp&&<p className="rhythm-muted">후속 확정봉 최종 확인 {comp.actual.at(-1)?.day} · 감사 저장봉 기준, 거래일 연속성 미인증</p>}
  {latestPrice!==null&&latestDay&&<p>최근 관측가 {money(latestPrice)} · {latestDay} · {pct(100*(latestPrice/baseline-1))} (장중 포함, 봉 경로 판단과 분리)</p>}
  {saved.band.length>0&&!comp&&<p>기준일과 연결되는 감사 일봉 미확인 · 기존 시세 갱신과 함께 비교합니다.</p>}
  <p className="rhythm-muted">현재 대응: 참고 경로 관찰 및 진입 근거 재검토. 자동 탈출·매매 판단은 아직 검증되지 않았습니다.</p></>)}
  </details>;
+}
+
+const STRUCTURE_API=(import.meta.env.VITE_API_BASE||'https://blue-signal-lab-api-v2.ehdud6728.workers.dev').replace(/\/+$/,'');
+function BasketStructureComparison({code,day,baseline,saved,latestDay}:{code:string;day:string;baseline:number;saved:RhythmRecord;latestDay:string|null}){
+ const [result,setResult]=useState<{initial:RhythmStructure|null;current:RhythmStructure|null;state:string}|null>(null),[refresh,setRefresh]=useState(0);
+ const initial=validRhythmStructure(saved.structure,day,baseline)?saved.structure:null;
+ const through=latestDay&&latestDay>=day?latestDay:day;
+ // Expanded card only; one existing discovery-chart read (cached) and one bounded
+ // audited path read. No quote request, polling or changes to the original record.
+ useEffect(()=>{
+  let live=true;const ctrl=new AbortController();setResult(null);
+  (async()=>{try{
+   const chart=await loadRhythmChart(code,day);
+   if(!live)return;
+   if(!chart||chart.chart.price_adjusted===true||chart.chart.corporate_action_status==='CORPORATE_ACTION_REVIEW_REQUIRED'){setResult({initial,current:null,state:'발견일 원본 또는 기업행위 확인 필요'});return;}
+   const bars=chart.chart.bars,base=initial??makeRhythmStructure(bars,day,baseline);
+   if(!base){setResult({initial:null,current:null,state:'발견일 가격·일봉 불일치 또는 이력 부족'});return;}
+   const url=new URL(STRUCTURE_API+'/api/eod/rhythm-path');url.searchParams.set('code',code);url.searchParams.set('day',day);url.searchParams.set('through',through);url.searchParams.set('scope','structure');
+   const response=await fetch(url,{credentials:'include',cache:'no-store',signal:ctrl.signal});
+   if(!live)return;
+   if(!response.ok){setResult({initial:base,current:null,state:'후속 감사 일봉 조회 불가'});return;}
+   const p=await response.json();if(!live)return;
+   const current=p?.code===code&&p?.through===through?joinStructurePath(bars,day,baseline,p):null;
+   setResult({initial:base,current,state:current?'후속 확정봉 '+current.asof:'발견일 연결 또는 후속 일봉 미확인 (500봉 상한)'});
+  }catch{if(live)setResult({initial,current:null,state:'후속 리듬 조회 실패'});}})();
+  return ()=>{live=false;ctrl.abort()};
+ },[code,day,baseline,through,refresh,initial]);
+ const old=result?.initial??initial,now=result?.current;
+ return <section className="rhythm-structure-detail"><h4>발견 이후 기준선 리듬 비교</h4><small>{result?.state??'확정 일봉 조회 중'} · 장중 시세 제외</small>
+ <p>발견일 구조 {initial?'최초 기록':'원본 사후 복원 (최초 기록을 덮어쓰지 않음)'}</p>
+ {old&&<RhythmStructurePanel value={old} day={old.asof} baseline={old.baseline}/>}
+ {now&&now.asof>day?<><p><b>후속 구조 · {now.asof}</b></p><p>지지 반응 유지 {old?.support.map(x=>x.id).join(' · ')||'미확인'} → {now.support.map(x=>x.id).join(' · ')||'미확인'}</p><RhythmStructurePanel value={now} day={now.asof} baseline={now.baseline}/></>:now?<p>아직 발견일 이후 확정 일봉 없음</p>:null}
+ <button type="button" onClick={()=>setRefresh(v=>v+1)}>기준선 리듬 다시 확인</button>
+ <small>장바구니 펼친 경우에만 조회 · 최초 관측 기록 보존 · 후속 경로 500개 감사 저장봉 상한.</small></section>;
 }

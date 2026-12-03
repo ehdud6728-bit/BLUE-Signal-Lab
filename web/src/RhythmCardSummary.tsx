@@ -1,3 +1,4 @@
+import {RhythmStructureSummary} from './RhythmStructurePanel';
 import RhythmCaseEvidence, {rhythmPhase,rhythmEvidenceStatus} from './RhythmCaseEvidence';
 import {validRhythmRecord} from './rhythm-observation.mjs';
 import './rhythm-observation.css';
@@ -19,6 +20,7 @@ export default function RhythmCardSummary({day,baseline,extras,provisional}:{day
  <small>{r.sampleDays.length?'최근 사례 '+r.sampleDays[0]+' · '+r.sampleDays.length+'건':rhythmEvidenceStatus(r)}</small>
  {last&&<b className={last.mid>0?'r1593-delta-up':last.mid<0?'r1593-delta-down':''}>10봉 중앙 {pct(last.mid)} · {r.sampleDays.length}건</b>}
  </div>{last&&<svg viewBox="0 0 120 80" role="img" aria-label="발견일 기준 과거 유사 구간 참고 경로"><line x1="5" x2="115" y1={y(0)} y2={y(0)} stroke="#a7b5c5" strokeDasharray="3 3"/><polygon points={area} fill="#e65a4930"/><polyline points={line} fill="none" stroke={last.mid>=0?'#c84637':'#2467c6'} strokeWidth="2" strokeDasharray="4 3"/><text x="5" y="78" fontSize="9">0</text><text x="115" y="78" textAnchor="end" fontSize="9">10봉</text></svg>}</div>
+ <RhythmStructureSummary value={r.structure} day={day} baseline={baseline}/>
  <small>발견일 기준 · 현재 매수·매도 신호 아님</small>
  <details className="rhythm-sample-details" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>과거 사례 날짜 · 선택 기준 ({r.sampleDays.length}건)</summary>
  <p>{r.sampleDays.length?r.sampleDays.join(' · '):'선택된 사례 없음'}</p>

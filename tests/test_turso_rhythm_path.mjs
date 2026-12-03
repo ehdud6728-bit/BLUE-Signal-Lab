@@ -45,3 +45,12 @@ test('private gateway permits GET only',()=>{
  assert.equal(allowedGatewayRequest(new Request(url)),true);
  assert.equal(allowedGatewayRequest(new Request(url,{method:'POST',headers:{Origin:WEB_ORIGIN}})),false);
 });
+
+test('optional structure scope is one bounded audit read with exact volume and amount, legacy unchanged',async()=>{
+ const f=fake(Array.from({length:30},(_,i)=>({...row(i),volume:'1000',amount:'10000000'})));
+ const x=await tursoRhythmPath(env,params({scope:'structure'}),'2026-12-01',f.factory);
+ assert.equal(x.scope,'structure');assert.equal(x.bars.length,30);assert.equal(x.truncated,false);assert.equal(x.bars.at(-1).a,10000000);assert.equal(x.bars.at(-1).v,1000);assert.equal(f.calls.length,1);
+ assert.match(f.calls[0].sql,/LIMIT 501/);assert.match(f.calls[0].sql,/e.volume,e.amount/);
+ assert.doesNotMatch(f.calls[0].sql,/INSERT|UPDATE|DELETE/);
+ await assert.rejects(tursoRhythmPath(env,params({scope:'unknown'}),'2026-12-01',f.factory),InvalidEodQuery);
+});

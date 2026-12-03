@@ -262,33 +262,35 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
 /** One bounded SELECT, regardless of later scanner matches. Audit days only;
  * the archive is not an independently complete exchange calendar. */
 export async function tursoRhythmPath(env:TursoConfig,p:URLSearchParams,today:string,factory?:ClientFactory){
- const code=p.get('code')||'',day=p.get('day')||'',through=p.get('through')||'';
+ const code=p.get('code')||'',day=p.get('day')||'',through=p.get('through')||'',scope=p.get('scope');
+ const structure=scope==='structure',cap=structure?500:11;
  if(!/^[0-9A-Z]{6}$/.test(code)||!validDay(day)||!validDay(through)||day>through||through>today||
-    [...p.keys()].some(k=>!['code','day','through'].includes(k))||
+    (scope!==null&&!structure)||p.getAll('scope').length>1||[...p.keys()].some(k=>!['code','day','through','scope'].includes(k))||
     ['code','day','through'].some(k=>p.getAll(k).length!==1))throw new InvalidEodQuery();
  return withTurso(env,async client=>{
-  const result=await client.execute({sql:`SELECT a.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close
+  const result=await client.execute({sql:`SELECT a.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close${structure?',e.volume,e.amount':''}
    FROM (SELECT trade_day FROM blue_eod_ingest_audit_v1
          WHERE trade_day>=? AND trade_day<=? AND row_count>=1700
-         ORDER BY trade_day ASC LIMIT 12) a
+         ORDER BY trade_day ASC LIMIT ${cap+1}) a
    LEFT JOIN blue_eod_daily_v1 e ON e.trade_day=a.trade_day AND e.code=?
    ORDER BY a.trade_day ASC`,args:[day,through,code]});
   const rows=result.rows;
   const missing=()=>({status:'NOT_AVAILABLE',storage:'TURSO',code,day,through,
    reason:'DISCOVERY_OR_PATH_NOT_AUDITED'});
   if(!rows.length||String(rows[0].day)!==day)return missing();
-  if(rows.length>12||rows.some((x,i)=>!validDay(String(x.day))||String(x.day)<day||String(x.day)>through||
+  if(rows.length>cap+1||rows.some((x,i)=>!validDay(String(x.day))||String(x.day)<day||String(x.day)>through||
      (i>0&&String(rows[i-1].day)>=String(x.day))))throw Error('RHYTHM_PATH_DATE_CONFLICT');
   const market=String(rows[0].market);
   if(!['KOSPI','KOSDAQ'].includes(market))return missing();
   const bars=[];
-  for(const x of rows.slice(0,11)){
+  for(const x of rows.slice(0,cap)){
    if(String(x.code)!==code||String(x.market)!==market)return missing();
    const o=Number(x.open),h=Number(x.high),l=Number(x.low),c=Number(x.close);
    if(![o,h,l,c].every(n=>Number.isSafeInteger(n)&&n>0)||h<Math.max(o,l,c)||l>Math.min(o,h,c))return missing();
-   bars.push({t:String(x.day),o,h,l,c});
+   const v=x.volume==null?null:Number(x.volume),a=x.amount==null?null:Number(x.amount);
+   bars.push({t:String(x.day),o,h,l,c,...(structure?{v:Number.isSafeInteger(v)&&v!>=0?v:null,a:Number.isSafeInteger(a)&&a!>=0?a:null}:{})});
   }
   return {status:'READY',storage:'TURSO',code,day,through,market,asof:bars[bars.length-1].t,
-   truncated:rows.length===12,basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR',bars};
+   ...(structure?{scope:'structure'}:{}),truncated:rows.length===cap+1,basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR',bars};
  },factory);
 }
