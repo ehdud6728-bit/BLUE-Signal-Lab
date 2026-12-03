@@ -15,6 +15,7 @@ import {tursoMarketTrends} from './turso-market-trends';
 import {tursoRotationLeaders} from './turso-rotation-leaders';
 import {tursoForwardView,InvalidForwardView} from './turso-forward-view';
 import {trackingRegistry} from './turso-tracking-registry';
+import {paperTracking} from './turso-paper-tracking';
 import {handleTursoMarketAi,readMarketEodBreadth} from './turso-market-ai';
 import {InvalidPrivateCaseQuery,PrivateCaseSnapshotChanged,tursoPrivateCombinedCases} from './turso-private-combined-cases';
 import {InvalidResearchQuery,tursoResearchDates,tursoResearchSearch,tursoResearchChart,tursoResearchCoverage,tursoPatternPulse,tursoExitStudyReport} from './turso-research';
@@ -157,6 +158,11 @@ export default {
         catch(e){return respond({error:e instanceof InvalidForwardView?e.message:'FORWARD_VIEW_UNAVAILABLE'},e instanceof InvalidForwardView?400:503);}
       }
       // Only the verified private gateway can supply an authenticated owner.
+      if(p==='/api/basket/paper'&&request.method==='GET'){
+        if(!verifiedWebGateway||!trackingOwner)return respond({error:'ACCESS_REQUIRED'},401);
+        try{const result=await paperTracking(env,trackingOwner,u.searchParams);return respond(result.body,result.status);}
+        catch{return respond({error:'PAPER_RESEARCH_UNAVAILABLE'},503);}
+      }
       if(p==='/api/basket/tracking'&&['GET','POST'].includes(request.method)){
         if(!verifiedWebGateway||!trackingOwner)return respond({error:'ACCESS_REQUIRED'},401);
         if(request.method==='POST'&&request.headers.get('Origin')!==origin)return respond({error:'ORIGIN_DENIED'},403);
