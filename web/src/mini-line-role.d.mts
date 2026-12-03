@@ -1,0 +1,5 @@
+export type MiniLinePoint={day:string;price:number;phase:'BEFORE'|'AFTER'|'SUPPORT_FLIP'|'SUPPORT_REACTION'|'FAILED';event:'FAIL'|'SUPPORT'|'OPEN'|'DISCOVERY'|'RESISTANCE'|null;position:'FULL'|'BODY_TOUCH'|'CLOSE_BELOW'|'OTHER';shape:'CLEAN_BULL'|'DOJI'|'OTHER';fullStreak:number};
+export type MiniLineOverlay={id:string;signal:string;role:string;points:MiniLinePoint[];firstOpen:{day:string;position:'FULL'|'BODY_TOUCH'|'CLOSE_AT'|'CLOSE_BELOW';shape:MiniLinePoint['shape']}|null;supportDay:string|null;failedDay:string|null;asof:string;lastState:MiniLinePoint['phase'];fullStreak:number;lastPosition:MiniLinePoint['position'];lastShape:MiniLinePoint['shape'];partial:boolean};
+export function makeMiniLineSeed(raw:unknown,day:string,base:number,signals:unknown,extras:Record<string,unknown>):unknown;
+export function candleShape(b:{o:number;h:number;l:number;c:number}):MiniLinePoint['shape'];
+export function miniLineOverlays(seed:unknown,visible:unknown,day:string,base:number|null|undefined):MiniLineOverlay[];
