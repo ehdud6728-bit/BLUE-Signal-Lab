@@ -90,3 +90,16 @@ test('permanent key service failures are distinguished and cannot authenticate',
 });
 
 test('tracking registry owner derived from authenticated subject, spoofed header stripped',async()=>{const a=await sign(),b=await sign({sub:'user2'});const owners=[];for(const t of [a,b,a]){const r=await handler(request(t,'/api/basket/tracking'),env,{now,fetcher},async(req,owner)=>{assert.match(owner,/^[a-f0-9]{64}$/);assert.equal(req.headers.get('X-Blue-Gateway-Token'),null);owners.push(owner);return Response.json({ok:true})});assert.equal(r.status,200)}assert.notEqual(owners[0],owners[1]);assert.equal(owners[0],owners[2]);assert.equal((await handler(request(a,'/api/basket/tracking','POST','https://evil.invalid'))).status,403)});
+
+test('paper scorecard receives the same verified owner as tracking, never spoofed',async()=>{
+ const a=await sign(),b=await sign({sub:'paper-other'}),owners=[];
+ for(const [t,path] of [[a,'/api/basket/tracking'],[a,'/api/basket/paper'],[b,'/api/basket/paper']]){
+  const req=request(t,path);
+  req.headers.set('X-Blue-Tracking-Owner','f'.repeat(64));
+  const r=await handler(req,env,{now,fetcher},async(req,owner)=>{assert.match(owner,/^[a-f0-9]{64}$/);assert.equal(req.headers.get('X-Blue-Tracking-Owner'),null);owners.push(owner);return Response.json({ok:true})});
+  assert.equal(r.status,200);
+ }
+ assert.equal(owners[0],owners[1]);assert.notEqual(owners[0],owners[2]);
+ assert.equal((await handler(request(null,'/api/basket/paper'))).status,401);
+ assert.equal((await handler(request(a,'/api/basket/paper','POST'))).status,403);
+});

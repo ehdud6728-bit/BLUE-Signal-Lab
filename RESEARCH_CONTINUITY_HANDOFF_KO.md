@@ -423,3 +423,7 @@ PR389/390 병합, PR391 병합 bf2471ac46e2c545e4061c1206fc86f6dfdae595, CI46999
 
 ## 2026-12-03 — AI 가상 매매 추적 V1
 사용자 승인으로 기존 30/120분 추적 계획의 별도 가상 연구 실행기 및 성적표 구현. docs/BLUE_AI_PAPER_TRACKING_V1_20261203_KO.md 참조. 기존 폐기 손절·재진입 재연구 아님. 실제 신규 저장 시세/AI 판단 이후 첫 후속 수신가 proxy, 한 종목 한 번 진입, 부분/전량 종료, 원장 해시 및 비용 가정, 기존 발견가와 최초 추적가 구분. 명시 opt-in 전 운영/AI 호출/DB 쓰기 없음. CI/실제 등록/secret/비용/운영 및 계좌 수익 검증 별도.
+
+
+## 2026-12-03 — AI 가상매매 기존 Gemini 인증 재사용
+사용자 승인. PR394 이후 실제 inspect 47020176929 로그 NO_REGISTRY, AI 호출/쓰기0, Actions Gemini 환경 미전달. 기존 Cloudflare API Worker ai.ts/basket.ts/turso-market-ai.ts 인증 사용 구조 확인. 제안 변경은 별도 Turso 단기 큐+Worker 내부 cron으로 Gemini만 호출, GitHub 직접 key 요구 제거. 기존 가상매매 로직/동결 연구/검색/수집/기존 AI/실제 주문 불변. scorecard GET owner 누락 보완. 상세 docs/BLUE_AI_PAPER_TRACKING_V1_20261203_KO.md. 합성 CI/dry-run 및 실제 deploy/inspect/등록/새 AI 호출은 아직 미확인.
