@@ -44,7 +44,7 @@ export function validRepeatMiniPath(raw:unknown,discovery:string,baseline:number
   p.hits.find(h=>h.day===discovery)?.price!==baseline)return null;
  return p;
 }
-export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown,latest?:LatestObservation,repeat?:unknown){
+export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown,latest?:LatestObservation,repeat?:unknown,linePrices:readonly {day:string;price:number}[]=[]){
  if(!day(discovery)||!day(today)||discovery>today||!positive(baseline))return null;
  let archived=archivedDiscoveryCandles(prior,discovery,baseline);
  let anchor=archived.at(-1);
@@ -90,8 +90,9 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  const detached=valid&&!conflict&&!existing;
  const raw=q?.latest_plot as LatestPlot|undefined;
  const provisional=detached&&quote&&validMiniCandle(raw)&&raw.basis==='KIS_SAVED_OHLC_PROVISIONAL'&&raw.t===qday&&raw.c===price&&raw.at===at&&raw.market===q?.latest_market&&['J','NX'].includes(raw.market)&&!bars.some(b=>b.bar.t===qday)?raw:null;
- const min=Math.min(baseline*.995,...bars.map(x=>x.bar.l),...(detached?[Number(price),...(provisional?[provisional.l]:[])]:[]));
- const max=Math.max(baseline*1.005,...bars.map(x=>x.bar.h),...(detached?[Number(price),...(provisional?[provisional.h]:[])]:[]));
+ const overlayPrices=linePrices.filter(p=>positive(p.price)&&bars.some(b=>b.bar.t===p.day)).map(p=>p.price);
+ const min=Math.min(baseline*.995,...overlayPrices,...bars.map(x=>x.bar.l),...(detached?[Number(price),...(provisional?[provisional.l]:[])]:[]));
+ const max=Math.max(baseline*1.005,...overlayPrices,...bars.map(x=>x.bar.h),...(detached?[Number(price),...(provisional?[provisional.h]:[])]:[]));
  if(!Number.isFinite(max-min)||max<=min)return null;
  // Fixed spacing, never stretch a few candles to fill the chart.
  const step=repeated?Math.min(21,280/Math.max(1,leftSlots+afterSlots)):21,firstOffset=-leftSlots;
@@ -110,7 +111,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  const boundary=x(afterSlots)+10,markerX=detached?Math.max(boundary+20,60):existing?x(existing.offset):null;
  const viewWidth=detached?Math.max(320,markerX!+32):320;
  const marker=valid&&!conflict&&markerX!==null?{day:qday as string,price:price as number,x:markerX,y:y(price as number),detached,quote,at:typeof at==='string'?at:null,market:typeof q?.latest_market==='string'?q.latest_market:null,provisional:provisional?{...provisional,top:y(Math.max(provisional.o,provisional.c)),bottom:y(Math.min(provisional.o,provisional.c)),wickTop:y(provisional.h),wickBottom:y(provisional.l)}:null}:null;
- return {candles,dateLabels,marker,boundary,viewWidth,
+ return {candles,dateLabels,marker,boundary,viewWidth,scaleMin:min,scaleMax:max,
   zeroY:y(baseline),discoveryX:x(0),before:repeated?bars.filter(b=>b.offset<0).length:before.length,after:repeated?bars.filter(b=>b.offset>0).length:after.length,afterSlots,firstDay:bars[0].bar.t,lastDay:bars.at(-1)!.bar.t,
   missing:repeated?repeated.days.length-bars.length:Math.max(0,afterSlots-after.length),discoveryDay:discovery,
   bodyWidth:repeated?Math.min(9,step*.58):9,

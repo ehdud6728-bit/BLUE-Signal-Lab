@@ -9,3 +9,5 @@ export function activeRoleSignals(signals:unknown,extras:Record<string,unknown>)
 export function makeLineRoles(b:unknown[]):LineRoles;
 export function validLineRoles(q:unknown,asof:string,base:number):q is LineRoles;
 export function classifyLineSignal(signal:string,q:unknown,asof:string,base:number):(LineRoleRow&{role:RoleKind})|null;
+
+export function linePriceFunction(b:{c:number}[]):(id:string,j:number)=>number|null;

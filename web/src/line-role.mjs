@@ -18,17 +18,7 @@ export function activeRoleSignals(signals,extras){
 // Already validated latest unbroken stored segment from makeRhythmStructure.
 // Limit the observation interval to 60 strictly pre-event bars; warmup may be longer.
 export function makeLineRoles(b){
- const i=b.length-1,c=b.map(x=>x.c),sum=[0];
- for(const x of c)sum.push(sum.at(-1)+x);
- const mean=(j,n)=>j>=n-1?(sum[j+1]-sum[j+1-n])/n:null;
- const line=(id,j)=>{
-  if(id.startsWith('MA'))return mean(j,Number(id.slice(2)));
-  if(id.startsWith('ENV')){const n=Number(id.slice(3,5)),m=mean(j,n);return m===null?null:id.endsWith('_LOW')?m*.8:m}
-  const n=Number(id.slice(2,4)),alt=id.endsWith('_ALT'),end=j-(alt?20:26),m=mean(end,n);
-  if(m===null)return null;
-  let q=0;for(let k=end-n+1;k<=end;k++)q+=(c[k]-m)**2;
-  return m+(id.includes('_LOW')?-1:1)*(alt?1.8:2)*Math.sqrt(q/n);
- };
+ const i=b.length-1,line=linePriceFunction(b);
  const rows=[];
  for(const id of ROLE_IDS){
   const first=Math.max(1,i-ROLE_LOOKBACK),v=line(id,i),p=line(id,i-1);
@@ -76,4 +66,19 @@ export function classifyLineSignal(signal,q,asof,base){
  else if(x.lastS&&(!x.lastR||x.lastS>x.lastR)&&x.lastBreakS&&x.lastBreakS>=x.lastS)role='SUPPORT_RECLAIM';
  else if(x.lastS)role='PRIOR_SUPPORT_CROSS';
  return {...x,role};
+}
+
+// Shared exact moving-line geometry for mini charts; no lookahead.
+export function linePriceFunction(b){
+ const c=b.map(x=>x.c),sum=[0];
+ for(const x of c)sum.push(sum.at(-1)+x);
+ const mean=(j,n)=>j>=n-1?(sum[j+1]-sum[j+1-n])/n:null;
+ return (id,j)=>{
+  if(id.startsWith('MA'))return mean(j,Number(id.slice(2)));
+  if(id.startsWith('ENV')){const n=Number(id.slice(3,5)),m=mean(j,n);return m===null?null:id.endsWith('_LOW')?m*.8:m}
+  const n=Number(id.slice(2,4)),alt=id.endsWith('_ALT'),end=j-(alt?20:26),m=mean(end,n);
+  if(m===null)return null;
+  let q=0;for(let k=end-n+1;k<=end;k++)q+=(c[k]-m)**2;
+  return m+(id.includes('_LOW')?-1:1)*(alt?1.8:2)*Math.sqrt(q/n);
+ };
 }

@@ -93,3 +93,26 @@ test('repeat window merges a single selected anchor and earlier/later matches wi
  assert.equal(missing.missing,1);assert.equal(missing.candles.length,24);
  assert.ok(missing.candles.find(b=>b.t===days[13]).x-missing.candles.find(b=>b.t===days[11]).x>missing.candles[1].x-missing.candles[0].x);
 });
+
+test('mini line geometry uses archived exact moving line, separates first open, support and failure',async()=>{
+ const {makeMiniLineSeed,miniLineOverlays,candleShape}=await import('../web/src/mini-line-role.mjs');
+ const ds=Array.from({length:100},(_,i)=>new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10));
+ const tail=[
+ {o:990,h:992,l:988,c:990},{o:990,h:1000,l:985,c:990},{o:990,h:1015,l:989,c:1010},
+ {o:1010,h:1024,l:1009,c:1022},{o:1015,h:1016,l:1000,c:1015},{o:990,h:995,l:985,c:990},{o:1020,h:1025,l:1019,c:1024}
+ ];
+ const b=ds.map((t,i)=>({t,...(tail[i-93]||{o:1000,h:1002,l:998,c:1000})}));
+ // Flat BB30 low line supports the reclaim signal; past resistance is real.
+ const d=b[95].t,base=b[95].c,prior=b.slice(0,96),seed=makeMiniLineSeed(prior,d,base,['BB30_LOWER_RECLAIM'],{});
+ const v=b.slice(93).map((x,i)=>({...x,offset:i-2}));
+ const [q]=miniLineOverlays(seed,v,d,base);
+ assert.equal(q.role,'RESISTANCE_BREAK');assert.equal(q.firstOpen.day,b[96].t);assert.equal(q.firstOpen.position,'FULL');
+ assert.equal(q.supportDay,b[97].t);assert.equal(q.failedDay,b[98].t);assert.equal(q.lastState,'FAILED');
+ assert.equal(q.points.find(x=>x.day===b[97].t).phase,'SUPPORT_FLIP');
+ assert.equal(candleShape({o:1010,c:1010,h:1020,l:1005}),'DOJI');
+ const short=miniLineOverlays(seed,v.slice(0,4),d,base)[0];assert.equal(short.supportDay,null);
+ assert.deepEqual(q.points.slice(0,4),short.points);
+ const missing=miniLineOverlays(seed,v.filter(x=>x.offset!==1),d,base)[0];assert.equal(missing.asof,d);assert.equal(missing.partial,true);
+ assert.deepEqual(miniLineOverlays(seed,v.map(x=>x.offset===0?{...x,o:991}:x),d,base),[]);
+ const p=observedCandleWindow(dates[10],bars[10].c,today,archivedDiscoveryCandles(bars.slice(0,11),dates[10],bars[10].c),path(2),undefined,undefined,[{day:dates[10],price:200}]);assert.equal(p.scaleMax,200);
+});
