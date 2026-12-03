@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {responseMatchesSearchScope,provisionalMatchesDay} from '../web/src/search-date-scope.ts';
+import {responseMatchesSearchScope,provisionalMatchesDay,compactSearchDate} from '../web/src/search-date-scope.ts';
 const day='2026-11-30',today='2026-12-01';
 const scope={mode:'single',start:day,end:day};
 const result={...scope,data_status:'AVAILABLE',items:[{day,code:'005930'}],daily_counts:[{day}]};
@@ -27,4 +27,26 @@ test('provisional response header and observation must match the Korean trading 
  assert.equal(provisionalMatchesDay({day:today,items:[{observed_at_utc:'2026-11-30T05:00:00Z'}]},today),false);
  assert.equal(provisionalMatchesDay({day,items:[]},today),false);
  assert.equal(provisionalMatchesDay({day:today,items:[]},today),true);
+});
+
+test('quick date shows complete short year/month/day without changing ISO search dates',()=>{
+ assert.equal(compactSearchDate('2026-12-02'),'26.12.02');
+ assert.equal(compactSearchDate('2027-01-02'),'27.01.02');
+ assert.equal(compactSearchDate('2028-02-29'),'28.02.29');
+ for(const bad of ['',null,'2026-02-29','2026-13-01','26.12.02'])assert.equal(compactSearchDate(bad),'날짜 선택');
+ assert.equal(responseMatchesSearchScope(result,scope),true);
+});
+test('all three quick date fields use native ISO value and a separate short visual label',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const main=await readFile(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const component=await readFile(new URL('../web/src/QuickSearchDate.tsx',import.meta.url),'utf8');
+ const css=await readFile(new URL('../web/src/r1599-pattern-filters.css',import.meta.url),'utf8');
+ for(const [value,handler] of [['date','chooseDate'],['start','chooseStart'],['end','chooseEnd']]){
+  assert.ok(main.includes('<QuickSearchDate value={'+value+'}'));
+  assert.ok(main.includes('onChange={'+handler+'}/>'));
+ }
+ assert.match(component,/type="date" aria-label=\{label\} value=\{value\}/);
+ assert.match(component,/onChange\(e.currentTarget.value\)/);
+ assert.match(component,/aria-hidden="true">\{compactSearchDate\(value\)\}/);
+ assert.match(css,/minmax\(88px,1.35fr\) minmax\(0,1fr\) minmax\(0,.8fr\)/);
 });
