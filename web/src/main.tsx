@@ -1,4 +1,5 @@
 import {responseMatchesSearchScope,provisionalMatchesDay} from './search-date-scope';
+import QuickSearchDate from './QuickSearchDate';
 import RhythmCardSummary from './RhythmCardSummary';
 import {matchedRecent} from './recent-match';
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
@@ -1174,11 +1175,10 @@ function App(){
         <div className="search-compact r15108-quickbar" role="group" aria-label="빠른 검색 날짜와 거래대금 변경">
           <div className="r15108-quick-controls">
             {mode==='single'?<label className="r15108-quick-field r15108-date-field">
-              <span>기준일</span><input type="date" aria-label="빠른 검색 기준일 변경" value={date}
-                onChange={e=>chooseDate(e.target.value)}/>
+              <span>기준일</span><QuickSearchDate value={date} label="빠른 검색 기준일 변경" onChange={chooseDate}/>
             </label>:<div className="r15108-range-fields" aria-label="기간 검색 날짜 변경">
-              <label className="r15108-quick-field"><span>시작일</span><input aria-label="빠른 검색 시작일" type="date" value={start} onChange={e=>chooseStart(e.target.value)}/></label>
-              <label className="r15108-quick-field"><span>종료일</span><input aria-label="빠른 검색 종료일" type="date" value={end} onChange={e=>chooseEnd(e.target.value)}/></label>
+              <label className="r15108-quick-field"><span>시작일</span><QuickSearchDate value={start} label="빠른 검색 시작일" onChange={chooseStart}/></label>
+              <label className="r15108-quick-field"><span>종료일</span><QuickSearchDate value={end} label="빠른 검색 종료일" onChange={chooseEnd}/></label>
             </div>}
             <label className="r15108-quick-field r15108-amount-field"><span>거래대금</span>
               <select aria-label="빠른 검색 최소 거래대금 (억원)" value={amountChoice} onChange={e=>setAmountChoice(e.target.value)}>

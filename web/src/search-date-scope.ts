@@ -29,3 +29,8 @@ export function provisionalMatchesDay(value:unknown,day:string):boolean{
   typeof row.observed_at_utc==='string'&&Number.isFinite(Date.parse(row.observed_at_utc))&&
   new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(row.observed_at_utc))===day);
 }
+
+/** Presentation only: never replace ISO values passed to search. */
+export function compactSearchDate(value:unknown):string{
+ return validDay(value)?value.slice(2).replaceAll('-','.'):'날짜 선택';
+}
