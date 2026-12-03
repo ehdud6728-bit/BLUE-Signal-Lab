@@ -1,5 +1,6 @@
 /** Access-protected by caller. SELECT only, bounded exact-date cohort lookup. */
 import {createClient} from '@libsql/client/web';
+import {validRhythmReport} from '../../web/src/rhythm-forward-report.mjs';
 type Env={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type DB=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
 type Factory=(x:{url:string;authToken:string;intMode:'string'})=>DB;
@@ -16,15 +17,25 @@ async function inflate(p:string){
  const out=new Uint8Array(n);let i=0;for(const c of chunks){out.set(c,i);i+=c.length}return new TextDecoder('utf-8',{fatal:true}).decode(out);
 }
 export async function tursoForwardView(env:Env,params:URLSearchParams,factory:Factory=createClient){
- const code=params.get('code'),date=params.get('day');
- if((code===null)!==(date===null)||code!==null&&(!/^[0-9A-Z]{6}$/.test(code)||!day(date!))||[...params.keys()].some(k=>!['code','day'].includes(k))||params.getAll('code').length>1||params.getAll('day').length>1)throw new InvalidForwardView();
+ const code=params.get('code'),date=params.get('day'),scope=params.get('scope');
+ const rhythm=scope==='rhythm';
+ if(scope!==null&&(!rhythm||params.getAll('scope').length!==1||[...params.keys()].some(k=>k!=='scope')))throw new InvalidForwardView();
+ if((code===null)!==(date===null)||code!==null&&(!/^[0-9A-Z]{6}$/.test(code)||!day(date!))||[...params.keys()].some(k=>!['code','day','scope'].includes(k))||params.getAll('code').length>1||params.getAll('day').length>1)throw new InvalidForwardView();
  const url=env.TURSO_DATABASE_URL?.trim()||'',authToken=env.TURSO_AUTH_TOKEN?.trim()||'';
  check(/^(https|libsql):\/\//.test(url)&&authToken,'FORWARD_VIEW_DB_CONFIG');
  const db=factory({url,authToken,intMode:'string'});
  try{
   const q=(sql:string,args:(string|number)[]=[])=>db.execute({sql,args});
-  const table=code===null?'blue_forward_ui_report_v1':'blue_forward_symbol_settlement_v1';
+  const table=rhythm?'blue_rhythm_forward_ui_v1':code===null?'blue_forward_ui_report_v1':'blue_forward_symbol_settlement_v1';
   if(!(await q("SELECT name FROM sqlite_master WHERE type='table' AND name=?",[table])).rows.length)return {status:'NOT_AVAILABLE',code,day:date};
+  if(rhythm){
+   const r=(await q('SELECT asof,issued_at,research_run,payload_json,payload_sha256 FROM blue_rhythm_forward_ui_v1 ORDER BY asof DESC LIMIT 1')).rows[0];
+   if(!r)return {status:'NOT_AVAILABLE'};
+   const raw=String(r.payload_json);check(raw.length<=250000&&await hash(raw)===r.payload_sha256,'RHYTHM_VIEW_HASH');
+   const report:unknown=JSON.parse(raw);check(validRhythmReport(report),'RHYTHM_VIEW_SCHEMA');
+   if(!validRhythmReport(report)||report.asof!==r.asof||report.issued_at!==r.issued_at||report.research_run!==r.research_run)throw Error('RHYTHM_VIEW_META');
+   return {status:'OK',report};
+  }
   if(code===null){
    const r=(await q('SELECT asof,generated_at,payload_json,payload_sha256 FROM blue_forward_ui_report_v1 ORDER BY asof DESC LIMIT 1')).rows[0];
    if(!r)return {status:'NOT_AVAILABLE'};

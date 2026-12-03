@@ -1,0 +1,80 @@
+name: BLUE Rhythm Forward UI (EXPLICIT AGGREGATE PUBLICATION)
+on:
+  workflow_run:
+    workflows: ["BLUE Stage5 Rhythm Forward Observation (READ ONLY)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+      confirm:
+        type: string
+        default: ''
+        description: 'For publish: blue-rhythm-ui-v1'
+  pull_request:
+    paths:
+      - 'tools/turso/rhythm-forward-ui-publish*'
+      - 'web/src/rhythm-forward-report*'
+      - '.github/workflows/blue_rhythm_forward_ui.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rhythm-forward-ui-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: node --test tools/turso/rhythm-forward-ui-publish.test.mjs
+  publish:
+    needs: test
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve successful research artifact
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import {select} from './scripts/blue_rhythm_forward_prior.mjs';
+          import {appendFileSync} from 'node:fs';
+          const get=async p=>{const r=await fetch('https://api.github.com/repos/'+process.env.GITHUB_REPOSITORY+p,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json'}});if(!r.ok)throw Error('GITHUB_API_'+r.status);return r.json()};
+          const id=await select(get,'blue_rhythm_forward_v1.yml','BLUE_RHYTHM_FORWARD_V1','Capture frozen rhythm observations',process.env.GITHUB_RUN_ID);
+          if(!id)console.log('RHYTHM_REPORT_NOT_AVAILABLE');
+          appendFileSync(process.env.GITHUB_OUTPUT,'run='+id+'\n');
+          JS
+      - uses: actions/download-artifact@v4
+        if: steps.source.outputs.run != ''
+        with:
+          name: BLUE_RHYTHM_FORWARD_V1
+          path: input/rhythm
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+      - if: steps.source.outputs.run != ''
+        run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Validate and optionally publish aggregate
+        if: steps.source.outputs.run != ''
+        env:
+          RHYTHM_RUN: ${{ steps.source.outputs.run }}
+          PUBLISH_RHYTHM_UI: ${{ github.event_name == 'workflow_dispatch' && inputs.publish || github.event_name == 'workflow_run' && vars.BLUE_RHYTHM_UI_AUTO_PUBLISH == 'true' && vars.BLUE_RHYTHM_UI_AUTO_CONFIRM == 'blue-rhythm-ui-v1' }}
+          RHYTHM_CONFIRM: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm || github.event_name == 'workflow_run' && vars.BLUE_RHYTHM_UI_AUTO_CONFIRM }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/rhythm-forward-ui-publish.mjs
