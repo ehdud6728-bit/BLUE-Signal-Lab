@@ -45,9 +45,7 @@
 
 /* Full-width sparse plot, compact numerical rows; no extra request. */
 .price-summary-v11 .price-summary-grid{grid-template-columns:minmax(0,1fr)}
-.price-summary-grid>.price-summary-latest{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px}
-.price-summary-latest>span,.price-summary-latest>small{grid-column:1/-1}
-.price-summary-latest>b{text-align:right;white-space:nowrap}
+
 .observed-price-mini{margin:0;min-width:0;padding:5px 0 2px;border-top:1px solid #dbe5f1}
 .observed-price-mini figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px;font-size:11px;font-weight:650;color:#526780}
 .observed-price-mini figcaption small{font-size:10px;font-weight:400;color:#64758a}
@@ -58,10 +56,32 @@
 .observed-low-dot{background:#296ab9}
 .observed-latest-dot{box-sizing:border-box;background:transparent;border:1.5px solid #173655}
 .price-summary-v11>.price-summary-extremes{display:grid;gap:4px}
-.price-summary-v11 .price-summary-extreme{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:baseline;column-gap:6px;row-gap:1px}
-.price-summary-v11 .price-summary-extreme>strong{font-size:13px;font-weight:700;text-align:right}
-.price-summary-v11 .price-summary-extreme>b{font-size:12px;white-space:nowrap;text-align:right}
+/* Shared tracks: the number of digits in a return never moves the price.
+   Keep all three rows on the same right-aligned price/percent boundaries.
+   Allow exceptional long values to wrap rather than overlap or clip. */
+.price-summary-v11{--price-summary-columns:minmax(0,1fr) minmax(0,1.25fr) 6.25rem;--price-summary-gap:6px}
+.price-summary-v11 .price-summary-grid>.price-summary-latest,
+.price-summary-v11 .price-summary-extreme{display:grid;grid-template-columns:var(--price-summary-columns);align-items:baseline;column-gap:var(--price-summary-gap);row-gap:2px;min-width:0}
+.price-summary-v11 .price-summary-latest>span,
+.price-summary-v11 .price-summary-extreme>span{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
+.price-summary-v11 .price-summary-latest>strong,
+.price-summary-v11 .price-summary-extreme>strong{grid-column:2;grid-row:1;min-width:0;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;white-space:normal}
+.price-summary-v11 .price-summary-latest>strong{font-size:clamp(14px,3.8vw,18px)}
+.price-summary-v11 .price-summary-extreme>strong{font-size:13px;font-weight:700}
+.price-summary-v11 .price-summary-latest>b,
+.price-summary-v11 .price-summary-extreme>b{grid-column:3;grid-row:1;min-width:0;text-align:right;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+.price-summary-v11 .price-summary-latest>b{font-size:14px}
+.price-summary-v11 .price-summary-extreme>b{font-size:12px}
+.price-summary-v11 .price-summary-latest>small,
 .price-summary-v11 .price-summary-extreme>small{grid-column:1/-1;font-size:10px;color:#64758a}
-@media(max-width:350px){.price-summary-v11 .price-summary-extreme{grid-template-columns:minmax(0,1fr) auto}.price-summary-v11 .price-summary-extreme>b{grid-column:2}.price-summary-v11 .price-summary-extreme>small{grid-column:1;grid-row:2}}
+/* Compact cards: retain the same columns regardless of the return string.
+   A card-width query also handles narrow desktop columns. */
+.price-summary-v11{container-type:inline-size}
+@container (max-width:330px){.price-summary-v11 .price-summary-grid>.price-summary-latest,
+.price-summary-v11 .price-summary-extreme{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) 4.8rem;column-gap:4px}}
+@container (max-width:245px){.price-summary-v11 .price-summary-grid>.price-summary-latest,
+.price-summary-v11 .price-summary-extreme{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) 4.35rem;column-gap:3px}
+.price-summary-v11 .price-summary-latest>strong{font-size:14px}
+.price-summary-v11 .price-summary-latest>b{font-size:12px}}
 
 .observed-candle-empty{display:block;color:#64758a;font-size:10px;padding:4px 0}.observed-candle-up,.observed-candle-down{display:inline-block;width:7px;height:10px;border-radius:1px;background:#e34055}.observed-candle-down{background:#2671e8}
