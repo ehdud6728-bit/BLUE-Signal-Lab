@@ -79,3 +79,17 @@ test('latest stored observation is separated from fixed audited candles, with ge
  const long=observedCandleWindow(day,base,today,prior,path(10),{...q,latest_day:dates[24],latest_at:dates[24]+'T02:30:00Z'});
  assert.equal(long.after,10);assert.ok(long.marker.x>long.candles.at(-1).x&&long.marker.x<long.viewWidth);
 });
+
+test('repeat window merges a single selected anchor and earlier/later matches without changing baseline or ordinary path',()=>{
+ const days=dates.slice(0,25),hits=[0,10,24].map(i=>({day:days[i],price:bars[i].c,signals:['BB20']}));
+ const repeat={basis:'AUDITED_REPEAT_SESSIONS',start:days[0],end:days.at(-1),days,bars,hits};
+ const ordinary=observedCandleWindow(day,base,today,prior,path(10));
+ const p=observedCandleWindow(day,base,today,prior,path(10),undefined,repeat);
+ assert.equal(p.candles.length,25);assert.equal(p.repeatHits.length,3);assert.equal(p.repeatHits[1].selected,true);assert.equal(p.repeatHits[1].x,p.discoveryX);assert.equal(p.candles.find(b=>b.t===day).c,base);assert.ok(p.bodyWidth<9);
+ assert.ok(p.candles.every((b,i)=>!i||p.candles[i-1].x<b.x));
+ assert.equal(observedCandleWindow(day,base,today,prior,path(10),undefined,{...repeat,hits:[hits[1]]}).candles.length,ordinary.candles.length);
+ assert.equal(observedCandleWindow(day,base,today,prior,path(10),undefined,{...repeat,hits:[hits[0],{...hits[1],price:999}]}).repeatHits.length,0);
+ const missing=observedCandleWindow(day,base,today,prior,path(10),undefined,{...repeat,bars:bars.filter((_,i)=>i!==12)});
+ assert.equal(missing.missing,1);assert.equal(missing.candles.length,24);
+ assert.ok(missing.candles.find(b=>b.t===days[13]).x-missing.candles.find(b=>b.t===days[11]).x>missing.candles[1].x-missing.candles[0].x);
+});

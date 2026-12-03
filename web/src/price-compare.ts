@@ -1,4 +1,4 @@
-import type {MiniPath,LatestPlot} from './observed-candles';
+import type {MiniPath,LatestPlot,RepeatMiniPath} from './observed-candles';
 import type {RhythmBar} from './rhythm-observation.mjs';
 export type AuditedRhythmPath={basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR';asof:string;truncated:boolean;bars:RhythmBar[]};
 /** Browser-only reader. Saved quotes and audited EOD are never live trades. */
@@ -12,6 +12,7 @@ export type PriceCompare = {
  low_coverage_to?:string|null;low_complete?:boolean;low_coverage_from?:string|null;
  rhythm_path?:AuditedRhythmPath|null;
  mini_path?:MiniPath|null;
+ repeat_mini_path?:RepeatMiniPath|null;
  latest_plot?:LatestPlot|null;
  quote_status?:string|null;quote_checked_at?:string|null;quote_error?:string|null;
 };
@@ -62,17 +63,17 @@ export function sourceName(s:string|null|undefined):string {
  * Turso results. D1-only comparison remains available for D1 search mode.
  */
 export async function fetchComparedTursoFirst(items:{code:string;day:string}[],signal?:AbortSignal,
- onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRhythm=false):Promise<Record<string,PriceCompare>>{
- return fetchComparedTursoInternal(items,signal,onBatch,true,includeRhythm);
+ onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRhythm=false,includeRepeats=false):Promise<Record<string,PriceCompare>>{
+ return fetchComparedTursoInternal(items,signal,onBatch,true,includeRhythm,includeRepeats);
 }
 /** Used after a Turso-only KIS request. A D1 error must not create another
  * dependency or make a saved Turso price look unavailable. */
 export async function fetchComparedTursoOnly(items:{code:string;day:string}[],signal?:AbortSignal,
- onBatch?:(partial:Record<string,PriceCompare>)=>void):Promise<Record<string,PriceCompare>>{
- return fetchComparedTursoInternal(items,signal,onBatch,false);
+ onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRepeats=false):Promise<Record<string,PriceCompare>>{
+ return fetchComparedTursoInternal(items,signal,onBatch,false,false,includeRepeats);
 }
 async function fetchComparedTursoInternal(items:{code:string;day:string}[],signal:AbortSignal|undefined,
- onBatch:((partial:Record<string,PriceCompare>)=>void)|undefined,allowD1Fallback:boolean,includeRhythm=false):Promise<Record<string,PriceCompare>>{
+ onBatch:((partial:Record<string,PriceCompare>)=>void)|undefined,allowD1Fallback:boolean,includeRhythm=false,includeRepeats=false):Promise<Record<string,PriceCompare>>{
  const unique=[...new Map(items.filter(x=>/^[0-9A-Z]{6}$/.test(x.code)&&/^20\d{2}-\d{2}-\d{2}$/.test(x.day))
   .map(x=>[comparisonKey(x),x] as const)).values()];
  const out:Record<string,PriceCompare>={};
@@ -82,6 +83,7 @@ async function fetchComparedTursoInternal(items:{code:string;day:string}[],signa
   const url=new URL(API+'/api/eod/prices/compare');
   url.searchParams.set('items',batch.map(comparisonKey).join(','));
   if(includeRhythm)url.searchParams.set('include_rhythm','1');
+  if(includeRepeats)url.searchParams.set('include_repeats','1');
   let turso:Record<string,PriceCompare>|null=null;
   try{
    const response=await fetch(url.toString(),{credentials:'include',cache:'no-store',signal});

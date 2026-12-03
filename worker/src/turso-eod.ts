@@ -1,7 +1,7 @@
 /** Read-only, audited KRX daily candles from Turso. Never synthesize signals. */
 import {createClient} from '@libsql/client/web';
 import {decodePairs,type PriceCompareRow} from './price-compare.ts';
-import {validMiniCandle,type MiniCandle,type MiniPath} from '../../web/src/observed-candles.ts';
+import {validMiniCandle,type MiniCandle,type MiniPath,type RepeatMiniPath} from '../../web/src/observed-candles.ts';
 
 type TursoConfig = {TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type DbClient = Pick<ReturnType<typeof createClient>,'execute'|'close'>;
@@ -167,6 +167,44 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
       if(bars[0]?.t!==day)return null;
       return {basis:'AUDITED_STORED_SESSIONS',days,bars};
     };
+    // Opt-in only from confirmed search cards. The per-pair window contains
+    // at most 31 calendar dates, never scans an unbounded symbol history.
+    // A single additional read per batch; the original comparison is untouched.
+    const repeats=new Map<string,RepeatMiniPath>();
+    if(params.get('include_repeats')==='1'){
+      try{
+        const bounds=pairs.map(({code,day})=>{
+          const shift=(d:string,n:number)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+          const end=[today,shift(day,20)].sort()[0],start=shift(end,-30);
+          return {code,day,start,end};
+        });
+        const r=await client.execute({sql:`WITH wanted(code,anchor,start_day,end_day) AS (VALUES ${bounds.map(()=>'(?,?,?,?)').join(',')})
+          SELECT w.code AS wanted_code,w.anchor,a.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close,
+            s.close_price AS matched_close,s.signal_names AS signals
+          FROM wanted w JOIN blue_eod_ingest_audit_v1 a ON a.trade_day BETWEEN w.start_day AND w.end_day AND a.row_count>=1700
+          LEFT JOIN blue_eod_daily_v1 e ON e.trade_day=a.trade_day AND e.code=w.code
+          LEFT JOIN blue_research_signal_audit_v1 sa ON sa.trade_day=a.trade_day
+          LEFT JOIN blue_research_signals_v1 s ON s.trade_day=a.trade_day AND s.code=w.code
+            AND s.source_payload_sha256=sa.source_payload_sha256
+          ORDER BY w.anchor,w.code,a.trade_day LIMIT 745`,args:bounds.flatMap(x=>[x.code,x.day,x.start,x.end])});
+        if(r.rows.length>pairs.length*31)throw Error('REPEAT_RANGE');
+        for(const w of bounds){
+          const rows=r.rows.filter(x=>String(x.wanted_code)===w.code&&String(x.anchor)===w.day);
+          const days=rows.map(x=>String(x.day));
+          if(!days.length||days.length>31||!days.includes(w.day)||days.some((d,i)=>!validDay(d)||d<w.start||d>w.end||i>0&&days[i-1]>=d))continue;
+          const bars:MiniCandle[]=[],hits:RepeatMiniPath['hits']=[];let market='',conflict=false;
+          for(const x of rows){
+            const t=String(x.day),m=String(x.market),bar={t,o:Number(x.open),h:Number(x.high),l:Number(x.low),c:Number(x.close)};
+            if(String(x.code)!==w.code||!['KOSPI','KOSDAQ'].includes(m)||!validMiniCandle(bar)||![bar.o,bar.h,bar.l,bar.c].every(Number.isSafeInteger))continue;
+            if(market&&market!==m||bars.length&&Math.abs(bar.o/bars.at(-1)!.c-1)>=.4){conflict=true;break;}
+            market=m;bars.push(bar);
+            const names=typeof x.signals==='string'?x.signals.split(','):[];
+            if(Number(x.matched_close)===bar.c&&names.length>=1&&names.length<=80&&names.every(n=>/^[A-Z0-9_]{2,60}$/.test(n))&&new Set(names).size===names.length)hits.push({day:t,price:bar.c,signals:names});
+          }
+          if(!conflict&&hits.length>=2&&hits.some(h=>h.day===w.day))repeats.set(w.code+':'+w.day,{basis:'AUDITED_REPEAT_SESSIONS',start:w.start,end:w.end,days,bars,hits});
+        }
+      }catch{/* Optional repeat reference is unavailable; original 10-session chart stays intact. */}
+    }
     type QuoteSnapshot={day:string;price:number;high:number;low:number;at:string;market:string;open:number|null};
     const quotesByCode=new Map<string,QuoteSnapshot[]>();
     for(const r of snapshots.rows){
@@ -248,9 +286,10 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         // coverage for arbitrary older local basket discovery dates.
         high_complete:false,low_complete:false,
         mini_path:miniPath(code,day),
+        ...(params.get('include_repeats')==='1'?{repeat_mini_path:repeats.get(code+':'+day)??null}:{}),
         latest_plot:useQuote&&quoteLatest!.open!==null?{t:quoteLatest!.day,o:quoteLatest!.open,h:quoteLatest!.high,l:quoteLatest!.low,c:quoteLatest!.price,market:quoteLatest!.market,at:quoteLatest!.at,basis:'KIS_SAVED_OHLC_PROVISIONAL' as const}:null,
         ...(includeRhythm?{rhythm_path:rhythmPath(code,day)}:{})} satisfies PriceCompareRow & {
-          high_coverage_from:string|null;low_coverage_from:string|null;mini_path:MiniPath|null;latest_plot:import('../../web/src/observed-candles.ts').LatestPlot|null;rhythm_path?:ReturnType<typeof rhythmPath>};
+          high_coverage_from:string|null;low_coverage_from:string|null;mini_path:MiniPath|null;repeat_mini_path?:RepeatMiniPath|null;latest_plot:import('../../web/src/observed-candles.ts').LatestPlot|null;rhythm_path?:ReturnType<typeof rhythmPath>};
     });
     const hasSavedQuotes=[...quotesByCode.values()].some(rows=>rows.length>0);
     return {status:'OK',storage:'TURSO',
