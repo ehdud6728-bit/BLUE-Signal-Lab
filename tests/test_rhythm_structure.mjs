@@ -44,3 +44,32 @@ test('basket connection preserves exact original and rejects gaps, mismatch and 
  assert.equal(joinStructurePath(archive,day,base,{...p,bars:[{...more[0],h:more[0].h+1},...more.slice(1)]}),null);
  assert.equal(joinStructurePath(archive,day,base,{...p,bars:[more[0],{...more[1],o:20000,c:20000,h:20001,l:19999},...more.slice(2)]}),null);
 });
+
+test('role evidence covers exact scanner variants, pre-event only, and unknown MA224 on 180 bars',async()=>{
+ const {PRICE_SIGNALS,validLineRoles,classifyLineSignal,activeRoleSignals}=await import('../web/src/line-role.mjs');
+ const q=make(bars),l=q.lineRoles;assert.ok(validLineRoles(l,q.asof,q.baseline));
+ assert.equal(l.rows.length, new Set([...Object.values(PRICE_SIGNALS),'MA20','MA40','MA60']).size);
+ assert.ok(l.rows.every(x=>x.observed===60&&(!x.lastS||x.lastS<q.asof)&&(!x.lastR||x.lastR<q.asof)));
+ const alt=bars.slice(-20-40,-20).map(x=>x.c),mean=alt.reduce((s,x)=>s+x,0)/40,sd=Math.sqrt(alt.reduce((s,x)=>s+(x-mean)**2,0)/40);
+ assert.ok(Math.abs(l.rows.find(x=>x.id==='BB40_LOW_ALT').price-(mean-1.8*sd))<1e-8);
+ const short=make(bars.slice(-180));assert.equal(classifyLineSignal('MA224_CROSS',short.lineRoles,short.asof,short.baseline),null);
+ assert.deepEqual(activeRoleSignals(['BB30','BB40_LOWER_ALT','ENV20_LOWER_TOUCH'],{ma112_cross:'True',rsi_gc:'1',macd_gc:false}),{price:['BB30','BB40_LOWER_ALT','ENV20_LOWER_TOUCH','MA112_CROSS'],context:['rsi_gc']});
+ assert.equal(validLineRoles({...l,asof:'2026-12-03'},q.asof,q.baseline),false);
+});
+test('true historical resistance and broken support are separated from the discovery-day cross',async()=>{
+ const {classifyLineSignal}=await import('../web/src/line-role.mjs');
+ // Constant 1000 baseline for shifted BB; actual history touches from above/below.
+ const makeBars=(tail)=>Array.from({length:90},(_,i)=>{
+  const x=tail[i-90+tail.length]||{o:1000,h:1002,l:998,c:1000};
+  return {...x,t:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10)};
+ });
+ const a=makeBars([{o:990,h:992,l:988,c:990},{o:990,h:1000,l:985,c:990},{o:990,h:1015,l:989,c:1010}]);
+ const qa=make(a),la=qa.lineRoles.rows.find(x=>x.id==='BB30_HIGH');
+ assert.equal(la.resistance,1);assert.equal(la.support,0);assert.equal(la.bodyCross,true);assert.equal(la.falling,false);
+ assert.equal(classifyLineSignal('BB30',qa.lineRoles,qa.asof,qa.baseline).role,'UNVERIFIED');
+ const b=makeBars([{o:1010,h:1012,l:1008,c:1010},{o:1010,h:1012,l:1000,c:1010},{o:990,h:992,l:988,c:990},{o:990,h:1015,l:989,c:1010}]);
+ const qb=make(b),lb=qb.lineRoles.rows.find(x=>x.id==='BB30_LOW');
+ assert.equal(lb.support,1);assert.equal(lb.lastBreakS,b.at(-2).t);
+ assert.equal(classifyLineSignal('BB30_LOWER_RECLAIM',qb.lineRoles,qb.asof,qb.baseline).role,'SUPPORT_RECLAIM');
+ assert.equal(classifyLineSignal('BB30_LOWER_RECLAIM',{...qb.lineRoles,rows:qb.lineRoles.rows.map(x=>x.id==='BB30_LOW'?{...x,lastS:qb.asof}:x)},qb.asof,qb.baseline),null);
+});

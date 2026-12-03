@@ -1,3 +1,4 @@
+import LineRoleSummary from './LineRoleSummary';
 import {responseMatchesSearchScope,provisionalMatchesDay} from './search-date-scope';
 import QuickSearchDate from './QuickSearchDate';
 import RhythmCardSummary from './RhythmCardSummary';
@@ -1414,7 +1415,7 @@ function App(){
                   <div className="blue-pc-stock-amount">{amountLabel(r)}</div>
                   <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
                   <div className="blue-pc-stock-signals">{r.signals.map(s=>weeklySignalTag(r,s))}{supplyTag(r)}</div>
-                  <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>
+                  <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} signals={r.signals} provisional={r.provisional}/>
                   {goldEvidenceBlock(r)}
                   {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
                 </section>
@@ -1473,7 +1474,7 @@ function App(){
               <div className="stock-tags">{mobileSignalTags(r).map(s=>weeklySignalTag(r,s))}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
-              <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} provisional={r.provisional}/>
+              <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} signals={r.signals} provisional={r.provisional}/>
               {goldEvidenceBlock(r)}
               {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
               {(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
@@ -1535,6 +1536,7 @@ function App(){
            <div><b>224일선 상향 돌파</b><strong>{techFlag(selected,'ma224_cross')}</strong><small>MA224 {fmt(selected,'ma224',0)}원</small></div>
          </div>
          <p className="r159-data-note">상향 돌파는 전일 종가가 전일 이평선 이하이고, 당일 종가가 당일 이평선을 초과한 경우입니다. 이전 분석일은 재검색해야 전환 이벤트가 표시됩니다.</p>
+        <LineRoleSummary day={selected.day} baseline={selected.close_price} extras={selected.extras} signals={selected.signals} provisional={selected.provisional}/>
         <h3 className="detail-section-title"><CheckCircle2 size={17}/> 돌파 기준선 후보</h3>
         {present(selected,'valid_line_candidates_json')?(validLines(selected).length?<div className="line-list">{validLines(selected).map((l,i)=><div key={`${l.signal}-${i}`} className="line-card"><strong>{showSignal(l.signal)}</strong><span>선 가격 <b>{money(l.price)}원</b></span><span>종가와 차이 {l.gap_from_close_pct}%</span><span>기울기 {l.slope_pct==null?'미계산':l.slope_pct+'%'}</span></div>)}</div>:<p className="small">해당 날짜의 돌파 기준선 후보가 없습니다.</p>):<p className="small">R0.8로 다시 분석하면 돌파선 후보 정보가 표시됩니다.</p>}
         <div className="detail-disclaimer"><AlertCircle size={16}/>돌파선은 원본 Stock-Hunter 유효선과 동일하다고 검증되지 않았습니다. 상단 매물 강도도 체결가별 실제 매물량이 아니라 과거 일봉 기반 추정치입니다.</div>
