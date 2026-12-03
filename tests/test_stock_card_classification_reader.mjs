@@ -44,3 +44,15 @@ test('reported theme is separate from KRX, identity-checked and not backdated',(
  assert.equal(stockCardClassification(code,row.name,'2026-11-25',e).industry,null);
  assert.equal(stockCardClassification(code,row.name,'2026-12-05',e).industry,null);
 });
+
+import {currentBusinessReference,BUSINESS_REFERENCES} from '../web/src/business-theme-reference.ts';
+test('reviewed business references are identity checked, bounded and separate from historical themes',()=>{
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,7);
+ assert.deepEqual(currentBusinessReference('195870','해성디에스','2026-12-04').labels,['반도체 패키징','리드프레임','패키지 기판']);
+ assert.equal(currentBusinessReference('195870','다른 회사','2026-12-04'),null);
+ assert.equal(currentBusinessReference('195870','해성디에스','2026-12-03'),null);
+ assert.equal(currentBusinessReference('195870','해성디에스','2027-04-04'),null);
+ assert.equal(currentBusinessReference('195870','해성디에스','2026-02-30'),null);
+ assert.deepEqual(stockCardClassification('195870','해성디에스','2026-12-03',{}).labels,[]);
+ for(const [code,r] of Object.entries(BUSINESS_REFERENCES)){assert.match(code,/^[0-9]{6}$/);assert.match(r.url,/^https:\/\//);assert.equal(new Set(r.labels).size,r.labels.length);}
+});
