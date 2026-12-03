@@ -1,0 +1,5 @@
+# E01 — KIS 우선 테마 원천 검증 (2026-12-04)
+사용자 지시: 키움 신규 신청 보류, 기존 KIS 활용 우선. #405 병합 확인. 기존 11/26 KRX 경제테마 162개 고유종목 상한, 운영 실제 분류율은 coverage 실행 전 미확인.
+공식 KIS https://github.com/koreainvestment/open-trading-api/tree/main/examples_llm/etfetn/inquire_component_stock_price : ETF 구성종목시세 FHKST121600C0, J/11216, output2 stck_shrn_iscd/hts_kor_isnm/etf_cnfg_issu_rlim. 응답에 요청 ETF 자체 식별·거래일 및 전체 구성 완전성 보증 없음. 조건검색 psearch-title/result 공식 예제는 HTS0110 사용자조건 서버저장, 조건당100개, 대상변경 설정 API 미적용 명시. 일반 테마 목록 API 대체 불가. HTS ID 신규 요구하지 않음.
+신규 읽기 전용 collector/src/kis-theme-probe.mjs: 기존 tursoDirectCachedToken 재사용, 신규 발급 없음, 7개 ETF(069500 대조군, 나머지 6개 경제 테마 후보; 운용사 공식 목록 및 KRX 공시 코드 대조). 최근 7일 이내 감사일 종목코드/시장/이름/행수 대조, 원시 EOD 해시 전체 재구성 아닌 감사 건수와 코드/이름 연결 검사. 원시 구성종목 비공개, 집계만 artifact. continuation 필요 시 partial 제외, 공급자 제한/인증 오류 중단, 최대7호출 간격1.2초. ETF 편입은 사업 테마 증거와 별개. 조회 시점 현재 참고, 과거 소급 금지. 실제 토큰/응답/운용사 편입 독립 대조/데이터 이용조건 미검증. CI 및 수동 실행 후에만 실제 사용 가능 범위 보고. 키움 probe 수동 보류, 기존 수집/검색/순환매/DB/배포 변경 없음.
+다음: #405 coverage 및 신규 KIS probe 실제 집계 검증, ETF 표본 확장 타당성 판단, 운용사 구성 교차검증 및 사용조건 확인 후 별도 근거형 테마 표시/일자별 원장 및 E02/E03 연결. 테마가 없는 기업을 억지로 분류하지 않음.
