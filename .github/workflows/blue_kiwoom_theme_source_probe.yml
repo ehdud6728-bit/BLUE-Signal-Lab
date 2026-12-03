@@ -1,0 +1,42 @@
+name: BLUE Kiwoom Theme Source Probe (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [sample, all]
+        default: sample
+        required: true
+  pull_request:
+    paths:
+      - 'scripts/kiwoom_theme_source_probe.py'
+      - '.github/workflows/blue_kiwoom_theme_source_probe.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-kiwoom-theme-probe
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/kiwoom_theme_source_probe.py --test
+      - name: Explicit real-source probe (no DB)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          KIWOOM_APP_KEY: ${{ secrets.KIWOOM_APP_KEY }}
+          KIWOOM_APP_SECRET: ${{ secrets.KIWOOM_APP_SECRET }}
+          THEME_PROBE_LIMIT: ${{ inputs.scope == 'all' && '1500' || '20' }}
+        run: python scripts/kiwoom_theme_source_probe.py
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        with:
+          name: BLUE_KIWOOM_THEME_PROBE
+          path: output/kiwoom-theme-probe/report.json
+          if-no-files-found: ignore
+          retention-days: 14
