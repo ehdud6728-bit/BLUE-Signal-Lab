@@ -1,3 +1,4 @@
+import type {LineRoles} from './line-role.mjs';
 export type Level={id:string;price:number;distance:number;slope:number|null};
 export type ActiveLine={id:string;day:string;age:number;price:number};
 export type Transition={fromDay:string;toDay:string;from:string[];to:string[];oldState:'INTACT'|'BROKEN'|'MIXED';height:'HIGHER'|'LOWER'|'EQUAL'|'MULTIPLE'};
@@ -5,7 +6,7 @@ export type Cloud={id:string;position:'UNKNOWN'|'ABOVE'|'BELOW'|'INSIDE';low:num
 export type Event={day:string;side:'SUPPORT'|'RESISTANCE';reactions:string[];breaks:string[];clouds:string[]};
 export type Wave={anchor:'H'|'L';day:string;confirmed:string;price:number;elapsed:number;move:number;speed:number;history:number;priorDuration:number|null;priorMove:number|null;priorSpeed:number|null};
 export type Momentum={value:number|null;signal:number|null;cross:'UP'|'DOWN'|'NONE'|'UNKNOWN'};
-export type RhythmStructure={version:1;source:'STORED_BAR_GEOMETRY';asof:string;baseline:number;bars:number;segmentStart:string;levels:Level[];cloud:Cloud[];support:ActiveLine[];resistance:ActiveLine[];transition:{SUPPORT:Transition|null;RESISTANCE:Transition|null};events:Event[];wave:Wave|null;momentum:{rsi:Momentum;macd:Momentum;slow:Momentum;volumeRatio:number|null;amountRatio:number|null}};
+export type RhythmStructure={lineRoles?:LineRoles;version:1;source:'STORED_BAR_GEOMETRY';asof:string;baseline:number;bars:number;segmentStart:string;levels:Level[];cloud:Cloud[];support:ActiveLine[];resistance:ActiveLine[];transition:{SUPPORT:Transition|null;RESISTANCE:Transition|null};events:Event[];wave:Wave|null;momentum:{rsi:Momentum;macd:Momentum;slow:Momentum;volumeRatio:number|null;amountRatio:number|null}};
 export const CORE_LINES:string[];
 export const LINE_IDS:string[];
 export function validStructureBars(b:unknown,day:string,baseline:number):boolean;

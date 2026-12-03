@@ -1,3 +1,4 @@
+import {makeLineRoles} from './line-role.mjs';
 // Descriptive, exact-as-of stored-bar geometry. No recommendation, forecast, or scanner flag.
 export const CORE_LINES=['ENV20_LOW','ENV20_MID','ENV20_HIGH',...([20,30,40].flatMap(n=>['LOW','HIGH'].map(s=>'BB'+n+'_'+s)))];
 const MA=[5,10,40,50,60,112,224];
@@ -101,7 +102,7 @@ export function makeRhythmStructure(raw,day,baseline){
   const h=hist.slice(-5),elapsed=i-p.j,move=change(baseline,c[p.j]);wave={anchor:p.typ,day:b[p.j].t,confirmed:b[p.j+3].t,price:c[p.j],elapsed,move,speed:move/elapsed,
    history:h.length,priorDuration:median(h.map(x=>x.dur)),priorMove:median(h.map(x=>x.move)),priorSpeed:median(h.map(x=>x.speed))};
  }
- return {version:1,source:'STORED_BAR_GEOMETRY',asof:day,baseline,bars:n,segmentStart:b[0].t,levels,cloud,support:list('SUPPORT'),resistance:list('RESISTANCE'),transition,events,wave,momentum:momentum(b)};
+ return {version:1,source:'STORED_BAR_GEOMETRY',asof:day,baseline,bars:n,segmentStart:b[0].t,levels,cloud,support:list('SUPPORT'),resistance:list('RESISTANCE'),transition,events,wave,momentum:momentum(b),lineRoles:makeLineRoles(b)};
 }
 const idList=(a,ids)=>Array.isArray(a)&&a.length<=ids.length&&new Set(a).size===a.length&&a.every(x=>ids.includes(x));
 const nullable=x=>x===null||finite(x);
