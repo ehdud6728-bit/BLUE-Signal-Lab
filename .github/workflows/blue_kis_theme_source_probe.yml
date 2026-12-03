@@ -19,8 +19,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          python-version: '3.12'
       - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
       - run: node --test collector/src/kis-theme-probe.test.mjs
+      - name: Download current official KIS master (no token issuance)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: python scripts/kis_sector_master.py --output output/kis-theme-probe/master.json
       - name: Inspect current ETF members using existing cached token
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
         env:

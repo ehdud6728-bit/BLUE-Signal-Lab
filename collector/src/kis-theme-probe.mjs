@@ -3,7 +3,7 @@
  */
 import {createClient} from '@libsql/client';
 import {tursoDirectCachedToken} from './turso-direct.mjs';
-import {mkdir,writeFile} from 'node:fs/promises';
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 const HOST='https://openapi.koreainvestment.com:9443';
 const CODE=/^[0-9A-Z]{6}$/;
@@ -20,12 +20,34 @@ export const FUNDS=Object.freeze([
  {code:'395160',name:'KODEX AI반도체TOP2플러스',theme:'AI 반도체'}
 ]);
 const need=(v,m)=>{if(!v)throw Error(m)};
+// An empty/code-only EOD name is not an identity conflict. Current official
+// master may supply its name, but never override a real conflicting EOD name.
+export function joinNames(rows,master,today){
+ const at=Date.parse(master?.observed_at_utc);
+ need(master?.schema==='BLUE_KIS_STOCK_MASTER_V1'&&Number.isFinite(at)&&master.receipt_day===today&&new Date(at+32400000).toISOString().slice(0,10)===today&&at<=Date.now()+60000&&['KOSPI','KOSDAQ'].every(m=>/^[a-f0-9]{64}$/.test(master.hashes?.[m]))&&Array.isArray(master.rows)&&master.rows.length<=10000,'THEME_MASTER_INVALID');
+ const map=new Map();
+ for(const r of master.rows){
+  need(CODE.test(r.code)&&['KOSPI','KOSDAQ'].includes(r.market)&&typeof r.name==='string'&&r.name.trim().length>0&&r.name.length<=100&&!map.has(r.code),'THEME_MASTER_ROW');
+  map.set(r.code,r);
+ }
+ const coverage={eod_named:0,eod_missing_name:0,master_filled:0,master_missing:0,master_conflict:0};
+ const universe=new Map();
+ for(const r of rows){
+  const n=norm(r.name),m=map.get(r.code),missing=!n||n===r.code;
+  if(missing)coverage.eod_missing_name++;else coverage.eod_named++;
+  if(m&&(m.market!==r.market||(!missing&&norm(m.name)!==n))){coverage.master_conflict++;universe.set(r.code,{...r,name:null,identity:'CONFLICT'});continue;}
+  if(missing&&m){coverage.master_filled++;universe.set(r.code,{...r,name:m.name,identity:'CURRENT_KIS_MASTER'});}
+  else if(missing){coverage.master_missing++;universe.set(r.code,{...r,name:null,identity:'MISSING'});}
+  else universe.set(r.code,{...r,identity:'EOD_NAME'});
+ }
+ return {universe,coverage};
+}
 export function parseComponents(body,universe){
  need(body?.rt_cd==='0','ETF_REJECTED');
  need(body.output1&&typeof body.output1==='object'&&!Array.isArray(body.output1),'ETF_SUMMARY_MISSING');
  const a=body.output2;
  need(Array.isArray(a)&&a.length>0&&a.length<=3000,'ETF_ROWS_INVALID');
- const seen=new Set(),matched=[],unmatched={not_in_eod:0,name_mismatch:0,non_stock_code:0};
+ const seen=new Set(),matched=[],unmatched={not_in_eod:0,name_mismatch:0,non_stock_code:0,reference_name_missing:0,reference_conflict:0};
  for(const x of a){
   need(x&&typeof x.stck_shrn_iscd==='string'&&typeof x.hts_kor_isnm==='string','ETF_FIELDS_INVALID');
   const c=x.stck_shrn_iscd.trim(),n=x.hts_kor_isnm.trim();
@@ -33,19 +55,21 @@ export function parseComponents(body,universe){
   if(!CODE.test(c)){unmatched.non_stock_code++;continue;}
   const r=universe.get(c);
   if(!r){unmatched.not_in_eod++;continue;}
-  if(!r.name||norm(n)!==norm(r.name)){unmatched.name_mismatch++;continue;}
+  if(r.identity==='CONFLICT'){unmatched.reference_conflict++;continue;}
+  if(!r.name||norm(r.name)===c){unmatched.reference_name_missing++;continue;}
+  if(norm(n)!==norm(r.name)){unmatched.name_mismatch++;continue;}
   const w=x.etf_cnfg_issu_rlim;
   const weight=typeof w==='string'&&/^\d+(\.\d+)?$/.test(w.trim())&&Number(w)<=100?Number(w):null;
   matched.push({code:c,weight});
  }
  return {received:a.length,matched,unmatched};
 }
-export async function probeKisThemes(env=process.env,{factory=createClient,token=tursoDirectCachedToken,fetchFn=fetch,wait=pause,now=new Date()}={}){
+export async function probeKisThemes(env=process.env,{factory=createClient,token=tursoDirectCachedToken,fetchFn=fetch,wait=pause,now=new Date(),master}={}){
  const url=String(env.TURSO_DATABASE_URL||'').trim(),authToken=String(env.TURSO_AUTH_TOKEN||'').trim();
  need(/^(https|libsql):\/\//.test(url)&&authToken,'THEME_DB_NOT_CONFIGURED');
  const db=factory({url,authToken,intMode:'string'});
  let calls=0;
- const summary={status:'NOT_READY',source:'KIS_ETF_COMPONENT_STOCK_PRICE',observed_at_utc:now.toISOString(),kis_calls:0,turso_writes:0,token_issuance:0,funds:[],limits:['CURRENT_ETF_MEMBERSHIP_PROXY_ONLY','REQUESTED_FUND_ID_NOT_INDEPENDENTLY_VERIFIED','NOT_HISTORICAL_MEMBERSHIP','NO_COMPLETE_THEME_UNIVERSE','NO_PROVIDER_ROWS_EXPORTED']};
+ const summary={status:'NOT_READY',source:'KIS_ETF_COMPONENT_STOCK_PRICE',observed_at_utc:now.toISOString(),kis_calls:0,turso_writes:0,token_issuance:0,funds:[],limits:['CURRENT_ETF_MEMBERSHIP_PROXY_ONLY','REQUESTED_FUND_ID_NOT_INDEPENDENTLY_VERIFIED','NOT_HISTORICAL_MEMBERSHIP','NO_COMPLETE_THEME_UNIVERSE','NO_PROVIDER_ROWS_EXPORTED','CURRENT_KIS_MASTER_NAME_FALLBACK_NOT_INDEPENDENT_SOURCE']};
  try{
   const auth=await token(db,env,now);
   if(!auth.token)return {...summary,status:auth.status||'TOKEN_NOT_READY'};
@@ -54,7 +78,8 @@ export async function probeKisThemes(env=process.env,{factory=createClient,token
   need(day&&DAY.test(day.trade_day)&&day.trade_day<=today&&Date.parse(today)-Date.parse(day.trade_day)<=7*86400000,'EOD_REFERENCE_MISSING');
   const rows=(await db.execute({sql:'SELECT code,market,name FROM blue_eod_daily_v1 WHERE trade_day=? ORDER BY code',args:[day.trade_day]})).rows;
   need(rows.length===Number(day.row_count)&&rows.length>=1700&&rows.every(r=>CODE.test(r.code)&&['KOSPI','KOSDAQ'].includes(r.market))&&new Set(rows.map(r=>r.code)).size===rows.length,'EOD_REFERENCE_INVALID');
-  const universe=new Map(rows.map(r=>[r.code,r])),unique=new Set(),themes=new Map();
+  const {universe,coverage}=joinNames(rows,master,today),unique=new Set(),themes=new Map();
+  summary.name_coverage=coverage;
   summary.eod_reference=day.trade_day;summary.eod_stocks=rows.length;
   for(const fund of FUNDS){
    try{
@@ -84,7 +109,8 @@ export async function probeKisThemes(env=process.env,{factory=createClient,token
  }finally{db.close();}
 }
 async function main(){
- const report=await probeKisThemes();
+ const master=JSON.parse(await readFile('output/kis-theme-probe/master.json','utf8'));
+ const report=await probeKisThemes(process.env,{master});
  await mkdir('output/kis-theme-probe',{recursive:true});
  await writeFile('output/kis-theme-probe/report.json',JSON.stringify(report,null,2)+'\n');
  console.log('BLUE_KIS_THEME_PROBE',JSON.stringify(report));
