@@ -73,3 +73,21 @@ test('true historical resistance and broken support are separated from the disco
  assert.equal(classifyLineSignal('BB30_LOWER_RECLAIM',qb.lineRoles,qb.asof,qb.baseline).role,'SUPPORT_RECLAIM');
  assert.equal(classifyLineSignal('BB30_LOWER_RECLAIM',{...qb.lineRoles,rows:qb.lineRoles.rows.map(x=>x.id==='BB30_LOW'?{...x,lastS:qb.asof}:x)},qb.asof,qb.baseline),null);
 });
+
+test('compact role and rhythm cards preserve explicit historical scope, unknown and expandable evidence',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const read=p=>readFile(new URL('../web/src/'+p,import.meta.url),'utf8');
+ const [role,structure,card,css]=await Promise.all(['LineRoleSummary.tsx','RhythmStructurePanel.tsx','RhythmCardSummary.tsx','rhythm-observation.css'].map(read));
+ assert.match(card,/className="line-analysis-card"/);
+ assert.match(role,/저항 돌파 후 지지 전환은 확인 대기/);
+ assert.match(role,/돌파·당일 반응 근거/);
+ assert.match(role,/당일 지지 반응/);
+ assert.match(role,/당일 저항 반응/);
+ assert.match(structure,/발견일 지지·저항/);
+ assert.match(structure,/lines\.slice\(0,2\)/);
+ assert.match(structure,/lines\.map\(x=>/);
+ assert.match(structure,/value\.toDay\.slice\(5\)/);
+ assert.match(structure,/유지 가격·변화 날짜 상세/);
+ assert.match(structure,/관찰용, 예측력 미검증/);
+ assert.match(css,/\.line-reaction-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});

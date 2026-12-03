@@ -7,16 +7,46 @@ const ratio=(n:number|null)=>n===null?'미확인':n.toFixed(2)+'배';
 const direction=(x:Transition)=>({HIGHER:'상향 이동',LOWER:'하향 이동',EQUAL:'동일 가격',MULTIPLE:'복수 기준선 변화'}[x.height]);
 const oldState=(x:Transition)=>({INTACT:'이전 반응선 유지',BROKEN:'이전 반응선 이탈 기록',MIXED:'이전 구간 일부 이탈'}[x.oldState]);
 function changeText(t:Transition){return names(t.from)+' → '+names(t.to)}
+const compactLine=(id:string)=>lineName(id).replace(/^BLUE(?=\d)/,'B').replace(' 중심선',' 중심');
+function ReactionColumn({side,lines}:{side:'support'|'resistance';lines:RhythmStructure['support']}){
+ return <div className={'line-reaction-column '+side}>
+  <div className="line-reaction-title">{side==='support'?'지지 반응 유지':'저항 반응 유지'}</div>
+  {lines.length?lines.slice(0,2).map(x=><div key={x.id} className="line-reaction-name">{compactLine(x.id)}</div>):<small>미확인</small>}
+  {lines.length>2&&<small>외 {lines.length-2}개</small>}
+ </div>;
+}
+function TransitionFlow({side,value}:{side:'support'|'resistance';value:Transition}){
+ return <div className={'line-transition '+side}>
+  <div className="line-transition-title"><b>{side==='support'?'지지선 변화':'저항선 변화'}</b><small>{value.toDay.slice(5).replace('-','.')} · {direction(value)}</small></div>
+  <div className="line-transition-flow">
+   <div>{value.from.map(compactLine).join(' · ')}</div>
+   <span aria-label="에서 다음 기준선으로">→</span>
+   <div>{value.to.map(compactLine).join(' · ')}</div>
+  </div>
+ </div>;
+}
 export function RhythmStructureSummary({value,day,baseline}:{value:unknown;day:string;baseline:number}){
  if(!validRhythmStructure(value,day,baseline))return <small className="rhythm-structure-missing">기준선 변화 · 저장 이력 미확인</small>;
  const q=value,t=q.transition.SUPPORT,r=q.transition.RESISTANCE;
  return <div className="rhythm-structure-summary">
-  <b>기준선 리듬 · {q.asof.slice(5)}</b>
-  <small>지지 반응 유지 {q.support.length?names(q.support.slice(0,2).map(x=>x.id)):'미확인'}{q.support.length>2?' 외 '+(q.support.length-2)+'개':''}</small>
-  <small>저항 반응 유지 {q.resistance.length?names(q.resistance.slice(0,2).map(x=>x.id)):'미확인'}{q.resistance.length>2?' 외 '+(q.resistance.length-2)+'개':''}</small>
-  {t&&<small>최근 지지 변화 {t.toDay.slice(5)} · {changeText(t)} ({direction(t)})</small>}
-  {r&&<small>최근 저항 변화 {r.toDay.slice(5)} · {changeText(r)} ({direction(r)})</small>}
-  <small>저장 {q.bars}봉 · 관찰용, 예측력 미검증</small>
+  <div className="line-analysis-heading"><b>발견일 지지·저항</b><small>{q.asof.slice(5).replace('-','.')}</small></div>
+  <div className="line-reaction-grid"><ReactionColumn side="support" lines={q.support}/><ReactionColumn side="resistance" lines={q.resistance}/></div>
+  <div className="line-transition-section">
+   <b>최근 기준선 변화</b>
+   {t&&<TransitionFlow side="support" value={t}/>}
+   {r&&<TransitionFlow side="resistance" value={r}/>}
+   {!t&&!r&&<small>확인된 기준선 변화 없음</small>}
+  </div>
+  <details className="line-analysis-details" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+   <summary>유지 가격·변화 날짜 상세</summary>
+   {([['SUPPORT','지지',q.support],['RESISTANCE','저항',q.resistance]] as const).map(([key,title,lines])=><div key={key} className="line-role-evidence">
+    <b>{title} 반응 유지</b>
+    {lines.length?lines.map(x=><small key={x.id}>{lineName(x.id)} · {cash(x.price)} · {x.day}부터 {x.age}봉</small>):<small>미확인</small>}
+    {q.transition[key]&&<small>{q.transition[key]!.fromDay} → {q.transition[key]!.toDay} · {changeText(q.transition[key]!)} ({direction(q.transition[key]!)}) · {oldState(q.transition[key]!)}</small>}
+   </div>)}
+   <small>저장 {q.bars}봉 ({q.segmentStart}~{q.asof}) · 종가 이탈 전까지 유지된 과거 반응 후보이며 확정 지지·저항이나 매매 신호가 아닙니다.</small>
+  </details>
+  <small className="line-role-await">저장 {q.bars}봉 · 관찰용, 예측력 미검증</small>
  </div>;
 }
 export default function RhythmStructurePanel({value,day,baseline}:{value:unknown;day:string;baseline:number}){
