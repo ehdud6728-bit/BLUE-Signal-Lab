@@ -167,7 +167,7 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
       if(bars[0]?.t!==day)return null;
       return {basis:'AUDITED_STORED_SESSIONS',days,bars};
     };
-    type QuoteSnapshot={day:string;price:number;high:number;low:number;at:string;market:string};
+    type QuoteSnapshot={day:string;price:number;high:number;low:number;at:string;market:string;open:number|null};
     const quotesByCode=new Map<string,QuoteSnapshot[]>();
     for(const r of snapshots.rows){
       try{
@@ -202,7 +202,8 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
           !Number.isSafeInteger(low)||low<=0||low>price||
           (payload.reported_trade_date!=null&&payload.reported_trade_date!==day.replaceAll('-','')))continue;
         const rows=quotesByCode.get(code)||[];
-        rows.push({day,price,high,low,at,market});quotesByCode.set(code,rows);
+        const open=typeof payload.open==='number'&&Number.isSafeInteger(payload.open)&&payload.open>=low&&payload.open<=high?payload.open:null;
+        rows.push({day,price,high,low,at,market,open});quotesByCode.set(code,rows);
       }catch{/* A corrupt or unverified snapshot does not invalidate audited EOD. */}
     }
     const items=pairs.map(({code,day})=>{
@@ -247,8 +248,9 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         // coverage for arbitrary older local basket discovery dates.
         high_complete:false,low_complete:false,
         mini_path:miniPath(code,day),
+        latest_plot:useQuote&&quoteLatest!.open!==null?{t:quoteLatest!.day,o:quoteLatest!.open,h:quoteLatest!.high,l:quoteLatest!.low,c:quoteLatest!.price,market:quoteLatest!.market,at:quoteLatest!.at,basis:'KIS_SAVED_OHLC_PROVISIONAL' as const}:null,
         ...(includeRhythm?{rhythm_path:rhythmPath(code,day)}:{})} satisfies PriceCompareRow & {
-          high_coverage_from:string|null;low_coverage_from:string|null;mini_path:MiniPath|null;rhythm_path?:ReturnType<typeof rhythmPath>};
+          high_coverage_from:string|null;low_coverage_from:string|null;mini_path:MiniPath|null;latest_plot:import('../../web/src/observed-candles.ts').LatestPlot|null;rhythm_path?:ReturnType<typeof rhythmPath>};
     });
     const hasSavedQuotes=[...quotesByCode.values()].some(rows=>rows.length>0);
     return {status:'OK',storage:'TURSO',

@@ -273,3 +273,10 @@ test('mini candles cap at ten audited later sessions, preserve missing slots and
  assert.equal(r.mini_path.bars.at(-1).t,days[10]);assert.ok(!r.mini_path.bars.some(b=>b.t===days[2]));
  assert.equal(r.latest_day,days[14]);assert.equal(r.period_high,116);assert.equal(r.rhythm_path,undefined);
 });
+
+test('latest optional candle uses the exact validated KIS snapshot open; missing open stays absent',async()=>{
+ const q=snapshot(),payload=JSON.parse(q.payload_json);
+ const run=async(open)=>{const db=mock(prices,false,[{...q,payload_json:JSON.stringify({...payload,open})}]);return (await tursoEodCompare(env,new URLSearchParams({items:'225190:2026-11-17'}),'2026-11-19',db.factory)).items[0]};
+ const good=await run(23600);assert.deepEqual(good.latest_plot,{t:'2026-11-19',o:23600,h:23950,l:23400,c:23700,market:'J',at:q.received_at_utc,basis:'KIS_SAVED_OHLC_PROVISIONAL'});
+ for(const bad of [null,0,25000,'23600'])assert.equal((await run(bad)).latest_plot,null);
+});
