@@ -1,0 +1,36 @@
+name: BLUE E01 Discovery Priority (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/turso/e01-discovery-priority*.mjs'
+      - '.github/workflows/blue_e01_discovery_priority.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-e01-discovery-priority
+  cancel-in-progress: false
+jobs:
+  priority:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: node --test tools/turso/e01-discovery-priority.test.mjs
+      - name: Read audited discovery records and prepare first review batch
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/e01-discovery-priority.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: BLUE_E01_DISCOVERY_PRIORITY
+          path: output/e01-priority/
+          if-no-files-found: error
+          retention-days: 14
