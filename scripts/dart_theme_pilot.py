@@ -121,11 +121,9 @@ def heading_kind(text):
     if value=="III재무에관한사항": return "FINANCIAL"
     return None
 def parse_report_xml(data,diag):
-    """Strict XML first. Retry only lossless decoding or known HTML character entities.
+    """Strict XML first, then bounded character-token normalization with diagnostics.
     No arbitrary malformed-XML recovery, no external DTD/network fetch, no ignored bytes.
     """
-    from html.entities import name2codepoint
-    from collections import Counter
     errors=[]
     def attempt(value,stage):
         try:
@@ -161,24 +159,26 @@ def parse_report_xml(data,diag):
     root=attempt(decoded,"UNICODE_STRICT")
     if root is not None:
         info["mode"]="UNICODE_STRICT";return root
-    if errors[-1].get("code")!=11:return None
-    # XML error 11 = undefined entity. Only standard HTML character references
-    # are translated to equivalent numeric references. Unknown ones still fail.
-    # Do not transform comment, CDATA, PI or DOCTYPE contents.
-    # Refuse complex internal subsets, whose semantics could differ from HTML.
-    if re.search(r'<!DOCTYPE[^>]*\[',decoded,re.I|re.S):return None
-    token=re.compile(r'<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<!DOCTYPE[^>]*>|&([A-Za-z][A-Za-z0-9]{0,31});',re.S)
-    count=Counter()
-    def replace(m):
-        name=m.group(1)
-        if not name or name in {"amp","lt","gt","quot","apos"} or name not in name2codepoint:return m.group()
-        count[name]+=1
-        return "&#"+str(name2codepoint[name])+";"
-    fixed=token.sub(replace,decoded)
-    info["entity_replacements"]=dict(sorted(count.items()))
-    if not count:return None
-    root=attempt(fixed,"HTML_CHARACTER_REFS_STRICT")
-    if root is not None:info["mode"]="HTML_CHARACTER_REFS_STRICT"
+    # V3 live reports all failed with code 4. Do not assume which token:
+    # record only character category / punctuation and control counts.
+    from dart_xml_compat import normalize_xml_tokens,error_profile
+    err=errors[-1]
+    if "line" in err:
+        info["error_profile"]=error_profile(decoded,err["line"],err["column"])
+    if err.get("code") not in (4,11):return None
+    fixed,counts=normalize_xml_tokens(decoded)
+    info["normalizations"]=counts
+    info["entity_replacements"]={k.split(":",1)[1]:v for k,v in counts.items() if k.startswith("html_reference:")}
+    if not counts:return None
+    # Never use tolerant XML recovery. A second strict parse must succeed.
+    only_entities=all(k.startswith("html_reference:") for k in counts)
+    mode="HTML_CHARACTER_REFS_STRICT" if only_entities else "INVALID_TOKEN_NORMALIZED_STRICT"
+    root=attempt(fixed,mode)
+    if root is not None:
+        info["mode"]=mode
+        info["normalized_xml_sha256"]=sha(fixed.encode("utf-8"))
+    elif "line" in errors[-1]:
+        info["normalized_error_profile"]=error_profile(fixed,errors[-1]["line"],errors[-1]["column"])
     return root
 
 def business_section(raw,diagnostic=None):
@@ -261,7 +261,7 @@ def run(dart,universe,today):
     require(universe.get("schema")=="BLUE_DART_THEME_PILOT_INPUT_V1" and universe.get("receipt_day")==today.isoformat() and 1<=len(stocks)<=20,"UNIVERSE_INVALID")
     require(len({s["code"] for s in stocks})==len(stocks),"DUPLICATE_INPUT")
     cmapraw=dart.zipped("corpCode.xml"); cmap=corp_map(cmapraw)
-    out={"schema":"BLUE_DART_THEME_PILOT_V1","status":"INSPECT_ONLY","reference_day":universe["reference_day"],"eod_sha256":universe["eod_sha256"],"receipt_day":today.isoformat(),"corp_map_sha256":sha(cmapraw),"records":[],"writes":0,"rules_version":"MENTIONS_V1","section_parser_version":"STRUCTURAL_V3_STRICT_COMPAT","limits":["NOT_THEME_MEMBERSHIP","NO_NEGATION_OR_REVENUE_VALIDATION","CALIBRATION_NOT_INDEPENDENT_ACCURACY","NO_RAW_REPORT_EXPORT"]}
+    out={"schema":"BLUE_DART_THEME_PILOT_V1","status":"INSPECT_ONLY","reference_day":universe["reference_day"],"eod_sha256":universe["eod_sha256"],"receipt_day":today.isoformat(),"corp_map_sha256":sha(cmapraw),"records":[],"writes":0,"rules_version":"MENTIONS_V1","section_parser_version":"STRUCTURAL_V4_TOKEN_COMPAT","limits":["NOT_THEME_MEMBERSHIP","NO_NEGATION_OR_REVENUE_VALIDATION","CALIBRATION_NOT_INDEPENDENT_ACCURACY","NO_RAW_REPORT_EXPORT"]}
     for s in stocks:
         rec={k:s[k] for k in ("code","name","market","group","reference_labels")}
         try:

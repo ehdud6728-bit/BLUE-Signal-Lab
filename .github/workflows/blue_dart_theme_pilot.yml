@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/dart_theme_pilot.py'
+      - 'scripts/dart_xml_compat.py'
       - 'tests/test_dart_theme_pilot.py'
       - 'tools/turso/dart-theme-universe.mjs'
       - '.github/workflows/blue_dart_theme_pilot.yml'
