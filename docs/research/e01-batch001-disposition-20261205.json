@@ -1,0 +1,395 @@
+{
+  "schema": "BLUE_E01_BATCH001_DISPOSITION_V1",
+  "sourceRun": 47367058077,
+  "reviewDay": "2026-12-05",
+  "firstBatch": 50,
+  "previousDisplayCompanies": 21,
+  "previousDisplayLabels": 51,
+  "addedDatedReferenceCompanies": 15,
+  "addedDatedReferenceLabels": 33,
+  "totalDisplayCompanies": 36,
+  "totalDisplayLabels": 84,
+  "heldCompanies": 14,
+  "decisions": [
+    {
+      "code": "001020",
+      "name": "페이퍼코리아",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "산업용지",
+        "신문용지",
+        "부동산개발"
+      ],
+      "reason": "5월 공식 원문 재열람. 11월 보고서 목록만 확인, 산업용지/자회사 및 부동산 사업 최신 본문 미확인."
+    },
+    {
+      "code": "002870",
+      "name": "신풍",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "지류 유통",
+        "포장재"
+      ],
+      "reason": "5월 공식 원문 재열람. 11월 공시 검색의 상품매출과 이전 지류 유통 내용만으로 현재 유통 품목 확정 불가."
+    },
+    {
+      "code": "003480",
+      "name": "한진중공업홀딩스",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "지주회사",
+        "도시가스",
+        "발전·열공급",
+        "골프장"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/15/000147/20260515000235/11013.htm",
+      "primarySourceDay": "2026-05-15",
+      "supportUrl": "https://samara.kr/disclosure/20260814000355",
+      "supportFinding": "2026-08-14 반기 공시 재게시 검색에 대륜E&S·대륜발전·한일레저 종속기업 확인; 직접 원문 열기 실패."
+    },
+    {
+      "code": "005250",
+      "name": "녹십자홀딩스",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "바이오·헬스케어 지주사",
+        "제약"
+      ],
+      "heldLabels": [
+        "의료기기"
+      ],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/03/18/001343/20260318006229/11011.htm",
+      "primarySourceDay": "2026-03-18",
+      "supportUrl": "https://www.gccorp.com/kor/index",
+      "supportFinding": "공식 홈페이지 본문에서 GC 녹십자 등 제약·헬스케어 계열 구분 확인. 의료기기 세부 사업 주체 보류."
+    },
+    {
+      "code": "005440",
+      "name": "현대지에프홀딩스",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "푸드서비스",
+        "식자재 유통",
+        "가구",
+        "홈쇼핑"
+      ],
+      "reason": "11월 IR 공식 목록 검색, 본문 접근 실패. 지배구조 변경 이후 사업 주체 미검증."
+    },
+    {
+      "code": "006090",
+      "name": "사조오양",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "수산가공식품",
+        "원양어업",
+        "육가공·냉동식품"
+      ],
+      "reason": "이전 공식 페이지 접근 한계 유지. 11월 공시 목록/실적 검색, 사업부문 본문 미확인."
+    },
+    {
+      "code": "008040",
+      "name": "사조동아원",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "제분",
+        "배합사료"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/15/002792/20260515006358/11013.htm",
+      "primarySourceDay": "2026-05-15",
+      "supportUrl": "https://samara.kr/disclosure/20260930000510",
+      "supportFinding": "9월 정정 반기보고서 재게시 검색에 제분 및 배합사료 사업 확인. 정정 원문 미확인."
+    },
+    {
+      "code": "016100",
+      "name": "리더스코스메틱",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "화장품",
+        "골판지"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/15/002347/20260515005272/11013.htm",
+      "primarySourceDay": "2026-05-15",
+      "supportUrl": "https://financialfilings.com/filings/leaders-cosmetics-co-ltd/interim-quarterly-report/2026/76215771/",
+      "supportFinding": "11월 분기보고서 재게시 검색에 화장품·골판지 사업부 확인. 최신 원문 열기 실패."
+    },
+    {
+      "code": "023600",
+      "name": "삼보판지",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "골판지",
+        "골판지 원지"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/15/001010/20260515002172/11013.htm",
+      "primarySourceDay": "2026-05-15",
+      "supportUrl": "https://samara.kr/disclosure/20260814001549",
+      "supportFinding": "8월 반기 공시 재게시 검색에서 골판지 원지 제품 매출 확인. 최신 원문 미확인."
+    },
+    {
+      "code": "024720",
+      "name": "콜마홀딩스",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "지주회사",
+        "화장품 ODM",
+        "건강기능식품 ODM"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/14/001386/20260514003017/11013.htm",
+      "primarySourceDay": "2026-05-14",
+      "supportUrl": "https://kolmar.com/kor/bbs/content.php?co_id=relation",
+      "supportFinding": "공식 계열사 페이지 검색에서 한국콜마·콜마비앤에이치 사업 확인. 본문 접근 실패, 11월 계열사 공시 재게시 검색 보조. 현재 지배력 미확인."
+    },
+    {
+      "code": "025320",
+      "name": "시노펙스",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "FPCB",
+        "멤브레인 필터",
+        "혈액투석 의료기기"
+      ],
+      "reason": "이전 KIND 기업소개는 NICE 제공. 발행사 공식 최신 사업 원문 확보 실패."
+    },
+    {
+      "code": "033530",
+      "name": "SJG세종",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "자동차 배기시스템"
+      ],
+      "heldLabels": [
+        "자동차 전장부품"
+      ],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/03/16/001513/20260316004588/11011.htm",
+      "primarySourceDay": "2026-03-16",
+      "supportUrl": "https://gongsifactory.com/filings/20261116000265/",
+      "supportFinding": "11월 분기보고서 재게시 검색에서 컨버터·머플러 주력품 확인. 최신 원문 접근 실패. 전장부품 보류."
+    },
+    {
+      "code": "035610",
+      "name": "솔본",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "지주회사",
+        "의료 IT",
+        "벤처투자"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/14/000960/20260514002122/11013.htm",
+      "primarySourceDay": "2026-05-14",
+      "supportUrl": "https://samara.kr/disclosure/20261113000855",
+      "supportFinding": "11월 분기 공시 재게시 검색에서 인피니트헬스케어와 솔본인베스트먼트 관계 확인. 최신 원문 접근 실패."
+    },
+    {
+      "code": "036090",
+      "name": "위지트",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "디스플레이 부품",
+        "반도체 부품"
+      ],
+      "reason": "3월 공식 원문 재열람. 공식 홈페이지 접근 실패; 최신 품목 및 투자 관계 미확인."
+    },
+    {
+      "code": "053260",
+      "name": "금강철강",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "철강 가공·유통",
+        "자동차 소재"
+      ],
+      "reason": "3월 공식 원문 재열람. 공식 사이트 본문 열기 실패 및 11월 보고서 목록/대표이사 변경 검색, 최신 사업 확인 불충분."
+    },
+    {
+      "code": "059120",
+      "name": "아진엑스텍",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "모션제어",
+        "로봇 제어기"
+      ],
+      "heldLabels": [
+        "반도체 장비 부품"
+      ],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/03/23/000323/20260323001508/11011.htm",
+      "primarySourceDay": "2026-03-23",
+      "supportUrl": "https://samara.kr/disclosure/20260813000443",
+      "supportFinding": "8월 반기 공시 재게시 검색에 모션제어 제품과 로봇제어기 기술 확인. 최신 반도체 장비 적용 세부 근거 보류."
+    },
+    {
+      "code": "061250",
+      "name": "화일약품",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "원료의약품"
+      ],
+      "reason": "이전 공장 휴업 및 12/18 사업목적 변경 안건 관련 공시 재게시 확인; 공식 원문 미검증. 생산/유통 범위 보류."
+    },
+    {
+      "code": "065530",
+      "name": "와이어블",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "통신 인프라",
+        "5G"
+      ],
+      "reason": "3월 공식 원문 재열람. 공식 홈페이지 403, 방위·태양광 등 계획 관련 공시 검색; 실제 사업 범위 확인 부족."
+    },
+    {
+      "code": "071850",
+      "name": "캐스텍코리아",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "자동차 엔진부품",
+        "터보차저 부품"
+      ],
+      "reason": "5월 공식 원문 재열람. 최신 공식 사업 본문 미확인."
+    },
+    {
+      "code": "071970",
+      "name": "HD현대마린엔진",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "선박엔진"
+      ],
+      "heldLabels": [
+        "이중연료 선박엔진",
+        "선박 엔진부품"
+      ],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/19/000418/20260519001017/11013.htm",
+      "primarySourceDay": "2026-05-19",
+      "supportUrl": "https://www.yna.co.kr/view/AKR20261030026900003",
+      "supportFinding": "10월 30일 연합뉴스 검색에 선박 엔진 원천기술사 계약 보도 확인. 이중연료 및 부품 최신 범위 보류."
+    },
+    {
+      "code": "076610",
+      "name": "해성옵틱스",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "OIS 액추에이터",
+        "스마트폰 카메라 부품"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/14/001576/20260514003453/11013.htm",
+      "primarySourceDay": "2026-05-14",
+      "supportUrl": "https://samara.kr/disclosure/20261112000650",
+      "supportFinding": "11월 공시 재게시 검색에서 OIS 사업 및 전장 관련 종속회사 인수 언급. 최신 원문 접근 실패. 신규 사업 미반영."
+    },
+    {
+      "code": "080220",
+      "name": "제주반도체",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "저전력 메모리",
+        "NAND MCP",
+        "DRAM"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/14/000598/20260514001392/11013.htm",
+      "primarySourceDay": "2026-05-14",
+      "supportUrl": "https://gongsifactory.com/disclosures/4745/",
+      "supportFinding": "11월 3분기 공시 재게시 검색에서 NAND MCP 및 저전력 DRAM 확인. 공식 최신 원문 접근 실패."
+    },
+    {
+      "code": "084110",
+      "name": "휴온스글로벌",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "헬스케어 지주사",
+        "제약",
+        "에스테틱",
+        "건강기능식품"
+      ],
+      "heldLabels": [],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/15/003311/20260515007589/11013.htm",
+      "primarySourceDay": "2026-05-15",
+      "supportUrl": "https://kind.krx.co.kr/external/2026/06/22/000627/20260622001457/00591.htm",
+      "supportFinding": "6월 22일 공식 KIND 원문 본문에서 지주 및 주요 자회사 사업 확인. 11월 원문 미확인."
+    },
+    {
+      "code": "084690",
+      "name": "대상홀딩스",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "지주회사",
+        "식품",
+        "식품 소재",
+        "건설"
+      ],
+      "reason": "3월 사업보고서 검색에서 계열 사업 확인, 최신 지배관계 본문 검증 미완."
+    },
+    {
+      "code": "088910",
+      "name": "동우팜투테이블",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "육계",
+        "닭고기 가공"
+      ],
+      "reason": "5월 사업보고서 검색의 계육 사업 확인, 최신 공식 본문 미확인."
+    },
+    {
+      "code": "199800",
+      "name": "툴젠",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "유전자교정"
+      ],
+      "heldLabels": [
+        "유전자 치료제",
+        "유전자교정 종자"
+      ],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/05/14/001175/20260514002579/11013.htm",
+      "primarySourceDay": "2026-05-14",
+      "supportUrl": "https://www.toolgen.com/ko/investors/notice/277",
+      "supportFinding": "공식 라이선스 사업 소개 검색 확인, 본문 접근 실패. 치료제와 종자 개발의 상업화 여부 보류."
+    },
+    {
+      "code": "273060",
+      "name": "와이즈버즈",
+      "status": "DATED_FILING_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "모바일 광고"
+      ],
+      "heldLabels": [
+        "광고 기술"
+      ],
+      "primaryUrl": "https://kind.krx.co.kr/external/2026/08/07/000056/20260807000078/11012.htm",
+      "primarySourceDay": "2026-08-07",
+      "supportUrl": "https://samara.kr/disclosure/20261111000395",
+      "supportFinding": "11월 공시 재게시 검색에서 온라인·모바일 광고 사업 확인. 광고 기술 개별 매출/사업 범위 최신 원문 미확인."
+    },
+    {
+      "code": "275630",
+      "name": "에스에스알",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "정보보안",
+        "취약점 진단",
+        "보안 컨설팅"
+      ],
+      "reason": "5월 공식 원문에서 4/28 합병등기 확인, 9월 재게시 검색에서 정보보안/취약점 진단 확인. 통합 사업 원문 미검증으로 유지."
+    },
+    {
+      "code": "371950",
+      "name": "풍원정밀",
+      "status": "HOLD_NO_CURRENT_OR_DATED_PROMOTION",
+      "heldLabels": [
+        "OLED 소재·부품",
+        "FMM",
+        "OMM"
+      ],
+      "reason": "5월 공식 원문 표지에 2025년 제출일과 2026년 보고기간 불일치, 11월 재게시 검색에서 FMM/OMM 양산 문구 확인. 최신 원문/품목 확인 보류."
+    }
+  ],
+  "limitations": [
+    "All 29 have a disposition; not all have new direct current evidence. Primary dated filing only; supporting indexed or secondary information is not a new original filing validation. No claims of verified December business continuity.",
+    "Current reference admission criteria remain unchanged; dated filing references are visibly marked separately, never used as historical memberships or signals.",
+    "Original ledger unchanged; avoid repeating held sources until new evidence."
+  ]
+}
