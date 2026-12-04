@@ -2,7 +2,7 @@ import io, sys, unittest, zipfile
 from datetime import date
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from dart_theme_pilot import choose_report,business_section,candidates,Reject,Dart,Stop
+from dart_theme_pilot import choose_report,business_section,candidates,Reject,Dart,Stop,heading_kind
 def zipped(text):
     b=io.BytesIO()
     with zipfile.ZipFile(b,"w") as z:z.writestr("report.xml",text.encode())
@@ -23,6 +23,24 @@ class TestPilot(unittest.TestCase):
         with self.assertRaises(Reject):business_section(zipped("<DOCUMENT><P>II. 사업의 내용</P></DOCUMENT>"))
         sec="<SECTION-1><TITLE>II. 사업의 내용</TITLE><P>"+("가 "*600)+"</P></SECTION-1>"
         with self.assertRaises(Reject):business_section(zipped("<DOCUMENT>"+sec+sec+"</DOCUMENT>"))
+    def test_nested_title_and_unicode_roman(self):
+        diag={}
+        raw=zipped("<DOCUMENT><SECTION-1><HEADER><TITLE>Ⅱ． 사업의 내용</TITLE></HEADER><P>HBM "+"가 "*800+"</P></SECTION-1><SECTION-1><TITLE>Ⅲ. 재무에 관한 사항</TITLE><P>ESS</P></SECTION-1></DOCUMENT>")
+        _,text=business_section(raw,diag)
+        self.assertEqual(diag["structural_candidates"],1)
+        self.assertIn("HBM",text);self.assertNotIn("ESS",text)
+    def test_exact_sibling_bounds(self):
+        diag={}
+        raw=zipped("<DOCUMENT><BODY><TITLE>II. 사업의 내용</TITLE><P>HBM "+"가 "*800+"</P><TITLE>III. 재무에 관한 사항</TITLE><P>ESS</P></BODY></DOCUMENT>")
+        _,text=business_section(raw,diag)
+        self.assertEqual(diag["bounded_candidates"],1)
+        self.assertIn("HBM",text);self.assertNotIn("ESS",text)
+    def test_diagnostic_and_no_toc(self):
+        diag={}
+        with self.assertRaises(Reject):business_section(zipped("<DOCUMENT><TABLE><TITLE>II. 사업의 내용</TITLE><P>"+"가 "*800+"</P></TABLE></DOCUMENT>"),diag)
+        self.assertEqual(diag["business_headings"],1)
+        self.assertEqual(diag["structural_candidates"],0)
+        with self.assertRaises(Reject):business_section(zipped("<DOCUMENT><TITLE>II. 사업의 내용</TITLE><P>"+"가 "*800+"</P></DOCUMENT>"))
     def test_bad_key_stops_without_request(self):
         with self.assertRaises(Stop):Dart("")
 if __name__=="__main__": unittest.main()
