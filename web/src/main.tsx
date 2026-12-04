@@ -1246,7 +1246,7 @@ function App(){
         {status&&<div className="notice"><AlertCircle size={17}/><div>{status}
           {showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional})&&<div>
             <button type="button" className="filter-toggle" disabled={busy||requestBusy}
-              onClick={()=>{void search(1,false,gcFields,gcLogic,latest);}}>
+              onClick={()=>{if(latest&&showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional}))void search(1,false,gcFields,gcLogic,latest);}}>
               최근 확정 거래일({latest})로 검색
             </button>
           </div>}

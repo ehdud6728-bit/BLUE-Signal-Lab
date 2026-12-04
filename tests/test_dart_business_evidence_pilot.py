@@ -1,7 +1,7 @@
 import sys,unittest,re
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from dart_business_evidence_pilot import subsections,evidence_index,difference_profile,FIXED,HOLDOUT
+from dart_business_evidence_pilot import subsections,evidence_index,difference_profile,FIXED,HOLDOUT,HOLDOUT_RAW,HOLDOUT_MANIFEST_SHA256
 TEXT="II. 사업의 내용 1. 사업의 개요 HBM 시장 2. 주요 제품 및 서비스 HBM 제품 3. 원재료 및 생산설비 소재 4. 매출 및 수주상황 HBM 매출 5. 위험관리 및 파생거래 위험 6. 주요계약 및 연구개발활동 ESS 개발 7. 기타 참고사항 로봇 시장"
 class Tests(unittest.TestCase):
     def test_sections(self):
@@ -18,6 +18,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(difference_profile("a bXcd","abcd")["length_delta"],1)
         self.assertEqual(difference_profile("a bXcd","abcd")["xml_unmatched_middle_chars"],1)
         self.assertEqual(difference_profile("a b","ab")["xml_unmatched_middle_chars"],0)
+    def test_original_artifact_manifest_digest(self):
+        import hashlib
+        self.assertEqual(hashlib.sha256(HOLDOUT_RAW.encode('utf-8')).hexdigest(),HOLDOUT_MANIFEST_SHA256)
     def test_fixed_inputs(self):
         self.assertEqual(len(FIXED),10);self.assertEqual(len(HOLDOUT),20)
         self.assertEqual(len({r[0] for r in FIXED+HOLDOUT}),30)
