@@ -17,7 +17,9 @@ SALES={"매출액","매출금액","매출액(비율)","매출액(%)","매출액(
 ENTITY={"회사명","법인명","종속회사","종속기업"}
 SEGMENT={"사업부문","사업부분","사업구분","부문"}
 USAGE={"구체적용도","용도","주요용도"}
-TOTAL={"합계","총계","계","소계"}
+TOTAL={"합계","총계","계","소계","총매출액","제품매출소계"}
+SUBTOTAL={"소계","제품매출소계"}
+ADJUSTMENT={"연결조정","연결조정액","연결조정금액"}
 SHARE={"비율","비중","구성비","매출비율","매출비중","비율(%)","비중(%)","구성비(%)","매출비율(%)","매출비중(%)","비율%","비중%","(%)","%"}
 MARKET={"수출","내수"}
 def clean(s):return re.sub(r"\s+"," ",str(s)).strip()
@@ -172,23 +174,36 @@ def table_facts(rows,context,section,table_index,diagnostic=None):
         return ix[0] if len(ix)==1 else None
     e,b,u=optional(ENTITY),optional(SEGMENT),optional(USAGE)
     meta=metadata(context+" "+" ".join(c[0] for row in g[:i+1] for c in row))
-    facts=[];totals=[];seen=set();skipped=0;subtotals=0
+    facts=[];totals=[];seen=set();skipped=0;subtotals=0;excluded=[];subtotal_checks=[];total_rows=[]
     for k,row in enumerate(g[i+1:],i+1):
         item=row[p][0];amount,share=number(row[s][0])
         market_label=compact(row[market][0]) if market is not None else None
-        if market is not None and market_label not in MARKET:
-            skipped+=1;continue
         if q is not None:
             share=split_share(row[q][0]) if row[q][1]==k and (k+1==len(g) or g[k+1][q][1:]!=row[q][1:]) else None
         if layout!="SINGLE_HEADER" and (g[i][s][1:]==row[s][1:] or sum(c[1:]==row[s][1:] for c in row)!=1):
             skipped+=1;continue
-        is_total=any(compact(c[0]) in TOTAL for c in row[:s])
-        if is_total:
-            if amount is not None:
-                if any(compact(c[0])=="소계" for c in row[:s]):subtotals+=1
-                else:totals.append(amount)
+        # Match exact observed summary labels, not substrings of a product name.
+        labels={compact(c[0]) for c in row[:s]}
+        if labels&ADJUSTMENT:
+            excluded.append({"row":k+1,"kind":"CONSOLIDATION_ADJUSTMENT","amount":amount})
+            skipped+=1;continue
+        if market is not None and market_label not in MARKET:
+            excluded.append({"row":k+1,"kind":"MARKET_SUMMARY_OR_OTHER","amount":amount})
+            skipped+=1;continue
+        if labels&TOTAL:
+            summary_kind="SUBTOTAL" if labels&SUBTOTAL else "TOTAL"
+            excluded.append({"row":k+1,"kind":summary_kind,"amount":amount,"reported_share_pct":share})
+            if amount is None or row[s][1]!=k or (k+1<len(g) and g[k+1][s][1:]==row[s][1:]):
+                skipped+=1;continue
+            if summary_kind=="SUBTOTAL":
+                subtotals+=1
+                # One observed prefix subtotal. Never assume nested grouping.
+                prefix=sum((Decimal(x["amount"]) for x in facts),Decimal(0))
+                subtotal_checks.append("PREFIX_SUM_EXACT" if subtotals==1 and not skipped and not totals and facts and prefix==Decimal(amount) else "UNVERIFIED")
+            else:
+                totals.append(amount);total_rows.append(k)
             continue
-        if amount is None or not item or len(item)>100 or row[s][1]!=k or (k+1<len(g) and g[k+1][s][1:]==row[s][1:]):
+        if amount is None or not item or compact(item) in {"-","–","—","해당없음","N/A"} or len(item)>100 or row[s][1]!=k or (k+1<len(g) and g[k+1][s][1:]==row[s][1:]):
             skipped+=1;continue
         # Never attach a repeated revenue cell to multiple products.
         if row[s][1:] in seen:skipped+=1;continue
@@ -208,10 +223,11 @@ def table_facts(rows,context,section,table_index,diagnostic=None):
     # Arithmetic is a consistency check, not proof of the reporting scope.
     amount_sum=str(sum((Decimal(x["amount"]) for x in facts),Decimal(0)))
     total_check="UNAVAILABLE"
-    if market is None and len(totals)==1 and not skipped and not subtotals:
+    if market is None and len(totals)==1 and total_rows==[len(g)-1] and not skipped and (not subtotals or subtotal_checks==["PREFIX_SUM_EXACT"]):
         total_check="EXACT" if Decimal(amount_sum)==Decimal(totals[0]) else "DIFFERENT"
     return {"section":section,"table_index":table_index,"metadata":meta,"rows":facts,
             "skipped_rows":skipped,"subtotal_count":subtotals,"reported_totals":totals,
+            "excluded_rows":excluded,"subtotal_checks":subtotal_checks,
             "row_amount_sum":amount_sum if market is None else None,"total_check":total_check,
             "table_grid_sha256":sha(json.dumps(g,ensure_ascii=False,separators=(",",":")).encode())}
 def root_from_zip(raw):
@@ -352,7 +368,7 @@ def main():
     except (Reject,Stop) as e:status=str(e)
     except Exception:status="SANITIZED_FAILURE"
     ok=[r for r in records if r.get("status")=="COLLECTED_FOR_REVIEW"]
-    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V3","status":status,"requested":4,"processed":len(records),
+    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V4","status":status,"requested":4,"processed":len(records),
             "collected":len(ok),"companies_with_rows":sum(r["row_count"]>0 for r in ok),
             "companies_with_viewer_pairs":sum(r["matched_pairs"]>0 for r in ok),
             "rows":sum(r["row_count"] for r in ok),"unique_viewer_pairs":sum(r["matched_pairs"] for r in ok),
