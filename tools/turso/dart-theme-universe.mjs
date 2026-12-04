@@ -51,12 +51,13 @@ async function main(){
   const master=JSON.parse(await readFile('output/dart-theme-pilot/master.json','utf8'));
   // Existing static dictionary codes only; no dynamic imports or name guesses.
   const excluded=new Set();
-  for(const file of ['business-theme-reference.ts','business-theme-batch-20261204.ts','business-theme-import-20261204.ts','business-theme-kosdaq-001-reviewed.ts']){
-   const content=await readFile('web/src/'+file,'utf8');
-   for(const m of content.matchAll(/['"]([0-9A-Z]{6})['"]\s*:/g))excluded.add(m[1]);
-  }
   const product=process.argv.includes('--product-holdout');
   const evidenceHashes={};
+  for(const file of ['business-theme-reference.ts','business-theme-batch-20261204.ts','business-theme-import-20261204.ts','business-theme-kosdaq-001-reviewed.ts']){
+   const content=await readFile('web/src/'+file,'utf8');
+   if(product)evidenceHashes[file]=digest(content);
+   for(const m of content.matchAll(/['"]([0-9A-Z]{6})['"]\s*:/g))excluded.add(m[1]);
+  }
   if(product){
    const fixed=await readFile('scripts/dart_fixed_replay.py','utf8');
    const holdout=await readFile('scripts/dart_business_evidence_pilot.py','utf8');
