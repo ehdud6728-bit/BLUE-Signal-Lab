@@ -145,7 +145,8 @@ def table_facts(rows,context,section,table_index,diagnostic=None):
     g=grid(rows);width=len(g[0]);chosen=None
     # Use only explicit product + revenue headers in the first 3 rows.
     # Do not guess period columns or infer amounts from arbitrary numerics.
-    for i,row in enumerate(g[:3]):
+    has_period_group=any(period_label(c[0]) for c in g[0])
+    for i,row in enumerate(g[:3] if not has_period_group else []):
         heads=[compact(c[0]) for c in row]
         ps=[j for j,x in enumerate(heads) if x in PRODUCT]
         ss=[j for j,x in enumerate(heads) if x in SALES]
