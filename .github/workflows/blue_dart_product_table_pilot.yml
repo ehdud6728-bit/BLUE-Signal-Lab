@@ -1,0 +1,41 @@
+name: BLUE DART Product Table Pilot (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/dart_product_table_pilot.py'
+      - 'tests/test_dart_product_table_pilot.py'
+      - '.github/workflows/blue_dart_product_table_pilot.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-dart-product-table-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python tests/test_dart_theme_pilot.py
+          python tests/test_dart_fixed_replay.py
+          python tests/test_dart_angle_replay.py
+          python tests/test_dart_source_audit.py
+          python tests/test_dart_business_evidence_pilot.py
+          python tests/test_dart_product_table_pilot.py
+      - name: Compare explicit product and revenue cells on four fixed filings
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: python scripts/dart_product_table_pilot.py --output output/dart-product-table/report.json
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: BLUE_DART_PRODUCT_TABLE_PILOT
+          path: output/dart-product-table/report.json
+          if-no-files-found: ignore
+          retention-days: 14
