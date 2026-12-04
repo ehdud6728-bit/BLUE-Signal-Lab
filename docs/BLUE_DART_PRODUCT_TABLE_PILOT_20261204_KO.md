@@ -6,3 +6,9 @@
 - 2025-11-14 공식 공시 사례: [HD현대에너지솔루션](https://kind.krx.co.kr/external/2025/11/14/001210/20251114002647/11013.htm). 2025년 9월 말, 연결 매출, 백만원; 총계 340014. 제어시스템 61164, PCS와 ESS 합산. 이 수치를 실제 2026년 값으로 사용하지 않음. 숫자 기준 synthetic fixture만 구성.
 - 제안된 기술 feasibility gate: 4개 양 표현 수집, 3개 이상에서 최소 하나의 유일 일치 품목/금액/비율 쌍. 이는 행 전체 정확성 또는 분류 precision/recall이 아님. 실패 시 확대하지 않고 실제 table header/누락 원인 점검.
 - 실행: main 병합 후 blue_dart_product_table_pilot.yml 수동 실행. API key 재등록/웹 배포 불필요. 신규 테스트 및 실증 결과는 미확인. 데이터 저장 및 자동 테마 등록 없음.
+
+
+## 2026-12-04 — PR423 실공시 구조화 gate 실패 및 진단 보완
+PR423 merged 78af517303bb3b7f46d17a2792fe7b3bcecd9dc3 (22:41:09 KST). PR CI 47304655660/47304655569 success. main 수동 run 47346222449 job145086508514: 42 tests pass, API/뷰어 수집 4/4, 구조화 및 유일 셀 쌍 회사 1/4 (기준 3/4 미달), 4행, 쓰기 0. artifact 15847946993 다운로드 ZIP CRC 정상, SHA256 09adffda5e7b1a8f07acbe215bf429dd3691cbdba38224c58d5328c3742acc17 실제 대조.
+322000 receipt20261116000883: 393124+67536+10065+4963=475688, total EXACT, 4개 동일 공시 XML/HTML 유일 쌍; 단위 null, 기간 없음, 연결 표시, 독립 사업 사실 검증 아님. 제어시스템 PCS/ESS 합산, 개별 ESS 매출 아님. 011790 receipt20261116001826, 002350 receipt20261116001124, 396270 receipt20261116001982: 모두 1~7 heading 인식, table_errors 빈 값, NO_SUPPORTED_PRODUCT_TABLE, viewer_supported_tables 0. 실제 미지원 원인(헤더, 열 구조, 숫자 형식 등)은 V1 산출물만으로 확정 불가.
+다음 PR은 추출 규칙/성공 기준/표본 유지, V2 제한적 구조 진단(표 수, 첫 3행 최대 20열의 제한 헤더 후보·origin·탈락 이유, 최대 24표, 수치/일반 셀 가림, XML/HTML 각각). 신규 fixture 3개 추가, CI/실공시 미검증. 동일 4종목만 진단 재현 후 실제 구조 확인; 별도 독립 holdout 전 테마 자동 등록/운영 DB 기록 금지. PR423 Cloudflare preview 3개 실패, 배포 불필요한 연구용 변경; 운영 상태 미확인. 기존 30종목 반복/확대 금지 유지. 

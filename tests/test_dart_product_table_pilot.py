@@ -43,4 +43,23 @@ class ProductTables(unittest.TestCase):
     def test_heading_ambiguity(self):
         root=ET.fromstring("<SECTION-1><TITLE>2. 주요 제품 및 서비스</TITLE><TITLE>2. 주요 제품 및 서비스</TITLE><TITLE>3. 원재료 및 생산설비</TITLE><TITLE>4. 매출 및 수주상황</TITLE></SECTION-1>")
         self.assertEqual(xml_tables(root)[1]["status"],"AMBIGUOUS_SECTION_BOUNDARIES")
+    def test_diagnostic_does_not_relax_gate(self):
+        d={}
+        self.assertIsNone(table_facts([[cell("품목"),cell("당분기"),cell("전분기")],
+            [cell("제품A"),cell("123456"),cell("654321")]],"",2,1,d))
+        self.assertEqual(d["reason"],"NO_UNIQUE_EXPLICIT_HEADER")
+        self.assertEqual(d["header_layout"][0][0]["label"],"품목")
+        self.assertNotIn("123456",str(d))
+        self.assertEqual(d["row_count"],2)
+    def test_diagnostic_shared_amount_still_rejected(self):
+        d={}
+        self.assertIsNone(table_facts([[cell("품목"),cell("매출액")],
+            [cell("제품A"),cell("100",2)],[cell("제품B")]],"",2,1,d))
+        self.assertEqual(d["reason"],"NO_ELIGIBLE_DATA_ROWS")
+        self.assertEqual(d["skipped_rows"],2)
+    def test_diagnostic_extraction_unchanged(self):
+        d={}
+        self.assertEqual(table_facts(ROWS,"",2,1),table_facts(ROWS,"",2,1,d))
+        self.assertEqual(d["reason"],"EXTRACTED")
+        self.assertEqual(d["eligible_rows"],4)
 if __name__=="__main__":unittest.main()
