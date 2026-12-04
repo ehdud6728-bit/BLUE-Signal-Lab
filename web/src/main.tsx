@@ -1,5 +1,5 @@
 import LineRoleSummary from './LineRoleSummary';
-import {responseMatchesSearchScope,provisionalMatchesDay} from './search-date-scope';
+import {responseMatchesSearchScope,provisionalMatchesDay,showConfirmedFallback,provisionalSearchSummary} from './search-date-scope';
 import QuickSearchDate from './QuickSearchDate';
 import RhythmCardSummary from './RhythmCardSummary';
 import {matchedRecent} from './recent-match';
@@ -647,12 +647,12 @@ function App(){
           setAppliedSort(liveSort);setResultSort(liveSort);setProvisionalResult(live);
           setSearchReadStatus('잠정 검색 '+((Date.now()-started)/1000).toFixed(1)+'초');
           if(effectiveOnlyPattern&&!live.pattern_filter_applied)setOnlyPattern(false);
-          setStatus(!liveAiReady?
+          setStatus(provisionalSearchSummary(live.day,live.total)+' · '+(!liveAiReady?
             '당일 KIS 잠정 패턴 · AI 조건 판정용 캔들 증거가 아직 부족합니다. 패턴 저장을 다시 실행해 주세요.':
             !live.history_ready?
             '당일 KIS 잠정 패턴 · 과거 검증 자료가 없습니다. 새 패턴 저장을 실행해 주세요.':liveSort!==querySort?
             '당일 KIS 잠정 패턴 · 확정 후속 수익률 정렬은 아직 미적용':
-            '당일 KIS 잠정 패턴 · 과거 AI 연구 조건 일치 적용 (독립 검증 전, 확정 신호 아님)');
+            '과거 AI 연구 조건 일치 적용 (독립 검증 전, 확정 신호 아님)'));
           if(scroll){setFilterOpen(false);requestAnimationFrame(()=>resultRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));}
           return;
         }
@@ -1128,7 +1128,7 @@ function App(){
         <div className="search-heading"><h2><SlidersHorizontal size={18}/> 검색 조건</h2><button type="button" className="filter-toggle" onClick={()=>setFilterOpen(v=>!v)} aria-expanded={filterOpen} aria-controls="filter-body">{filterOpen?'조건 접기':'조건 변경'} <ListFilter size={16}/></button></div>
         {activeView==='research'&&storageMode==='turso'&&searchSource==='patterns'&&
           <div className="blue-search-subsource">
-            <span>{patternBackend==='turso'?'Turso 분석 자료':'D1 보조 분석 자료'} · {patternStatus==='checking'?'확인 중':patternStatus==='unavailable'?'연결 오류':latest||'날짜 미확인'}</span>
+            <span>{activeProvisional?`검색 결과: ${activeProvisional.day} · KIS 잠정`:`${patternBackend==='turso'?'Turso 확정 분석 최신일':'D1 보조 분석 최신일'} · ${patternStatus==='checking'?'확인 중':patternStatus==='unavailable'?'연결 오류':latest||'날짜 미확인'}`}</span>
             <button type="button" onClick={()=>setSearchSource('daily')}>전체 종목 보기</button>
           </div>}
         <div className="filter-body" id="filter-body">
@@ -1237,14 +1237,14 @@ function App(){
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
           <button type="button" className={'metric ai-summary-all '+(!aiOnly?'active':'')} disabled={busy||total===null} aria-pressed={!aiOnly} onClick={()=>{if(aiOnly)void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:false});}}><span>검색 결과</span><strong>{total==null?'—':(allCount??total).toLocaleString()}</strong><small>{activeProvisional?'잠정 패턴':total!==null&&appliedResearchTip?'연구 조건 일치':'전체 종목'}</small></button>
           {storageMode==='turso'&&<button type="button" className={'metric ai-summary-metric '+(aiOnly?'active':'')} disabled={busy||total===null||(!!activeProvisional&&aiCount===null)} aria-pressed={aiOnly} onClick={()=>void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!aiOnly})}><span>AI 추천</span><strong>{total===null||aiCount===null?'—':aiCount}</strong><small>{activeProvisional?'잠정 일치':aiCount===null?'눌러 조회':'일치 종목'}</small></button>}
-          <div className="metric"><span>검색 거래일</span><strong>{activeProvisional?1:total==null?'—':days.length}</strong><small>{activeProvisional?'잠정 분석일':'저장된 날짜'}</small></div>
-          <div className="metric"><span>최신 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 데이터</small></div>
+          <div className="metric"><span>검색 거래일</span><strong>{activeProvisional?1:total==null?'—':days.length}</strong><small>{activeProvisional?activeProvisional.day.slice(5).replace('-','.')+' 잠정':'저장된 날짜'}</small></div>
+          <div className="metric"><span>확정 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 기준</small></div>
         </div>
         {storageMode==="turso"&&<div className="ai-brief-compact"><div><strong>AI 패턴 브리핑</strong><small>{RECENT_ASOF} 기준 · 단기 조건 {RECENT_RECOMMENDATIONS.filter(x=>x.tier==="SHORT_RECOMMENDATION").length}개 · 과거 조건 일치 포함</small></div><button type="button" className="filter-toggle" onClick={()=>{setAiResearchTab("recommend");nav("ai");}}>상세 연구</button></div>}
         {searchReadStatus&&<small className="r1599-mobile-meta" role="status">{searchReadStatus}</small>}
         {error&&<div className="notice error" role="alert"><AlertCircle size={17}/>{error}</div>}
         {status&&<div className="notice"><AlertCircle size={17}/><div>{status}
-          {mode==='single'&&date===todayKST()&&latest&&latest<date&&<div>
+          {showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional})&&<div>
             <button type="button" className="filter-toggle" disabled={busy||requestBusy}
               onClick={()=>{void search(1,false,gcFields,gcLogic,latest);}}>
               최근 확정 거래일({latest})로 검색
@@ -1265,14 +1265,15 @@ function App(){
           mode==='single'&&date===todayKST()&&!activeProvisional&&(!rows.length||dataStatus==='NOT_IMPORTED')&&
           <TursoProvisionalToday api={API} day={date} query={appliedNameQuery}/>}
         <section className="panel result" ref={resultRef} id="results-panel">
-          <div className="result-heading"><h2><BarChart3 size={18}/> 검색된 종목 <small>{dataStatus==='NOT_IMPORTED'?'일봉 미수집':total===null?'검색 전':total+'건'}</small></h2><span className="eod-pill"><Clock3 size={13}/> {activeProvisional?'KIS 잠정':'EOD'}</span></div>
-          {activeProvisional&&<p className="r1599-active-filters">KIS 수집 {activeProvisional.observed_count.toLocaleString()} · 분석 {activeProvisional.eligible_count.toLocaleString()} · 검출 {activeProvisional.matched_count.toLocaleString()}종목 · 최근 수신 {observedKst(activeProvisional.latest_observed_utc||undefined)} · 패턴 계산 {observedKst(activeProvisional.scan_asof_utc||undefined)} · 미확정 일봉</p>}
+          <div className="result-heading"><h2><BarChart3 size={18}/> 검색된 종목 {activeProvisional&&<small>{activeProvisional.day}</small>} <small>{dataStatus==='NOT_IMPORTED'?'일봉 미수집':total===null?'검색 전':total+'건'}</small></h2><span className="eod-pill"><Clock3 size={13}/> {activeProvisional?'KIS 잠정':'EOD'}</span></div>
+          {activeProvisional&&<p className="r1599-active-filters">KIS 수집 {activeProvisional.observed_count.toLocaleString()} · 분석 {activeProvisional.eligible_count.toLocaleString()} · 조건 적용 전 검출 {activeProvisional.matched_count.toLocaleString()}종목 · 현재 조건 {activeProvisional.total.toLocaleString()}종목 · 최근 수신 {observedKst(activeProvisional.latest_observed_utc||undefined)} · 패턴 계산 {observedKst(activeProvisional.scan_asof_utc||undefined)} · 미확정 일봉</p>}
           <p className="r1599-active-filters">검색 결과 기준 · 거래대금 {(appliedAmountEok??amountEok)>0?(appliedAmountEok??amountEok).toLocaleString('ko-KR')+'억원 이상':'전체'} {activeProvisional?' · AI 조건 일치 '+(aiCount===null?'판정 대기':'적용')+' · 토마토 강조 ':' · 토마토 강조 '}{activeProvisional&&!activeProvisional.history_ready?'판정 대기':highlightMin===null?'꺼짐':highlightMin+'% 이상 · 표본 '+patternSampleMin+'건 이상'}{onlyPattern&&highlightMin!==null?' · 해당 종목만 보기':''}{appliedAmountEok!==null&&appliedAmountEok!==amountEok?' · 거래대금 변경 미적용(검색 버튼을 누르세요)':''}</p>
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>{activeProvisional?'KIS 잠정 시세 기준입니다. 골드 테두리는 이전 AI 연구 조건의 잠정 일치이며 독립 검증 전입니다. 토마토는 전 거래일까지 종료된 과거 사례 기준이며 장바구니는 최초 KIS 관측가를 보존합니다. ':'확정 일봉 기준이며 후속 관측 기간은 불완전할 수 있습니다. '} 골드: 연구 추천 · 토마토: 과거 10일 성과 · 대각선: 두 조건 충족. AI 추천 집계에는 최신 연구 조건의 과거 일치 사례가 포함되며 당시 추천을 뜻하지 않습니다. — 표시는 집계 불가입니다.</p></details>
           {total!==null&&appliedResearchTip&&<p className="r1599-active-filters">연구 중 패턴 필터 적용 · Stoch 12·5·5 GC · {total}건 (기존 검색 조건과 교집합)</p>}
           {aiOnly&&<p className="r1599-active-filters">AI 조건 일치 종목만 표시 · {activeProvisional?'잠정 신호':'과거 사례 포함'}</p>}
           {basketNotice&&<p className="r1595-request-status" role="status">{basketNotice}</p>}
-          {total===0&&(appliedAmountEok??amountEok)>0&&<p className="r15125-result-scope" role="status">현재 거래대금 최소 {(appliedAmountEok??amountEok).toLocaleString('ko-KR')}억원 조건으로는 검색 대상이 없습니다. 저거래대금 하단 터치 종목도 찾으려면 거래대금을 ‘전체(0억원)’로 바꾸고 검색해 보세요.</p>}
+          {activeProvisional&&total===0&&<p className="r15125-result-scope" role="status">{activeProvisional.day} KIS 잠정 검색 완료. 검출 {activeProvisional.matched_count}종목 중 현재 검색 조건에 해당하는 종목이 없습니다. 수집·분석 범위는 전체 시장이 아닙니다. 거래대금, 기술 조건, AI 및 과거 패턴 필터를 확인하세요.</p>}
+          {!activeProvisional&&total===0&&(appliedAmountEok??amountEok)>0&&<p className="r15125-result-scope" role="status">현재 거래대금 최소 {(appliedAmountEok??amountEok).toLocaleString('ko-KR')}억원 조건으로는 검색 대상이 없습니다. 저거래대금 하단 터치 종목도 찾으려면 거래대금을 ‘전체(0억원)’로 바꾸고 검색해 보세요.</p>}
           {r1593Error&&<p className="r1593-comparison-status" role="status">가격 비교: {r1593Error}</p>}
           {r1593AutoStatus&&patternBackend==='turso'&&<p className="r1593-comparison-status" role="status">{r1593AutoStatus.replace('KIS 최신가 자동 확인 ','최신가 ').replace('종목 · ',' · ')}</p>}
           {r1595RequestNote&&<p className="r1595-request-status" role="status">{r1595RequestNote}</p>}
