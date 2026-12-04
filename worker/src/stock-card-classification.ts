@@ -5,7 +5,7 @@ type DB={execute:(statement:{sql:string;args:string[]})=>Promise<{rows:Record<st
 type Input={code:string;name?:unknown;day?:string;close_price?:number;extras:Record<string,unknown>};
 const CODE=/^[0-9A-Z]{6}$/,DAY=/^20\d{2}-\d{2}-\d{2}$/;
 const label=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=100&&!/[\u0000-\u001f]/.test(v);
-export async function attachStockCardClassification(db:DB,items:Input[],referenceDay?:string){
+async function attachKrxClassification(db:DB,items:Input[],referenceDay?:string){
  if(!items.length)return;
  // Do not trust upstream custom extras as an official classification.
  for(const r of items)delete r.extras.stock_card_classification;
@@ -52,4 +52,42 @@ export async function attachStockCardClassification(db:DB,items:Input[],referenc
    item.extras.stock_card_classification={asof:x.asof,market:x.row.market,industry:x.row.industry,themes:x.row.themes,theme_coverage:x.coverage,source:'KRX_DATED_REFERENCE'};
   }
  }catch{/* Metadata unavailable: keep the entire unmodified search result. */}
+}
+
+const norm=(s:unknown)=>typeof s==='string'?s.normalize('NFKC').trim().replace(/\s+/g,'').toUpperCase():'';
+const exactDay=(v:unknown):v is string=>typeof v==='string'&&DAY.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const hashHex=(x:ArrayBuffer)=>Array.from(new Uint8Array(x),v=>v.toString(16).padStart(2,'0')).join('');
+/** Current ETF evidence is intentionally separate from dated scanner metadata.
+ * Read one bounded snapshot per returned page, never perform provider calls. */
+export async function attachEtfThemeReference(db:DB,items:Input[],now=new Date()){
+ for(const r of items)delete r.extras.stock_etf_theme_reference;
+ if(!items.length)return;
+ try{
+  const today=new Date(now.getTime()+32400000).toISOString().slice(0,10);
+  const result=await db.execute({sql:`SELECT s.observed_at_utc,s.receipt_day,s.eod_day,s.payload_json,s.payload_sha256,a.day_sha256
+   FROM blue_kis_etf_theme_reference_v1 s JOIN blue_eod_ingest_audit_v1 a ON a.trade_day=s.eod_day
+   WHERE s.receipt_day<=? AND s.receipt_day>=date(?,'-7 days') AND s.observed_at_utc<=?
+   ORDER BY s.observed_at_utc DESC LIMIT 1`,args:[today,today,now.toISOString()]});
+  const r=result.rows[0];if(!r||typeof r.payload_json!=='string'||r.payload_json.length>300000||typeof r.payload_sha256!=='string'||hashHex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(r.payload_json)))!==r.payload_sha256)return;
+  const p=JSON.parse(r.payload_json),at=Date.parse(p.observed_at_utc);
+  if(p.schema!=='BLUE_KIS_ETF_THEME_REFERENCE_V1'||p.source!=='KIS_ETF_COMPONENT_STOCK_PRICE'||!exactDay(p.receipt_day)||!exactDay(p.eod_day)||p.receipt_day!==r.receipt_day||p.eod_day!==r.eod_day||p.observed_at_utc!==r.observed_at_utc||!Number.isFinite(at)||at>now.getTime()||new Date(at+32400000).toISOString().slice(0,10)!==p.receipt_day||p.eod_day>p.receipt_day||p.receipt_day>today||Date.parse(today)-Date.parse(p.receipt_day)>7*86400000||Date.parse(p.receipt_day)-Date.parse(p.eod_day)>7*86400000||p.eod_sha256!==r.day_sha256||!(/^[a-f0-9]{64}$/).test(p.eod_sha256)||!p.rows||typeof p.rows!=='object'||Array.isArray(p.rows)||Object.keys(p.rows).length>3000||!Array.isArray(p.funds)||p.funds.length>50)return;
+  const funds=new Map<string,{code:string;name:string;theme:string|null}>();
+  for(const x of p.funds){if(!x||!CODE.test(x.code)||!label(x.name)||!(x.theme===null||label(x.theme))||funds.has(x.code))return;funds.set(x.code,x);}
+  for(const item of items){
+   if(!CODE.test(item.code)||!Object.hasOwn(p.rows,item.code))continue;
+   const x=p.rows[item.code],n=norm(item.name),market=item.extras.market;
+   if(!x||!label(x.name)||!['KOSPI','KOSDAQ'].includes(x.market)||!Array.isArray(x.refs)||!x.refs.length||x.refs.length>50)continue;
+   if(typeof market==='string'&&['KOSPI','KOSDAQ'].includes(market)&&market!==x.market)continue;
+   // An old card with no verified name must not inherit a reused code's current identity.
+   if(n&&n!==item.code){if(n!==norm(x.name))continue;}
+   else if(!exactDay(item.day)||item.day<p.eod_day||market!==x.market)continue;
+   const ids=new Set<string>();
+   if(!x.refs.every((t:any)=>{const fund=funds.get(t?.fund_code);if(!fund||fund.theme===null||t.label!==fund.theme||t.fund_name!==fund.name||ids.has(t.fund_code))return false;ids.add(t.fund_code);return true;}))continue;
+   item.extras.stock_etf_theme_reference={source:p.source,asof:p.receipt_day,observed_at_utc:p.observed_at_utc,eod_day:p.eod_day,name:x.name,market:x.market,refs:x.refs};
+  }
+ }catch{/* Optional reference unavailable; preserve KRX results. */}
+}
+export async function attachStockCardClassification(db:DB,items:Input[],referenceDay?:string){
+ await attachKrxClassification(db,items,referenceDay);
+ await attachEtfThemeReference(db,items);
 }
