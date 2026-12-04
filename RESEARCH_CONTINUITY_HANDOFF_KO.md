@@ -485,3 +485,7 @@ run47150923644: 7회 응답145/145 코드·이름 일치, EOD2658 전부 이름 
 
 ## 2026-12-04 — DART pilot 실제 실패 확인 및 parser 수정
 run47249301270 success이나 실증 EOD 2658(해시 검증), KIS 2288명칭 일치/370미포함/충돌0, 20종목 모두 61회 정상 호출 완료, SECTION_VERIFIED 1(대덕전자,10589자), BUSINESS_SECTION_MISSING_OR_AMBIGUOUS 19, 후보0. artifact15799535842 ZIP 실제 다운로드 CRC 정상 SHA e400944d5cd796299243fa4e0456b322d8d6f3ded0279472588eccb11549f040. 이전 parser 실패 이유의 세부 XML 구조 미확인(원문 미보존). 정확한 II/III 제목 기반 Unicode/중첩 section/동일 부모 형제 경계 지원, 모호함 및 목차 제외 유지. 실패시에도 receipt/document SHA/제목·XML parse 진단 집계 기록(전문 미출력), 90% 및 후보 최소1 미달시 실패. 가상 fixture 보강. 실제 재검증 전 전체수집 금지; 키 재설정 및 운영 배포 불필요. 370 master 제외 종목 해결 및 정확도 연구 후속. CI/실제 XML 개선효과 미확인.
+
+
+## 2026-12-04 — DART V2 실증 실패의 XML 단계 확인
+run47261181319, STRUCTURAL_V2 실제 적용. artifact15807295746 ZIP 다운로드/CRC 정상, SHA256 19edab5ccbcc26859dac851cd61e5e759d6805371ed4ae17b7007c28ef371ceb. 20개 모두 2026.09 분기보고서 ZIP 수신, 61회 호출, 대덕전자 1개 XML 정상/10589자/후보0, 나머지 19개 모두 xml_files=1, xml_parsed=0, xml_parse_failed=1, 제목검색 미도달. 원인은 XML 파싱 단계까지 특정, 정확한 exception code 및 원문 바이트 미확인. V3 strict decode(선언 인코딩 allowlist), 표준 HTML 문자참조만 숫자참조로 변환 후 엄격 재파싱, 미정의 참조/잘못된 구조/불법 바이트/외부 entity 정의 거부. 원문 변경/무시/관대한 recover 없음. 파싱 mode·encoding·error code/line/column·변환 횟수 제한 진단 추가. HTML nbsp 사례 참고 https://github.com/chrisryugj/korean-dart-mcp/ (이번 원문에 해당 원인 존재 미확인). 가상 인코딩/엔티티/잘못된 구조 회귀 테스트 추가, 실제 20개 재검증 필요. 품질 90% gate/기존 DB·테마·검색 무변경. CI/실제 개선 미확인. 전수 수집 중단 유지.

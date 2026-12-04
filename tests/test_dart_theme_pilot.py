@@ -2,7 +2,7 @@ import io, sys, unittest, zipfile
 from datetime import date
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from dart_theme_pilot import choose_report,business_section,candidates,Reject,Dart,Stop,heading_kind
+from dart_theme_pilot import choose_report,business_section,candidates,Reject,Dart,Stop,heading_kind,parse_report_xml
 def zipped(text):
     b=io.BytesIO()
     with zipfile.ZipFile(b,"w") as z:z.writestr("report.xml",text.encode())
@@ -41,6 +41,29 @@ class TestPilot(unittest.TestCase):
         self.assertEqual(diag["business_headings"],1)
         self.assertEqual(diag["structural_candidates"],0)
         with self.assertRaises(Reject):business_section(zipped("<DOCUMENT><TITLE>II. 사업의 내용</TITLE><P>"+"가 "*800+"</P></DOCUMENT>"))
+    def test_declared_korean_encoding_is_strictly_decoded(self):
+        diag={}
+        text='<?xml version="1.0" encoding="EUC-KR"?><D>한글</D>'
+        root=parse_report_xml(text.encode("euc-kr"),diag)
+        self.assertEqual(root.text,"한글")
+        self.assertEqual(diag["parse_details"][0]["mode"],"UNICODE_STRICT")
+    def test_dart_html_entities_without_recovery(self):
+        diag={}
+        data=('<!DOCTYPE DOCUMENT SYSTEM "dart4.dtd"><DOCUMENT><SECTION-1><TITLE>II.&nbsp;사업의 내용</TITLE><P>HBM&nbsp;'+"가 "*800+'</P><P><![CDATA[&nbsp;]]></P></SECTION-1></DOCUMENT>').encode()
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w") as z:z.writestr("report.xml",data)
+        _,text=business_section(b.getvalue(),diag)
+        self.assertIn("HBM",text);self.assertIn("&nbsp;",text)
+        self.assertEqual(diag["parse_details"][0]["mode"],"HTML_CHARACTER_REFS_STRICT")
+        self.assertEqual(diag["parse_details"][0]["entity_replacements"],{"nbsp":2})
+    def test_bad_markup_and_unknown_entities_still_reject(self):
+        for data in [b"<D>&notARealEntity;</D>",b"<D><P></D>",b"<D>\xff</D>",b'<!DOCTYPE D [<!ENTITY x SYSTEM "file:///etc/passwd">]><D>&x;</D>']:
+            diag={};self.assertIsNone(parse_report_xml(data,diag))
+            self.assertTrue(diag["parse_details"])
+    def test_valid_xml_unchanged(self):
+        diag={}
+        self.assertEqual(parse_report_xml(b"<D>A &amp; B</D>",diag).text,"A & B")
+        self.assertEqual(diag["parse_details"][0]["mode"],"RAW_STRICT")
     def test_bad_key_stops_without_request(self):
         with self.assertRaises(Stop):Dart("")
 if __name__=="__main__": unittest.main()

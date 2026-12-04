@@ -120,6 +120,67 @@ def heading_kind(text):
     if value=="II사업의내용": return "BUSINESS"
     if value=="III재무에관한사항": return "FINANCIAL"
     return None
+def parse_report_xml(data,diag):
+    """Strict XML first. Retry only lossless decoding or known HTML character entities.
+    No arbitrary malformed-XML recovery, no external DTD/network fetch, no ignored bytes.
+    """
+    from html.entities import name2codepoint
+    from collections import Counter
+    errors=[]
+    def attempt(value,stage):
+        try:
+            return ET.fromstring(value)
+        except (ET.ParseError,UnicodeError,LookupError,ValueError) as e:
+            # Do not emit arbitrary exception strings (may contain source text).
+            detail={"stage":stage,"type":type(e).__name__}
+            if isinstance(e,ET.ParseError):
+                detail.update(code=e.code,line=e.position[0],column=e.position[1])
+            errors.append(detail)
+            return None
+    info={"errors":errors,"encoding":"UNSPECIFIED","mode":"FAILED","entity_replacements":{}}
+    if len(diag.setdefault("parse_details",[]))<10: diag["parse_details"].append(info)
+    # Only bounded, fixed encoding names are recorded, never raw document excerpts.
+    match=re.match(br'\s*<\?xml[^?]{0,512}\bencoding\s*=\s*["\']([A-Za-z0-9_.-]{1,30})["\']',data[:1024],re.I)
+    declared=match.group(1).decode("ascii").lower() if match else None
+    codecs={"utf-8":"utf-8-sig","utf8":"utf-8-sig","euc-kr":"euc-kr","euc_kr":"euc-kr","ks_c_5601-1987":"cp949","cp949":"cp949","ms949":"cp949","uhc":"cp949","us-ascii":"ascii","ascii":"ascii","utf-16":"utf-16","utf-16le":"utf-16-le","utf-16be":"utf-16-be"}
+    info["encoding"]=declared if declared in codecs else ("OTHER" if declared else "UNSPECIFIED")
+    # Expat does not fetch external DTDs; reject explicit entity definitions
+    # rather than resolve custom or external entities.
+    if re.search(br'<!ENTITY\b',data,re.I):
+        info["mode"]="REJECT_ENTITY_DECLARATION";return None
+    root=attempt(data,"RAW_STRICT")
+    if root is not None:
+        info["mode"]="RAW_STRICT";return root
+    encoding="utf-16" if data.startswith((b"\xff\xfe",b"\xfe\xff")) else codecs.get(declared,"utf-8-sig" if declared is None else None)
+    if not encoding:return None
+    try: decoded=data.decode(encoding,errors="strict")
+    except (UnicodeError,LookupError):
+        errors.append({"stage":"DECODE","type":"STRICT_DECODE_FAILED"});return None
+    if re.search(r'<!ENTITY\b',decoded,re.I):
+        info["mode"]="REJECT_ENTITY_DECLARATION";return None
+    root=attempt(decoded,"UNICODE_STRICT")
+    if root is not None:
+        info["mode"]="UNICODE_STRICT";return root
+    if errors[-1].get("code")!=11:return None
+    # XML error 11 = undefined entity. Only standard HTML character references
+    # are translated to equivalent numeric references. Unknown ones still fail.
+    # Do not transform comment, CDATA, PI or DOCTYPE contents.
+    # Refuse complex internal subsets, whose semantics could differ from HTML.
+    if re.search(r'<!DOCTYPE[^>]*\[',decoded,re.I|re.S):return None
+    token=re.compile(r'<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<!DOCTYPE[^>]*>|&([A-Za-z][A-Za-z0-9]{0,31});',re.S)
+    count=Counter()
+    def replace(m):
+        name=m.group(1)
+        if not name or name in {"amp","lt","gt","quot","apos"} or name not in name2codepoint:return m.group()
+        count[name]+=1
+        return "&#"+str(name2codepoint[name])+";"
+    fixed=token.sub(replace,decoded)
+    info["entity_replacements"]=dict(sorted(count.items()))
+    if not count:return None
+    root=attempt(fixed,"HTML_CHARACTER_REFS_STRICT")
+    if root is not None:info["mode"]="HTML_CHARACTER_REFS_STRICT"
+    return root
+
 def business_section(raw,diagnostic=None):
     # Keep the exact heading semantics. Support a heading nested in a wrapper,
     # and reports that put the next chapter at the same level as the heading.
@@ -134,8 +195,8 @@ def business_section(raw,diagnostic=None):
             if not item.filename.lower().endswith(".xml"): continue
             diag["xml_files"]+=1
             data=z.read(item)
-            try: root=ET.fromstring(data)
-            except (ET.ParseError,UnicodeError,LookupError):
+            root=parse_report_xml(data,diag)
+            if root is None:
                 diag["xml_parse_failed"]+=1
                 continue
             diag["xml_parsed"]+=1
@@ -200,7 +261,7 @@ def run(dart,universe,today):
     require(universe.get("schema")=="BLUE_DART_THEME_PILOT_INPUT_V1" and universe.get("receipt_day")==today.isoformat() and 1<=len(stocks)<=20,"UNIVERSE_INVALID")
     require(len({s["code"] for s in stocks})==len(stocks),"DUPLICATE_INPUT")
     cmapraw=dart.zipped("corpCode.xml"); cmap=corp_map(cmapraw)
-    out={"schema":"BLUE_DART_THEME_PILOT_V1","status":"INSPECT_ONLY","reference_day":universe["reference_day"],"eod_sha256":universe["eod_sha256"],"receipt_day":today.isoformat(),"corp_map_sha256":sha(cmapraw),"records":[],"writes":0,"rules_version":"MENTIONS_V1","section_parser_version":"STRUCTURAL_V2","limits":["NOT_THEME_MEMBERSHIP","NO_NEGATION_OR_REVENUE_VALIDATION","CALIBRATION_NOT_INDEPENDENT_ACCURACY","NO_RAW_REPORT_EXPORT"]}
+    out={"schema":"BLUE_DART_THEME_PILOT_V1","status":"INSPECT_ONLY","reference_day":universe["reference_day"],"eod_sha256":universe["eod_sha256"],"receipt_day":today.isoformat(),"corp_map_sha256":sha(cmapraw),"records":[],"writes":0,"rules_version":"MENTIONS_V1","section_parser_version":"STRUCTURAL_V3_STRICT_COMPAT","limits":["NOT_THEME_MEMBERSHIP","NO_NEGATION_OR_REVENUE_VALIDATION","CALIBRATION_NOT_INDEPENDENT_ACCURACY","NO_RAW_REPORT_EXPORT"]}
     for s in stocks:
         rec={k:s[k] for k in ("code","name","market","group","reference_labels")}
         try:
