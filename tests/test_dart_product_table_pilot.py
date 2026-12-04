@@ -104,4 +104,42 @@ class ProductTables(unittest.TestCase):
         rows=[[cell("제품군",2),cell("2026년도3분기",1,2)],
             [cell("매출액"),cell("비율")],[cell("제품A"),cell("10",2),cell("50")],[cell("제품B"),cell("50")]]
         self.assertIsNone(table_facts(rows,"",2,1))
+    def test_nextchip_disclosed_values_no_double_count(self):
+        # Numeric rows from V3 artifact 15849803554; synthetic table shape.
+        rows=[[cell("제품군",2),cell("2026년도3분기(제8기)",1,2)],
+              [cell("매출액"),cell("비율")]]
+        for name,amount,share in [
+            ("ISP","28395","74.29"),("AHD","7056","18.46"),
+            ("ADAS SoC","183","0.48"),("로봇","75","0.20"),("기타","53","0.14"),
+            ("제품매출 소계","35762","93.57"),("상품매출","5","0.01"),
+            ("용역매출","2418","6.33"),("로열티 매출","36","0.09"),
+            ("총 매출액","38221","100.00")]:
+            rows.append([cell(name),cell(amount),cell(share)])
+        t=table_facts(rows,"",2,3)
+        self.assertEqual(len(t["rows"]),8)
+        self.assertEqual(t["row_amount_sum"],"38221")
+        self.assertEqual(t["reported_totals"],["38221"])
+        self.assertEqual(t["subtotal_checks"],["PREFIX_SUM_EXACT"])
+        self.assertEqual(t["total_check"],"EXACT")
+        self.assertEqual([x["kind"] for x in t["excluded_rows"]],["SUBTOTAL","TOTAL"])
+        self.assertEqual(corroborate([t],[table_facts(rows,"",None,3)]),8)
+        rows[7]=[cell("제품매출 소계"),cell("35761"),cell("93.57")]
+        self.assertEqual(table_facts(rows,"",2,3)["total_check"],"UNAVAILABLE")
+    def test_consolidation_adjustment_not_product(self):
+        rows=[[cell("사업부문"),cell("품목"),cell("매출액",1,2)],
+              [cell("소재",2),cell("전지박",2),cell("수출"),cell("60")],
+              [cell("내수"),cell("40")],
+              [cell("연결조정"),cell("-"),cell("수출"),cell("10")]]
+        t=table_facts(rows,"",2,1)
+        self.assertEqual(len(t["rows"]),2)
+        self.assertEqual(t["excluded_rows"][0]["kind"],"CONSOLIDATION_ADJUSTMENT")
+        self.assertIsNone(t["row_amount_sum"])
+        self.assertEqual(t["total_check"],"UNAVAILABLE")
+    def test_exact_summary_labels_and_invalid_product(self):
+        rows=[[cell("품목"),cell("매출액")],[cell("합계관리서비스"),cell("100")],
+              [cell("-"),cell("10")],[cell("총 매출액"),cell("110")]]
+        t=table_facts(rows,"",2,1)
+        self.assertEqual([r["product"] for r in t["rows"]],["합계관리서비스"])
+        self.assertEqual(t["skipped_rows"],1)
+        self.assertEqual(t["total_check"],"UNAVAILABLE")
 if __name__=="__main__":unittest.main()
