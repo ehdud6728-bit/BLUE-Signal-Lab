@@ -92,7 +92,7 @@ def header_layout(g):
             v=compact(value)
             if v in PRODUCT|SALES|ENTITY|SEGMENT|USAGE|TOTAL|SHARE|MARKET:
                 label=v
-            elif len(v)<=60 and re.fullmatch(r"[가-힣A-Za-z0-9().,%·/：:\\-]+",v) and re.search(r"매출|품목|제품|상품|서비스|사업부문|당기|전기|분기|누적|기준|단위|제\\d+기|20\\d{2}년|수익|비중|금액|내수|수출",v) and not re.search(r"\\d{4,}|\\d,\\d|\\d\\.\\d",v.replace("년","")):
+            elif period_label(v) or v in {"매출유형","금액","당분기","전분기","당기","전기","당기수익","당분기말","전기말"} or re.fullmatch(r"\(?단위[:：](?:백만원|천원|억원|원)(?:,%)?\)?",v):
                 label=v
             else:
                 label="<EMPTY>" if not v else "<REDACTED>"
