@@ -81,7 +81,23 @@ def number(value):
     if not m:return None,None
     try:return str(Decimal(m[1].replace(",",""))),str(Decimal(m[2])) if m[2] is not None else None
     except InvalidOperation:return None,None
-def table_facts(rows,context,section,table_index):
+def header_layout(g):
+    """Bounded first-three-row structural evidence; never export arbitrary cells."""
+    out=[]
+    for row in g[:3]:
+        cells=[]
+        for value,r,c in row[:20]:
+            v=compact(value)
+            if v in PRODUCT|SALES|ENTITY|SEGMENT|USAGE|TOTAL:
+                label=v
+            elif len(v)<=60 and re.fullmatch(r"[가-힣A-Za-z0-9().,%·/：:\\-]+",v) and re.search(r"매출|품목|제품|상품|서비스|사업부문|당기|전기|분기|누적|기준|단위|제\\d+기|20\\d{2}년|수익|비중|금액|내수|수출",v) and not re.search(r"\\d{4,}|\\d,\\d|\\d\\.\\d",v.replace("년","")):
+                label=v
+            else:
+                label="<EMPTY>" if not v else "<REDACTED>"
+            cells.append({"label":label,"origin":[r+1,c+1]})
+        out.append(cells)
+    return out
+def table_facts(rows,context,section,table_index,diagnostic=None):
     g=grid(rows);width=len(g[0]);chosen=None
     # Use only explicit product + revenue headers in the first 3 rows.
     # Do not guess period columns or infer amounts from arbitrary numerics.
@@ -93,8 +109,14 @@ def table_facts(rows,context,section,table_index):
             p,s=ps[0],ss[0]
             if sum(c[1:]==row[p][1:] for c in row)!=1 or sum(c[1:]==row[s][1:] for c in row)!=1:continue
             chosen=(i,p,s,heads);break
-    if chosen is None:return None
+    if diagnostic is not None:
+        diagnostic.update(row_count=len(g),column_count=width,
+                          header_layout=header_layout(g))
+    if chosen is None:
+        if diagnostic is not None:diagnostic["reason"]="NO_UNIQUE_EXPLICIT_HEADER"
+        return None
     i,p,s,heads=chosen
+    if diagnostic is not None:diagnostic["selected_header_row"]=i+1
     def optional(labels):
         ix=[j for j,x in enumerate(heads) if x in labels]
         return ix[0] if len(ix)==1 else None
@@ -121,6 +143,9 @@ def table_facts(rows,context,section,table_index):
               "row":k+1,"product_origin":[row[p][1]+1,row[p][2]+1],
               "amount_origin":[row[s][1]+1,row[s][2]+1],"status":"UNVERIFIED_DISCLOSED_ROW"}
         facts.append(fact)
+    if diagnostic is not None:
+        diagnostic.update(reason="EXTRACTED" if facts else "NO_ELIGIBLE_DATA_ROWS",
+                          eligible_rows=len(facts),skipped_rows=skipped)
     if not facts:return None
     # Arithmetic is a consistency check, not proof of the reporting scope.
     amount_sum=str(sum((Decimal(x["amount"]) for x in facts),Decimal(0)))
@@ -140,7 +165,7 @@ def root_from_zip(raw):
     require(root is not None,"PRODUCT_ROOT_FAILED")
     return root,method,sha(project(root).encode())
 def xml_tables(root):
-    events=list(xml_events(root));section=None;found=[];errors=Counter();index=0;headings=[]
+    events=list(xml_events(root));section=None;found=[];errors=Counter();index=0;headings=[];layouts=[];examined=0;reasons=Counter()
     for i,(kind,value) in enumerate(events):
         if kind=="text":
             h=heading(value)
@@ -158,14 +183,20 @@ def xml_tables(root):
         if i+1<len(events) and events[i+1][0]=="text" and heading(events[i+1][1]) is None:
             v=events[i+1][1]
             if v.startswith(("※","주)","주석","주1)")):after=[v[:240]]
+        examined+=1
+        diag={"section":section,"table_index":index}
         try:
-            fact=table_facts(xml_rows(value)," ".join(before+after),section,index)
+            fact=table_facts(xml_rows(value)," ".join(before+after),section,index,diag)
             if fact:found.append(fact)
-        except Reject as e:errors[str(e)]+=1
+        except Reject as e:
+            errors[str(e)]+=1;diag["reason"]=str(e)
+        reasons[diag.get("reason","UNKNOWN")]+=1
+        if len(layouts)<24:layouts.append(diag)
+    evidence={"tables_examined":examined,"layout_reason_counts":dict(reasons),"layout_samples":layouts,"layout_samples_truncated":examined>len(layouts)}
     # Exact heading sequence; duplicates/reversal require review, no export.
     if headings!=sorted(set(headings)) or not {2,3,4}.issubset(headings):
-        return [],{"status":"AMBIGUOUS_SECTION_BOUNDARIES","headings":headings,"table_errors":dict(errors)}
-    return found,{"status":"EXTRACTED" if found else "NO_SUPPORTED_PRODUCT_TABLE","headings":headings,"table_errors":dict(errors)}
+        return [],{"status":"AMBIGUOUS_SECTION_BOUNDARIES","headings":headings,"table_errors":dict(errors),**evidence}
+    return found,{"status":"EXTRACTED" if found else "NO_SUPPORTED_PRODUCT_TABLE","headings":headings,"table_errors":dict(errors),**evidence}
 
 class HtmlTables(HTMLParser):
     """Independent HTML row/cell token reader. Explicit nesting only."""
@@ -204,14 +235,20 @@ class HtmlTables(HTMLParser):
                 self.rows.append(self.row);self.row=None
     def handle_data(self,data):
         if not self.hidden and self.depth==1 and self.cell is not None:self.cell[0].append(data)
-def viewer_facts(page):
+def viewer_facts(page,diagnostic=None):
     rendered_text(page) # unique chapter response checks from prior audit
-    p=HtmlTables();p.feed(page);p.close();out=[]
+    p=HtmlTables();p.feed(page);p.close();out=[];layouts=[];reasons=Counter()
     for i,rows in enumerate(p.tables,1):
+        d={"table_index":i}
         try:
-            t=table_facts(rows,"",None,i)
+            t=table_facts(rows,"",None,i,d)
             if t:out.append(t)
-        except Reject:continue
+        except Reject as e:d["reason"]=str(e)
+        reasons[d.get("reason","UNKNOWN")]+=1
+        if len(layouts)<24:layouts.append(d)
+    if diagnostic is not None:
+        diagnostic.update(tables_examined=len(p.tables),layout_reason_counts=dict(reasons),
+                          layout_samples=layouts,layout_samples_truncated=len(p.tables)>len(layouts))
     return out
 def corroborate(xml,html):
     # Compare exact product, numeric amount and explicit percentage fields.
@@ -248,7 +285,7 @@ def main():
                 row["tables"]=tables;row["row_count"]=count
                 html,mh=get_html(opener,"/dsaf001/main.do",{"rcpNo":receipt});params=viewer_params(html,receipt)
                 page,vh=get_html(opener,"/report/viewer.do",params)
-                other=viewer_facts(page)
+                viewer_diag={};other=viewer_facts(page,viewer_diag);row["viewer_layout_diagnostic"]=viewer_diag
                 row.update(viewer_html_sha256=vh,main_html_sha256=mh,viewer_params=params,
                            viewer_supported_tables=len(other),matched_pairs=corroborate(tables,other))
                 row["status"]="COLLECTED_FOR_REVIEW"
@@ -257,7 +294,7 @@ def main():
     except (Reject,Stop) as e:status=str(e)
     except Exception:status="SANITIZED_FAILURE"
     ok=[r for r in records if r.get("status")=="COLLECTED_FOR_REVIEW"]
-    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V1","status":status,"requested":4,"processed":len(records),
+    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V2","status":status,"requested":4,"processed":len(records),
             "collected":len(ok),"companies_with_rows":sum(r["row_count"]>0 for r in ok),
             "companies_with_viewer_pairs":sum(r["matched_pairs"]>0 for r in ok),
             "rows":sum(r["row_count"] for r in ok),"unique_viewer_pairs":sum(r["matched_pairs"] for r in ok),
