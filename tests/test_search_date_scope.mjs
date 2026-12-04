@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {responseMatchesSearchScope,provisionalMatchesDay,compactSearchDate} from '../web/src/search-date-scope.ts';
+import {responseMatchesSearchScope,provisionalMatchesDay,compactSearchDate,showConfirmedFallback,provisionalSearchSummary} from '../web/src/search-date-scope.ts';
 const day='2026-11-30',today='2026-12-01';
 const scope={mode:'single',start:day,end:day};
 const result={...scope,data_status:'AVAILABLE',items:[{day,code:'005930'}],daily_counts:[{day}]};
@@ -49,4 +49,25 @@ test('all three quick date fields use native ISO value and a separate short visu
  assert.match(component,/onChange\(e.currentTarget.value\)/);
  assert.match(component,/aria-hidden="true">\{compactSearchDate\(value\)\}/);
  assert.match(css,/minmax\(88px,1.35fr\) minmax\(0,1fr\) minmax\(0,.8fr\)/);
+});
+
+test('valid same-day provisional zero and nonzero results never offer previous date fallback',()=>{
+ const v={mode:'single',date:'2026-12-04',today:'2026-12-04',latest:'2026-12-03',dataStatus:'',hasProvisional:true};
+ assert.equal(showConfirmedFallback(v),false);
+ assert.equal(showConfirmedFallback({...v,dataStatus:'NOT_IMPORTED'}),false);
+ assert.equal(showConfirmedFallback({...v,hasProvisional:false}),false);
+ assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED'}),true);
+ assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED',latest:v.date}),false);
+ assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED',mode:'range'}),false);
+ assert.equal(provisionalSearchSummary(v.date,0),'2026-12-04 KIS 잠정 검색 완료 (0건)');
+ assert.equal(provisionalSearchSummary(v.date,8),'2026-12-04 KIS 잠정 검색 완료 (8건)');
+});
+test('search UI distinguishes provisional result date and confirmed latest day',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const main=await readFile(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ assert.ok(main.includes('showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional})'));
+ assert.ok(main.includes('검색 결과: ${activeProvisional.day} · KIS 잠정'));
+ assert.ok(main.includes('provisionalSearchSummary(live.day,live.total)'));
+ assert.ok(main.includes('조건 적용 전 검출'));
+ assert.ok(main.includes('현재 조건 {activeProvisional.total.toLocaleString()}'));
 });

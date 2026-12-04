@@ -34,3 +34,12 @@ export function provisionalMatchesDay(value:unknown,day:string):boolean{
 export function compactSearchDate(value:unknown):string{
  return validDay(value)?value.slice(2).replaceAll('-','.'):'날짜 선택';
 }
+
+/** A successful same-day response (including zero results) must never
+ * advertise previous-day search as its next action. Only missing data may. */
+export function showConfirmedFallback(v:{mode:'single'|'range';date:string;today:string;latest:string|null|undefined;dataStatus:string;hasProvisional:boolean}):boolean{
+ return v.mode==='single'&&v.date===v.today&&validDay(v.date)&&validDay(v.latest)&&v.latest<v.date&&v.dataStatus==='NOT_IMPORTED'&&!v.hasProvisional;
+}
+export function provisionalSearchSummary(day:string,total:number):string{
+ return validDay(day)?day+' KIS 잠정 검색 완료 ('+total.toLocaleString('ko-KR')+'건)':'KIS 잠정 검색일 확인 필요';
+}
