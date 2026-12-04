@@ -513,3 +513,7 @@ run47283831263 artifact15816761081 실제 ZIP SHA256 cf648f8274be8ea193d06f3418b
 
 ## 2026-12-04 — 당일 잠정 검색/전일 확정 안내 혼재 UI 수정
 사용자 화면 12/04 15:59 KST, 12/04 선택, 300억+, KIS 수집462 분석438 검출8, 수신15:44 계산15:45, 검색0, 확정 최신12/03 및 전일 검색 버튼. main.tsx 당일 잠정 응답 검증 및 early return 확인, worker matched_count 조건 전, total 조건 후. 실제 사용자 API payload/개별 제외 사유/배포 버전 미확인, 날짜 자동 대체 근거 없음. 근본 UI 결함: status 공통 안내에서 성공 잠정 응답에도 latest<date이면 전일 버튼 노출. NOT_IMPORTED 및 잠정결과 없음에서만 명시적 전일 검색 허용, 당일 잠정 결과 날짜/조건 전후 집계 명시, 확정 최신일 별도, 0건 안내 다중조건/부분 시장 명시. 날짜/신호/거래대금/AI/DB/수집 로직 불변. 테스트 추가, CI 및 웹 배포/실사용 검증 전. DART PR419 및 연구 동결 기준 무변경.
+
+
+## 2026-12-04 — PR420 병합 후 CI 오류 및 DART 고정 해시 전사 오류 수정
+PR420 merged fd92512cc1c9b528db962cacf07862ecd3db784b at 16:16:42 KST. CI47285994366 offline pass, 47285994492/47285994486 web build fail 동일 TS2345 main.tsx1249 latest string|null 전달. 명시적 latest 및 fallback eligibility 클릭 시 재검사, null/undefined 회귀 검사 추가. 날짜 자동대체 방지 유지, 운영 배포 미확인/보류. DART run47285278135 job144880346301 artifact15817703105 CRC 정상 SHA256 24c2857a679320b0dc548e4b1996ee1e7be41158995ee7b0b7706ee07bf2f3ed. 30 대상29 양표현 읽음, exact10/diff19, 후보목록29 일치, 하위구간19/29, 제품매출 언급6, 무탐지14. 215200 메가스터디교육 ORIGINAL_HASH_MISMATCH 원인: 이전 실제 artifact15816761081 holdout.json document_sha256 및 이번 수신 SHA 모두 ...06b2e, 코드만 ...06b5b 수기 전사 오류. 원본과 기준을 확인 후 정정; 20행 canonical manifest SHA256 83808695cd2d05d4b07ba1e4d27b8bfaf989fa646e5f4264ef095d0c97118ad0를 이전 산출물에서 독립 계산, 실행 전 및 테스트에서 전체 검증 추가. 기존 30/30 수집 gate 및 원문 차이 판정 유지. 신규 코드 CI/실증 전, 사용자 화면 및 테마 정확도 미검증. DB/검색 엔진/수집 기준 무변경.

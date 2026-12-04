@@ -57,6 +57,8 @@ test('valid same-day provisional zero and nonzero results never offer previous d
  assert.equal(showConfirmedFallback({...v,dataStatus:'NOT_IMPORTED'}),false);
  assert.equal(showConfirmedFallback({...v,hasProvisional:false}),false);
  assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED'}),true);
+ assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED',latest:null}),false);
+ assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED',latest:undefined}),false);
  assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED',latest:v.date}),false);
  assert.equal(showConfirmedFallback({...v,hasProvisional:false,dataStatus:'NOT_IMPORTED',mode:'range'}),false);
  assert.equal(provisionalSearchSummary(v.date,0),'2026-12-04 KIS 잠정 검색 완료 (0건)');
@@ -68,6 +70,7 @@ test('search UI distinguishes provisional result date and confirmed latest day',
  assert.ok(main.includes('showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional})'));
  assert.ok(main.includes('검색 결과: ${activeProvisional.day} · KIS 잠정'));
  assert.ok(main.includes('provisionalSearchSummary(live.day,live.total)'));
+ assert.ok(main.includes('if(latest&&showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional}))void search(1,false,gcFields,gcLogic,latest)'));
  assert.ok(main.includes('조건 적용 전 검출'));
  assert.ok(main.includes('현재 조건 {activeProvisional.total.toLocaleString()}'));
 });
