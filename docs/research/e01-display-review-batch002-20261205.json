@@ -1,0 +1,200 @@
+{
+  "schema": "BLUE_E01_DISPLAY_REVIEW_BATCH002_20261205_V1",
+  "sourceRun": 47367058077,
+  "previousReview": "docs/research/e01-display-review-batch001-20261205.json",
+  "reviewDate": "2026-12-05",
+  "addedCompanies": 10,
+  "addedLabels": 24,
+  "cumulativeDisplayCompanies": 21,
+  "cumulativeDisplayLabels": 51,
+  "remainingHeldCompanies": 29,
+  "decisions": [
+    {
+      "code": "001430",
+      "name": "세아베스틸지주",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "특수강 지주사",
+        "특수강",
+        "항공·방산 소재"
+      ],
+      "heldLabels": [],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "001790",
+      "name": "대한제당",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "설탕",
+        "사료",
+        "축산물 유통"
+      ],
+      "heldLabels": [],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "003090",
+      "name": "대웅",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "제약 지주사",
+        "제약"
+      ],
+      "heldLabels": [],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "004690",
+      "name": "삼천리",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "도시가스",
+        "집단에너지"
+      ],
+      "heldLabels": [
+        "발전",
+        "에너지 플랜트"
+      ],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "010960",
+      "name": "삼호개발",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "토목건설",
+        "건설골재"
+      ],
+      "heldLabels": [
+        "벤처투자"
+      ],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "024850",
+      "name": "HLB이노베이션",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "리드프레임",
+        "테스트 소켓 부품"
+      ],
+      "heldLabels": [
+        "CAR-T"
+      ],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "042000",
+      "name": "카페24",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "이커머스 플랫폼",
+        "디지털 마케팅"
+      ],
+      "heldLabels": [
+        "풀필먼트"
+      ],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "066700",
+      "name": "테라젠이텍스",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "제약",
+        "유전체 분석",
+        "의약품 유통"
+      ],
+      "heldLabels": [],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "090360",
+      "name": "로보스타",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "산업용 로봇",
+        "AMR·AGV",
+        "반도체 장비",
+        "디스플레이 장비"
+      ],
+      "heldLabels": [],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    },
+    {
+      "code": "211050",
+      "name": "인카금융서비스",
+      "status": "DISPLAY_REFERENCE_ONLY",
+      "acceptedLabels": [
+        "보험대리점"
+      ],
+      "heldLabels": [
+        "금융 플랫폼",
+        "금융 컨설팅"
+      ],
+      "limitation": "공식 본문 재확인 범위만 사업 참고. 페이지 게시일 및 최신 3분기·정정·기업행위 전수 검증 미완. 매출 비중·시장 테마 소속 아님."
+    }
+  ],
+  "additionalChecks": [
+    {
+      "code": "061250",
+      "status": "HOLD",
+      "url": "https://samara.kr/disclosure/20260813001446",
+      "finding": "2026-08-13 공시 재게시 본문에 상신리 공장 2026-02-01 휴업. 공식 원문 접근 및 현재 제조·유통 구분 미검증."
+    },
+    {
+      "code": "061250",
+      "status": "HOLD",
+      "url": "https://samara.kr/disclosure/20261203000332",
+      "finding": "12/3 정정 공시 재게시에서 12/18 주총 사업목적 추가 안건. 승인/사업화 미확인."
+    },
+    {
+      "code": "025320",
+      "status": "HOLD",
+      "url": "https://kind.krx.co.kr/corpdetail/totalinfo.do?isurCd=02532&kisComCd=093858&method=searchTotalInfo&repIsuCd=KR7025320003",
+      "finding": "KIND 기업정보 본문은 NICE 제공임을 확인. FPCB·필터·혈액투석 사업 및 일부 공급 언급, 회사 공식 사이트 직접 본문0줄. 최신 공식 발행 자료로 검증 필요."
+    },
+    {
+      "code": "006090",
+      "status": "HOLD",
+      "url": "https://oy.sajo.co.kr/business_new/oceanBusiness.asp",
+      "finding": "공식 페이지 이미지 위주 및 사조산업 소속선박 관련 문구. 식품사업 본문 접근 실패."
+    },
+    {
+      "code": "273060",
+      "status": "HOLD",
+      "url": "https://wisebirds.com/company",
+      "finding": "공식 검색 색인만 확인, 본문 접근 실패."
+    },
+    {
+      "code": "071970",
+      "status": "HOLD",
+      "url": "https://www.hd-marineengine.co.kr/page.do?MENU_ID=M02-00-00",
+      "finding": "공식 제품 검색 색인만 확인, 본문 접근 실패."
+    },
+    {
+      "code": "008040",
+      "status": "HOLD",
+      "url": "https://www.dongaone.com/",
+      "finding": "공식 사이트 본문 접근 실패. 기존 5월 공시 외 9월 정정 재게시 확인, 원문 미확인."
+    },
+    {
+      "code": "023600",
+      "status": "HOLD",
+      "url": "https://www.isambo.com/",
+      "finding": "공식 사이트 검색 색인만 확인, 본문 접근 실패."
+    },
+    {
+      "code": "001020",
+      "status": "HOLD",
+      "url": "https://www.papercorea.co.kr/",
+      "finding": "공식 사이트 본문 접근 실패; 기존 5월 공시 이외 최신 사업 지속 확인 미완."
+    }
+  ],
+  "limitations": [
+    "Prior 50/136 evidence ledger unchanged. New display-only entries, no market membership or research use.",
+    "Official page bodies inspected but crawl ages differ. All new undated references retain null; latest corrected filings and full December continuity not established.",
+    "All remaining held companies retain previous decisions unless specifically noted."
+  ]
+}
