@@ -1,0 +1,102 @@
+{
+  "schema": "BLUE_DART_PRODUCT_HOLDOUT_FROZEN_V1",
+  "selection_run": 47358046632,
+  "artifact_id": 15852358959,
+  "artifact_sha256": "844ad9e8a18ba2b9113cb52fae904d72001e9939d782ae24a3d719fb692ecf41",
+  "reference_day": "2026-12-03",
+  "receipt_day": "2026-12-04",
+  "eod_sha256": "562b4d00abe6b4a5804d867c30344e978587db74567e5eb9d796e565fbec0331",
+  "selection_sha256": "eafcdb6d66b1644fec4a715ab23fa99c4edc930a5474119b432c27eb07b4cf60",
+  "stocks": [
+    {
+      "code": "085620",
+      "name": "미래에셋생명",
+      "market": "KOSPI",
+      "amount": "19173402950",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 1,
+      "rank_in_pool": 71
+    },
+    {
+      "code": "298020",
+      "name": "효성티앤씨",
+      "market": "KOSPI",
+      "amount": "2252473000",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 2,
+      "rank_in_pool": 211
+    },
+    {
+      "code": "000070",
+      "name": "삼양홀딩스",
+      "market": "KOSPI",
+      "amount": "438420700",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 3,
+      "rank_in_pool": 352
+    },
+    {
+      "code": "100220",
+      "name": "비상교육",
+      "market": "KOSPI",
+      "amount": "149127850",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 4,
+      "rank_in_pool": 492
+    },
+    {
+      "code": "070960",
+      "name": "모나용평",
+      "market": "KOSPI",
+      "amount": "33341793",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 5,
+      "rank_in_pool": 632
+    },
+    {
+      "code": "080580",
+      "name": "오킨스전자",
+      "market": "KOSDAQ",
+      "amount": "7183094990",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 1,
+      "rank_in_pool": 152
+    },
+    {
+      "code": "102940",
+      "name": "코오롱생명과학",
+      "market": "KOSDAQ",
+      "amount": "767069760",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 2,
+      "rank_in_pool": 455
+    },
+    {
+      "code": "445180",
+      "name": "퓨릿",
+      "market": "KOSDAQ",
+      "amount": "212461065",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 3,
+      "rank_in_pool": 759
+    },
+    {
+      "code": "091120",
+      "name": "이엠텍",
+      "market": "KOSDAQ",
+      "amount": "70984710",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 4,
+      "rank_in_pool": 1062
+    },
+    {
+      "code": "424760",
+      "name": "벨로크",
+      "market": "KOSDAQ",
+      "amount": "21624373",
+      "group": "PRODUCT_HOLDOUT",
+      "turnover_quintile": 5,
+      "rank_in_pool": 1365
+    }
+  ]
+}
