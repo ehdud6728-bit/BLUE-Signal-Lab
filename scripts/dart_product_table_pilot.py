@@ -12,12 +12,14 @@ from dart_business_evidence_pilot import HOLDOUT,HOLDOUT_RAW,HOLDOUT_MANIFEST_SH
 
 # Previously reviewed development examples; NOT an independent holdout.
 CODES={"322000","011790","396270","002350"}
-PRODUCT={"품목","제품명","주요제품","주요제품및서비스","제품및서비스","제품","제품및상품","상품명","서비스명"}
+PRODUCT={"제품군","품목","제품명","주요제품","주요제품및서비스","제품및서비스","제품","제품및상품","상품명","서비스명"}
 SALES={"매출액","매출금액","매출액(비율)","매출액(%)","매출액(백만원)","매출액(천원)","당기매출액"}
 ENTITY={"회사명","법인명","종속회사","종속기업"}
 SEGMENT={"사업부문","사업부분","사업구분","부문"}
 USAGE={"구체적용도","용도","주요용도"}
 TOTAL={"합계","총계","계","소계"}
+SHARE={"비율","비중","구성비","매출비율","매출비중","비율(%)","비중(%)","구성비(%)","매출비율(%)","매출비중(%)","비율%","비중%","(%)","%"}
+MARKET={"수출","내수"}
 def clean(s):return re.sub(r"\s+"," ",str(s)).strip()
 def compact(s):return re.sub(r"\s+","",s)
 def span(v):
@@ -88,20 +90,63 @@ def header_layout(g):
         cells=[]
         for value,r,c in row[:20]:
             v=compact(value)
-            if v in PRODUCT|SALES|ENTITY|SEGMENT|USAGE|TOTAL:
+            if v in PRODUCT|SALES|ENTITY|SEGMENT|USAGE|TOTAL|SHARE|MARKET:
                 label=v
-            elif len(v)<=60 and re.fullmatch(r"[가-힣A-Za-z0-9().,%·/：:\\-]+",v) and re.search(r"매출|품목|제품|상품|서비스|사업부문|당기|전기|분기|누적|기준|단위|제\\d+기|20\\d{2}년|수익|비중|금액|내수|수출",v) and not re.search(r"\\d{4,}|\\d,\\d|\\d\\.\\d",v.replace("년","")):
+            elif period_label(v) or v in {"매출유형","금액","당분기","전분기","당기","전기","당기수익","당분기말","전기말"} or re.fullmatch(r"\(?단위[:：](?:백만원|천원|억원|원)(?:,%)?\)?",v):
                 label=v
             else:
                 label="<EMPTY>" if not v else "<REDACTED>"
             cells.append({"label":label,"origin":[r+1,c+1]})
         out.append(cells)
     return out
+def period_label(v):
+    return bool(re.fullmatch(r"(?:20\d{2}년(?:도)?[1-4]분기(?:\(제\d+기\))?|제\d+기[1-4]분기)(?:\(누적\))?",compact(v)))
+def split_share(v):
+    m=re.fullmatch(r"(\d+(?:\.\d+)?)\s*%?",clean(v))
+    if not m:return None
+    n=Decimal(m[1])
+    return str(n) if 0<=n<=100 else None
+def multi_header(g):
+    """Explicit layouts observed in fixed V2 reports. Never guess a year or currency."""
+    top=[compact(c[0]) for c in g[0]]
+    ps=[j for j,v in enumerate(top) if v in PRODUCT]
+    if len(ps)!=1:return None
+    p=ps[0]
+    if sum(c[1:]==g[0][p][1:] for c in g[0])!=1:return None
+    # One merged revenue header: geography label + separate value column.
+    ms=[j for j,v in enumerate(top) if v=="매출액"]
+    if len(ms)==2 and ms[1]==ms[0]+1 and g[0][ms[0]][1:]==g[0][ms[1]][1:]:
+        market,s=ms
+        observed={compact(row[market][0]) for row in g[1:]}
+        if MARKET.issubset(observed):
+            return (0,p,s,top,None,None,market,"MARKET_SPLIT")
+    if len(g)<3:return None
+    low=[compact(c[0]) for c in g[1]]
+    if low[p] not in PRODUCT or g[1][p][1:]!=g[0][p][1:]:return None
+    groups={}
+    for j,v in enumerate(top):
+        if period_label(v):groups.setdefault(g[0][j][1:],[]).append(j)
+    # Current year explicitly labeled, or exactly one fiscal-period group.
+    current=[cols for cols in groups.values() if top[cols[0]].startswith("2026년")]
+    if len(current)==1:cols=current[0]
+    elif not current and len(groups)==1 and top[next(iter(groups.values()))[0]].startswith("제"):cols=next(iter(groups.values()))
+    else:return None
+    if len(cols)!=2 or cols[1]!=cols[0]+1:return None
+    amounts=[j for j in cols if low[j] in {"매출액","매출금액","금액"}]
+    shares=[j for j in cols if low[j] in SHARE]
+    if len(amounts)!=1 or len(shares)!=1:return None
+    s,q=amounts[0],shares[0]
+    if g[1][s][1:]==g[1][q][1:] or g[1][s][1]!=1 or g[1][q][1]!=1:return None
+    # Generic amount is only a provisional revenue candidate when explicit
+    # product, usage and revenue type are all present. Do not accept price tables.
+    if low[s]=="금액" and not ("매출유형" in top and any(x in USAGE for x in top)):return None
+    return (1,p,s,low,top[s],q,None,"PERIOD_AMOUNT_SHARE")
 def table_facts(rows,context,section,table_index,diagnostic=None):
     g=grid(rows);width=len(g[0]);chosen=None
     # Use only explicit product + revenue headers in the first 3 rows.
     # Do not guess period columns or infer amounts from arbitrary numerics.
-    for i,row in enumerate(g[:3]):
+    has_period_group=any(period_label(c[0]) for c in g[0])
+    for i,row in enumerate(g[:3] if not has_period_group else []):
         heads=[compact(c[0]) for c in row]
         ps=[j for j,x in enumerate(heads) if x in PRODUCT]
         ss=[j for j,x in enumerate(heads) if x in SALES]
@@ -112,10 +157,15 @@ def table_facts(rows,context,section,table_index,diagnostic=None):
     if diagnostic is not None:
         diagnostic.update(row_count=len(g),column_count=width,
                           header_layout=header_layout(g))
+    period=q=market=None;layout="SINGLE_HEADER"
     if chosen is None:
-        if diagnostic is not None:diagnostic["reason"]="NO_UNIQUE_EXPLICIT_HEADER"
-        return None
-    i,p,s,heads=chosen
+        extended=multi_header(g)
+        if extended is None:
+            if diagnostic is not None:diagnostic["reason"]="NO_UNIQUE_EXPLICIT_HEADER"
+            return None
+        i,p,s,heads,period,q,market,layout=extended
+    else:i,p,s,heads=chosen
+    if diagnostic is not None:diagnostic["layout"]=layout
     if diagnostic is not None:diagnostic["selected_header_row"]=i+1
     def optional(labels):
         ix=[j for j,x in enumerate(heads) if x in labels]
@@ -125,6 +175,13 @@ def table_facts(rows,context,section,table_index,diagnostic=None):
     facts=[];totals=[];seen=set();skipped=0;subtotals=0
     for k,row in enumerate(g[i+1:],i+1):
         item=row[p][0];amount,share=number(row[s][0])
+        market_label=compact(row[market][0]) if market is not None else None
+        if market is not None and market_label not in MARKET:
+            skipped+=1;continue
+        if q is not None:
+            share=split_share(row[q][0]) if row[q][1]==k and (k+1==len(g) or g[k+1][q][1:]!=row[q][1:]) else None
+        if layout!="SINGLE_HEADER" and (g[i][s][1:]==row[s][1:] or sum(c[1:]==row[s][1:] for c in row)!=1):
+            skipped+=1;continue
         is_total=any(compact(c[0]) in TOTAL for c in row[:s])
         if is_total:
             if amount is not None:
@@ -142,6 +199,7 @@ def table_facts(rows,context,section,table_index,diagnostic=None):
               "usage_label":row[u][0] if u is not None and 0<len(row[u][0])<=100 else None,
               "row":k+1,"product_origin":[row[p][1]+1,row[p][2]+1],
               "amount_origin":[row[s][1]+1,row[s][2]+1],"status":"UNVERIFIED_DISCLOSED_ROW"}
+        if layout!="SINGLE_HEADER":fact.update(period_header=period,market_label=market_label,layout=layout,share_origin=[row[q][1]+1,row[q][2]+1] if q is not None and share is not None else None)
         facts.append(fact)
     if diagnostic is not None:
         diagnostic.update(reason="EXTRACTED" if facts else "NO_ELIGIBLE_DATA_ROWS",
@@ -150,11 +208,11 @@ def table_facts(rows,context,section,table_index,diagnostic=None):
     # Arithmetic is a consistency check, not proof of the reporting scope.
     amount_sum=str(sum((Decimal(x["amount"]) for x in facts),Decimal(0)))
     total_check="UNAVAILABLE"
-    if len(totals)==1 and not skipped and not subtotals:
+    if market is None and len(totals)==1 and not skipped and not subtotals:
         total_check="EXACT" if Decimal(amount_sum)==Decimal(totals[0]) else "DIFFERENT"
     return {"section":section,"table_index":table_index,"metadata":meta,"rows":facts,
             "skipped_rows":skipped,"subtotal_count":subtotals,"reported_totals":totals,
-            "row_amount_sum":amount_sum,"total_check":total_check,
+            "row_amount_sum":amount_sum if market is None else None,"total_check":total_check,
             "table_grid_sha256":sha(json.dumps(g,ensure_ascii=False,separators=(",",":")).encode())}
 def root_from_zip(raw):
     part=exact_fragment(raw);diag={}
@@ -253,7 +311,7 @@ def viewer_facts(page,diagnostic=None):
 def corroborate(xml,html):
     # Compare exact product, numeric amount and explicit percentage fields.
     # Different HTML table order and metadata are NOT proof of scope equality.
-    key=lambda r:(compact(r["product"]),r["amount"],r["reported_share_pct"])
+    key=lambda r:(compact(r["product"]),r["amount"],r["reported_share_pct"],r.get("period_header"),r.get("market_label"),r.get("layout"))
     hc=Counter(key(r) for t in html for r in t["rows"])
     xc=Counter(key(r) for t in xml for r in t["rows"])
     matched=0
@@ -294,7 +352,7 @@ def main():
     except (Reject,Stop) as e:status=str(e)
     except Exception:status="SANITIZED_FAILURE"
     ok=[r for r in records if r.get("status")=="COLLECTED_FOR_REVIEW"]
-    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V2","status":status,"requested":4,"processed":len(records),
+    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V3","status":status,"requested":4,"processed":len(records),
             "collected":len(ok),"companies_with_rows":sum(r["row_count"]>0 for r in ok),
             "companies_with_viewer_pairs":sum(r["matched_pairs"]>0 for r in ok),
             "rows":sum(r["row_count"] for r in ok),"unique_viewer_pairs":sum(r["matched_pairs"] for r in ok),

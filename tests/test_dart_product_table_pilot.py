@@ -62,4 +62,46 @@ class ProductTables(unittest.TestCase):
         self.assertEqual(table_facts(ROWS,"",2,1),table_facts(ROWS,"",2,1,d))
         self.assertEqual(d["reason"],"EXTRACTED")
         self.assertEqual(d["eligible_rows"],4)
+    def test_multiperiod_product_group(self):
+        rows=[
+            [cell("제품군",2),cell("2026년도 3분기(제8기)",1,2),cell("2025년도 3분기(제7기)",1,2)],
+            [cell("매출액"),cell("비율"),cell("매출액"),cell("비율")],
+            [cell("제품A"),cell("120"),cell("60.0"),cell("110"),cell("55")],
+            [cell("제품B"),cell("80"),cell("40%"),cell("90"),cell("45")],
+            [cell("합계"),cell("200"),cell("100"),cell("200"),cell("100")]]
+        t=table_facts(rows,"단위: 백만원",2,1)
+        self.assertEqual(t["row_amount_sum"],"200")
+        self.assertEqual(t["total_check"],"EXACT")
+        self.assertEqual(t["rows"][0]["period_header"],"2026년도3분기(제8기)")
+        self.assertEqual(t["rows"][0]["reported_share_pct"],"60.0")
+        self.assertEqual(t["rows"][0]["amount"],"120")
+        h=table_facts(rows,"",None,1)
+        self.assertEqual(corroborate([t],[h]),2)
+        h["rows"][0]["period_header"]="2025년도3분기(제7기)"
+        self.assertEqual(corroborate([t],[h]),1)
+    def test_fiscal_period_amount_with_revenue_context(self):
+        rows=[[cell("사업부문",2),cell("매출유형",2),cell("품목",2),cell("구체적 용도",2),cell("제69기3분기",1,2)],
+            [cell("금액"),cell("비율(%)")],[cell("부문A"),cell("제품"),cell("타이어"),cell("자동차"),cell("100"),cell("100")]]
+        t=table_facts(rows,"",2,1)
+        self.assertEqual(t["rows"][0]["period_header"],"제69기3분기")
+        self.assertEqual(t["rows"][0]["amount"],"100")
+        self.assertIsNone(table_facts([[cell("품목",2),cell("제69기3분기",1,2)],[cell("금액"),cell("비율")],[cell("원자재"),cell("100"),cell("100")]],"",2,1))
+    def test_market_split_without_double_count(self):
+        rows=[[cell("품목"),cell("매출액",1,2),cell("비율")],
+              [cell("제품A",3),cell("수출"),cell("60"),cell("100",3)],
+              [cell("내수"),cell("40")],[cell("합계"),cell("100")]]
+        t=table_facts(rows,"",2,1)
+        self.assertEqual([r["market_label"] for r in t["rows"]],["수출","내수"])
+        self.assertEqual([r["amount"] for r in t["rows"]],["60","40"])
+        self.assertTrue(all(r["reported_share_pct"] is None for r in t["rows"]))
+        self.assertIsNone(t["row_amount_sum"])
+        self.assertEqual(t["total_check"],"UNAVAILABLE")
+    def test_ambiguous_period_and_shared_value_rejected(self):
+        rows=[[cell("제품군",2),cell("2026년도3분기",1,2),cell("2026년도2분기",1,2)],
+            [cell("매출액"),cell("비율"),cell("매출액"),cell("비율")],
+            [cell("제품A"),cell("10"),cell("100"),cell("20"),cell("100")]]
+        self.assertIsNone(table_facts(rows,"",2,1))
+        rows=[[cell("제품군",2),cell("2026년도3분기",1,2)],
+            [cell("매출액"),cell("비율")],[cell("제품A"),cell("10",2),cell("50")],[cell("제품B"),cell("50")]]
+        self.assertIsNone(table_facts(rows,"",2,1))
 if __name__=="__main__":unittest.main()
