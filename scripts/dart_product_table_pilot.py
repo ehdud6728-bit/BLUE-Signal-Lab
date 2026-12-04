@@ -324,10 +324,55 @@ def viewer_facts(page,diagnostic=None):
         diagnostic.update(tables_examined=len(p.tables),layout_reason_counts=dict(reasons),
                           layout_samples=layouts,layout_samples_truncated=len(p.tables)>len(layouts))
     return out
+def pair_key(r):
+    return (compact(r["product"]),r["amount"],r["reported_share_pct"],r.get("period_header"),r.get("market_label"),r.get("layout"))
+def prior_unit(table,diagnostic):
+    """An immediately preceding table in the parsed table order is only a candidate."""
+    previous=table["table_index"]-1
+    items=[x for x in diagnostic.get("layout_samples",[]) if x.get("table_index")==previous]
+    if len(items)!=1:return None
+    item=items[0]
+    if table.get("section") is not None and item.get("section")!=table["section"]:return None
+    if item.get("row_count")!=1 or item.get("reason")!="NO_UNIQUE_EXPLICIT_HEADER":return None
+    matches={}
+    for c in item.get("header_layout",[[]])[0]:
+        m=re.fullmatch(r"\(?단위[:：](백만원|천원|억원|원)(?:,%)?\)?",c["label"])
+        if m:matches[tuple(c["origin"])]=m[1]
+    if len(matches)!=1:return None
+    origin,unit=next(iter(matches.items()))
+    return {"unit":unit,"table_index":previous,"origin":list(origin)}
+def metadata_evidence(xml,html,xd,hd):
+    """Require a unique full table pairing before comparing preceding unit labels.
+    Table-order agreement is not proof of attribution, fiscal period, or scope.
+    Never promote the candidate to the existing metadata.unit field.
+    """
+    signature=lambda t:Counter(pair_key(r) for r in t["rows"])
+    for t in xml:
+        sig=signature(t)
+        matches=[h for h in html if signature(h)==sig]
+        unique=len(matches)==1 and sum(signature(x)==sig for x in xml)==1 and all(r.get("viewer_pair_status")=="UNIQUE_EXACT_PAIR" for r in t["rows"])
+        ev={"status":"UNPAIRED_TABLE","xml_prior_unit":prior_unit(t,xd),"html_prior_unit":None,
+            "unit_candidate":None,"period_status":"UNVERIFIED","scope_status":"UNVERIFIED"}
+        if unique:
+            h=matches[0];ev["viewer_table_index"]=h["table_index"]
+            ev["html_prior_unit"]=prior_unit(h,hd)
+            a,b=ev["xml_prior_unit"],ev["html_prior_unit"]
+            ev["status"]="UNIT_CAPTION_MISSING_OR_AMBIGUOUS"
+            if a and b:
+                declared=[t["metadata"].get("unit"),h["metadata"].get("unit")]
+                conflict=any(x and x!=a["unit"] for x in declared) or any(x["metadata"].get("unit_conflict") for x in (t,h))
+                if a["unit"]==b["unit"] and not conflict:
+                    ev["status"]="MATCHED_PRECEDING_UNIT_CANDIDATE";ev["unit_candidate"]=a["unit"]
+                else:ev["status"]="UNIT_CONFLICT"
+            periods={r.get("period_header") for r in t["rows"]}
+            if len(periods)==1 and None not in periods:
+                ev["period_status"]="MATCHED_LITERAL_HEADER_NOT_CALENDAR_SCOPE"
+                ev["period_header"]=next(iter(periods))
+        t["metadata_evidence"]=ev
 def corroborate(xml,html):
     # Compare exact product, numeric amount and explicit percentage fields.
     # Different HTML table order and metadata are NOT proof of scope equality.
-    key=lambda r:(compact(r["product"]),r["amount"],r["reported_share_pct"],r.get("period_header"),r.get("market_label"),r.get("layout"))
+    key=pair_key
     hc=Counter(key(r) for t in html for r in t["rows"])
     xc=Counter(key(r) for t in xml for r in t["rows"])
     matched=0
@@ -362,18 +407,21 @@ def main():
                 viewer_diag={};other=viewer_facts(page,viewer_diag);row["viewer_layout_diagnostic"]=viewer_diag
                 row.update(viewer_html_sha256=vh,main_html_sha256=mh,viewer_params=params,
                            viewer_supported_tables=len(other),matched_pairs=corroborate(tables,other))
+                metadata_evidence(tables,other,diag,viewer_diag)
                 row["status"]="COLLECTED_FOR_REVIEW"
             except Reject as e:row["status"]=str(e)
             except Stop as e:row["status"]=str(e);status="STOPPED";break
     except (Reject,Stop) as e:status=str(e)
     except Exception:status="SANITIZED_FAILURE"
     ok=[r for r in records if r.get("status")=="COLLECTED_FOR_REVIEW"]
-    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V4","status":status,"requested":4,"processed":len(records),
+    report={"schema":"BLUE_DART_PRODUCT_TABLE_PILOT_V5","status":status,"requested":4,"processed":len(records),
             "collected":len(ok),"companies_with_rows":sum(r["row_count"]>0 for r in ok),
             "companies_with_viewer_pairs":sum(r["matched_pairs"]>0 for r in ok),
             "rows":sum(r["row_count"] for r in ok),"unique_viewer_pairs":sum(r["matched_pairs"] for r in ok),
             "writes":0,"records":records,"limits":["DEVELOPMENT_SAMPLE_NOT_HOLDOUT","SAME_FILING_DIFFERENT_REPRESENTATIONS",
             "UNRESOLVED_FULL_TEXT_DIFFERENCES","NO_AUTOMATIC_THEME_ASSIGNMENT","MISSING_UNIT_PERIOD_SCOPE_NOT_INFERRED"]}
+    report["companies_with_matching_unit_candidates"]=sum(any(t.get("metadata_evidence",{}).get("status")=="MATCHED_PRECEDING_UNIT_CANDIDATE" for t in r["tables"]) for r in ok)
+    report["unit_attribution_verified"]=False
     report["collection_gate_passed"]=status=="INSPECT_ONLY" and len(ok)==4
     # Proposed feasibility threshold, not classification accuracy.
     report["structure_gate_passed"]=report["collection_gate_passed"] and report["companies_with_viewer_pairs"]>=3
