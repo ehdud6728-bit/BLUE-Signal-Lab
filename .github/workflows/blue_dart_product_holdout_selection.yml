@@ -1,0 +1,47 @@
+name: BLUE DART Product Holdout Selection (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tools/turso/dart-product-holdout*.mjs'
+      - 'tools/turso/dart-theme-universe.mjs'
+      - '.github/workflows/blue_dart_product_holdout_selection.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-dart-product-holdout-selection
+  cancel-in-progress: false
+jobs:
+  selection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          node --check tools/turso/dart-theme-universe.mjs
+          node --test tools/turso/dart-product-holdout.test.mjs
+      - name: Install existing read client
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: npm install --prefix tools/turso --no-package-lock --no-audit --no-fund --ignore-scripts
+      - name: Obtain current KIS public master
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: python scripts/kis_sector_master.py --output output/dart-theme-pilot/master.json
+      - name: Select ten unseen identities only, no filing or classification requests
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/dart-theme-universe.mjs --product-holdout
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: BLUE_DART_PRODUCT_HOLDOUT_SELECTION
+          path: output/dart-theme-pilot/product-holdout-selection.json
+          if-no-files-found: error
+          retention-days: 14
