@@ -1,0 +1,44 @@
+/** Read-only selection from hash-reconstructed current EOD and KIS identity. */
+import {createClient} from '@libsql/client';
+import {readFile,writeFile} from 'node:fs/promises';
+import {reconstructVerifiedDay} from './research-v2-eod-export.mjs';
+const need=(v,m)=>{if(!v)throw Error(m)};
+const norm=x=>String(x??'').normalize('NFKC').trim().replace(/\s+/g,'').toUpperCase();
+const CALIBRATION=Object.freeze({'005930':['HBM','파운드리'],'000660':['HBM'],'042700':['반도체 장비'],'277810':['로봇','협동로봇'],'373220':['2차전지','ESS'],'247540':['양극재'],'196170':['피하주사 제형'],'207940':['CDMO'],'034020':['원자력','가스터빈'],'267260':['변압기']});
+export function selectPilot(rows,master,today,excluded=[]){
+ need(master?.schema==='BLUE_KIS_STOCK_MASTER_V1'&&master.receipt_day===today&&Array.isArray(master.rows)&&['KOSPI','KOSDAQ'].every(m=>/^[a-f0-9]{64}$/.test(master.hashes?.[m])),'DART_MASTER_INVALID');
+ const names=new Map();for(const x of master.rows){need(/^[0-9A-Z]{6}$/.test(x.code)&&['KOSPI','KOSDAQ'].includes(x.market)&&typeof x.name==='string'&&x.name.trim()&&!names.has(x.code),'DART_MASTER_ROW');names.set(x.code,x);}
+ const eligible=[];let missing=0,conflict=0;
+ for(const r of rows){const m=names.get(r.code);if(!m){missing++;continue;}if(r.market!==m.market||(norm(r.name)&&norm(r.name)!==r.code&&norm(r.name)!==norm(m.name))){conflict++;continue;}
+  eligible.push({code:r.code,name:m.name,market:r.market,amount:String(r.amount)});}
+ eligible.sort((a,b)=>BigInt(a.amount)>BigInt(b.amount)?-1:BigInt(a.amount)<BigInt(b.amount)?1:a.code.localeCompare(b.code));
+ const calibration=eligible.filter(r=>Object.hasOwn(CALIBRATION,r.code)).map(r=>({...r,group:'CALIBRATION',reference_labels:CALIBRATION[r.code]}));
+ const skip=new Set([...Object.keys(CALIBRATION),...excluded]);
+ const holdout=['KOSPI','KOSDAQ'].flatMap(m=>eligible.filter(r=>r.market===m&&!skip.has(r.code)).slice(0,5).map(r=>({...r,group:'UNREVIEWED',reference_labels:[]})));
+ need(calibration.length>=8&&holdout.length===10,'DART_PILOT_INSUFFICIENT');
+ return {counts:{eod:rows.length,identity_matched:eligible.length,master_missing:missing,identity_conflict:conflict,calibration:calibration.length,unreviewed:holdout.length},stocks:[...calibration,...holdout]};
+}
+async function main(){
+ const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
+ need(url&&authToken,'DART_UNIVERSE_CONFIG');
+ const db=createClient({url,authToken,intMode:'string'});
+ try{
+  const today=new Date(Date.now()+32400000).toISOString().slice(0,10);
+  const audit=(await db.execute('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 ORDER BY trade_day DESC LIMIT 1')).rows[0];
+  need(audit&&audit.trade_day<=today&&Date.parse(today)-Date.parse(audit.trade_day)<=7*86400000,'DART_EOD_STALE');
+  const rows=(await db.execute({sql:'SELECT trade_day,code,market,name,open,high,low,close,volume,amount,source FROM blue_eod_daily_v1 WHERE trade_day=? ORDER BY code',args:[audit.trade_day]})).rows;
+  reconstructVerifiedDay(audit.trade_day,audit,rows);
+  const master=JSON.parse(await readFile('output/dart-theme-pilot/master.json','utf8'));
+  // Existing static dictionary codes only; no dynamic imports or name guesses.
+  const excluded=new Set();
+  for(const file of ['business-theme-reference.ts','business-theme-batch-20261204.ts','business-theme-import-20261204.ts','business-theme-kosdaq-001-reviewed.ts']){
+   const content=await readFile('web/src/'+file,'utf8');
+   for(const m of content.matchAll(/['"]([0-9A-Z]{6})['"]\s*:/g))excluded.add(m[1]);
+  }
+  const pilot=selectPilot(rows,master,today,[...excluded]);
+  const result={schema:'BLUE_DART_THEME_PILOT_INPUT_V1',reference_day:audit.trade_day,eod_sha256:audit.day_sha256,receipt_day:today,master_hashes:master.hashes,...pilot};
+  await writeFile('output/dart-theme-pilot/universe.json',JSON.stringify(result,null,2)+'\n');
+  console.log('BLUE_DART_PILOT_UNIVERSE',JSON.stringify({reference_day:audit.trade_day,...pilot.counts,writes:0}));
+ }finally{db.close();}
+}
+if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href)main().catch(e=>{console.error('BLUE_DART_UNIVERSE_FAILED',/^(DART_|V2_REPLAY_)[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1});

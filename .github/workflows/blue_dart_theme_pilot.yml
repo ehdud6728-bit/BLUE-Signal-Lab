@@ -1,0 +1,58 @@
+name: BLUE DART Theme Pilot (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/dart_theme_pilot.py'
+      - 'tests/test_dart_theme_pilot.py'
+      - 'tools/turso/dart-theme-universe.mjs'
+      - '.github/workflows/blue_dart_theme_pilot.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-dart-theme-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/test_dart_theme_pilot.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check tools/turso/dart-theme-universe.mjs
+      - name: Verify required DART secret without logging it
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: |
+          python -c 'import os,re,sys; sys.exit(0 if re.fullmatch(r"[A-Za-z0-9]{40}",os.getenv("DART_API_KEY","")) else "DART_API_KEY_NOT_CONFIGURED")'
+      - name: Install existing Turso read client
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: npm install --prefix tools/turso --no-package-lock --no-audit --no-fund --ignore-scripts
+      - name: Obtain current KIS public master
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: python scripts/kis_sector_master.py --output output/dart-theme-pilot/master.json
+      - name: Select pilot from verified EOD
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/dart-theme-universe.mjs
+      - name: Inspect official filings, candidate mentions only
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: python scripts/dart_theme_pilot.py --input output/dart-theme-pilot/universe.json --output output/dart-theme-pilot/report.json
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: BLUE_DART_THEME_PILOT
+          path: output/dart-theme-pilot/report.json
+          if-no-files-found: ignore
+          retention-days: 14
