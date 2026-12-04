@@ -4,6 +4,7 @@
  */
 import {BUSINESS_THEME_BATCH_20261204} from './business-theme-batch-20261204.ts';
 import {REVIEWED_THEME_IMPORT} from './business-theme-import-20261204.ts';
+import {REVIEWED_KOSDAQ_001} from './business-theme-kosdaq-001-reviewed.ts';
 type ReviewedTheme={label:string;relation:'CORE'|'RELATED'|'POTENTIAL';basis:string;source:string;url:string;sourceDay:string|null};
 type ReviewedRow={name:string;market:'KOSPI'|'KOSDAQ';reviewedOn:string;themes:readonly ReviewedTheme[]};
 const reviewed:Readonly<Record<string,ReviewedRow>>=REVIEWED_THEME_IMPORT;
@@ -27,11 +28,11 @@ function combineReviewed(base:Readonly<Record<string,BusinessReference>>,batch:R
   if(!old&&!direct.length)continue;
   const first=direct[0];
   result[code]={...(old??{name:row.name,labels:[],source:first.source,url:first.url,sourceDay:first.sourceDay,basis:first.basis}),
-    labels:[...new Set([...(old?.labels??[]),...direct.map(t=>t.label)])],reviewedThemes:row.themes};
+    labels:[...new Set([...(old?.labels??[]),...direct.map(t=>t.label)])],reviewedThemes:[...(old?.reviewedThemes??[]).filter(t=>!row.themes.some(r=>r.label===t.label)),...row.themes]};
  }
  return Object.freeze(result);
 }
-export const BUSINESS_REFERENCES=combineReviewed(BASE_BUSINESS_REFERENCES,reviewed);
+export const BUSINESS_REFERENCES=combineReviewed(combineReviewed(BASE_BUSINESS_REFERENCES,reviewed),REVIEWED_KOSDAQ_001);
 export function currentBusinessReference(code:string,name:string,today:string){
  if(!/^20\d{2}-\d{2}-\d{2}$/.test(today)||!Number.isFinite(Date.parse(today))||new Date(today).toISOString().slice(0,10)!==today||today<BUSINESS_REFERENCE_REVIEW)return null;
  // Semiannual review: keep old evidence visible with an explicit review-due
