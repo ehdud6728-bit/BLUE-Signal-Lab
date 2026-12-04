@@ -21,6 +21,13 @@ jobs:
           node-version: '22'
       - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
       - run: node --test tools/turso/e01-discovery-priority.test.mjs
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        with:
+          python-version: '3.12'
+      - name: Obtain existing KIS stock master
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: python scripts/kis_sector_master.py --output output/dart-theme-pilot/master.json
       - name: Read audited discovery records and prepare first review batch
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
         env:
@@ -28,7 +35,7 @@ jobs:
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: node tools/turso/e01-discovery-priority.mjs
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:
           name: BLUE_E01_DISCOVERY_PRIORITY
           path: output/e01-priority/
