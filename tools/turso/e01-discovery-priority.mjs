@@ -40,19 +40,35 @@ export function verifySignals(day,audit,eod,rows){
  need(rows.length===n&&count===events&&h.digest('hex')===audit.source_payload_sha256,'E01_SIGNAL_PAYLOAD_MISMATCH');
  return {codes,full:obs===eod.size&&global&&!(day>='2026-11-30'&&n===0),observed:obs,global_scope_valid:day<'2026-11-30'?null:global&&n>0};
 }
-export function rankQueue(days,current,dictionary){
- const counts=new Map(),names=new Map(),conflicts=new Set();
- for(const d of days)for(const code of new Set(d.codes)){
-  const old=d.eod.get(code),now=current.get(code);
-  if(!old||!now||old.market!==now.market||(norm(old.name)&&norm(old.name)!==code&&norm(now.name)!==code&&norm(old.name)!==norm(now.name))){conflicts.add(code);continue}
-  if(!norm(now.name)||norm(now.name)===code){conflicts.add(code);continue}
-  counts.set(code,(counts.get(code)||0)+1);names.set(code,now);
+export function masterIdentities(master,today){
+ need(master?.schema==='BLUE_KIS_STOCK_MASTER_V1'&&master.receipt_day===today&&Array.isArray(master.rows)&&['KOSPI','KOSDAQ'].every(m=>HASH.test(master.hashes?.[m])),'E01_MASTER_INVALID');
+ const out=new Map();
+ for(const r of master.rows){
+  need(CODE.test(r.code)&&['KOSPI','KOSDAQ'].includes(r.market)&&typeof r.name==='string'&&norm(r.name)&&norm(r.name)!==r.code&&!out.has(r.code),'E01_MASTER_ROW_INVALID');
+  out.set(r.code,r);
  }
- let reviewed=0,identity_conflict=0;
+ need(out.size>=1700&&['KOSPI','KOSDAQ'].every(m=>master.rows.filter(r=>r.market===m).length>=400),'E01_MASTER_COVERAGE_INVALID');
+ return out;
+}
+const meaningfulName=(r,code)=>Boolean(norm(r?.name)&&norm(r.name)!==code);
+export function rankQueue(days,current,dictionary,master){
+ const rawCodes=new Set(),counts=new Map(),names=new Map(),excluded=new Map();
+ const exclude=(code,reason)=>{if(!excluded.has(code))excluded.set(code,reason)};
+ for(const d of days)for(const code of new Set(d.codes)){
+  rawCodes.add(code);
+  const old=d.eod.get(code),now=current.get(code),m=master.get(code);
+  if(!old||!now){exclude(code,'LATEST_EOD_MISSING');continue}
+  if(!m){exclude(code,'MASTER_MISSING');continue}
+  if(old.market!==now.market||now.market!==m.market){exclude(code,'MARKET_CONFLICT');continue}
+  if([old,now].some(r=>meaningfulName(r,code)&&norm(r.name)!==norm(m.name))){exclude(code,'NAME_CONFLICT');continue}
+  counts.set(code,(counts.get(code)||0)+1);names.set(code,m);
+ }
+ let reviewed=0,identity_conflict=0,placeholder_resolved=0;
  const ranked=[];
  for(const [code,count] of counts){
-  if(conflicts.has(code))continue;
+  if(excluded.has(code))continue;
   const now=names.get(code);
+  if(!meaningfulName(current.get(code),code))placeholder_resolved++;
   if(dictionary.has(code)){
    if(norm(dictionary.get(code))===norm(now.name))reviewed++;
    else identity_conflict++;
@@ -60,10 +76,12 @@ export function rankQueue(days,current,dictionary){
   }
   ranked.push({code,name:now.name,market:now.market,discovery_days:count});
  }
+ const reason_counts={};for(const reason of excluded.values())reason_counts[reason]=(reason_counts[reason]||0)+1;
+ need(rawCodes.size===ranked.length+reviewed+identity_conflict+excluded.size,'E01_IDENTITY_COUNT_MISMATCH');
  ranked.sort((a,b)=>b.discovery_days-a.discovery_days||a.code.localeCompare(b.code));
- return {ranked:ranked.slice(0,500).map((r,i)=>({rank:i+1,...r})),eligible_unreviewed:ranked.length,unique_discovered:counts.size,reviewed,identity_conflict,changed_or_unavailable:conflicts.size};
+ return {ranked:ranked.slice(0,500).map((r,i)=>({rank:i+1,...r})),eligible_unreviewed:ranked.length,unique_discovered:rawCodes.size,reviewed,identity_conflict,changed_or_unavailable:excluded.size,identity_exclusion_reasons:reason_counts,placeholder_resolved};
 }
-export async function inspect(db,dictionary){
+export async function inspect(db,dictionary,master){
  const select=async(sql,args)=>{need(/^SELECT\b/i.test(sql),'E01_NON_SELECT');return (await db.execute({sql,args})).rows};
  const coverage=[],full=[],partial=[];let current=null,reference_day=null;
  for(const day of DAYS){
@@ -88,23 +106,27 @@ export async function inspect(db,dictionary){
   (verified.full?full:partial).push({day,codes:verified.codes,eod});
  }
  need(current&&full.length>0,'E01_NO_FULL_AUDITED_DAYS');
- const q=rankQueue(full,current,dictionary);
+ const q=rankQueue(full,current,dictionary,master);
  // Only identities for the first review batch; never expose per-code counts,
  // ranks, dates, signal names, prices, or outcomes in cleartext public artifacts.
  const batch=q.ranked.slice(0,50).map(({code,name,market})=>({code,name,market})).sort((a,b)=>a.code.localeCompare(b.code));
  const privateReport={schema:'BLUE_E01_PRIVATE_PRIORITY_V1',reference_day,days:full.map(d=>d.day),ranked:q.ranked};
- const report={schema:'BLUE_E01_PRIORITY_REPORT_V1',status:'INSPECT_ONLY',start:DAYS[0],end:DAYS.at(-1),reference_day,coverage,full_days:full.length,partial_days:partial.length,unique_discovered:q.unique_discovered,already_reviewed:q.reviewed,identity_conflict:q.identity_conflict,changed_or_unavailable:q.changed_or_unavailable,eligible_unreviewed:q.eligible_unreviewed,selected:q.ranked.length,first_batch:batch,first_batch_order:'CODE_ASC_NOT_RANK',selection_target_met:q.ranked.length===500,writes:0,limitations:['EOD_RECORDED_SIGNAL_DAYS_NOT_USER_CLICK_HISTORY','FULL_RECORDED_UNIVERSE_COUNTS_NOT_INDEPENDENT_MEMBER_PROOF','MISSING_OR_PARTIAL_DAYS_EXCLUDED','V1_SNAPSHOT_ONLY','LATEST_AUDITED_EOD_IDENTITY_NOT_CURRENT_KRX_MASTER','NO_RETURNS_OR_PREDICTIONS']};
+ const report={schema:'BLUE_E01_PRIORITY_REPORT_V2',status:q.ranked.length?'INSPECT_ONLY':'EMPTY_QUEUE',start:DAYS[0],end:DAYS.at(-1),reference_day,coverage,full_days:full.length,partial_days:partial.length,unique_discovered:q.unique_discovered,already_reviewed:q.reviewed,identity_conflict:q.identity_conflict,changed_or_unavailable:q.changed_or_unavailable,identity_exclusion_reasons:q.identity_exclusion_reasons,placeholder_resolved:q.placeholder_resolved,eligible_unreviewed:q.eligible_unreviewed,selected:q.ranked.length,first_batch:batch,first_batch_order:'CODE_ASC_NOT_RANK',selection_target_met:q.ranked.length===500,writes:0,limitations:['EOD_RECORDED_SIGNAL_DAYS_NOT_USER_CLICK_HISTORY','FULL_RECORDED_UNIVERSE_COUNTS_NOT_INDEPENDENT_MEMBER_PROOF','MISSING_OR_PARTIAL_DAYS_EXCLUDED','V1_SNAPSHOT_ONLY','CURRENT_KIS_FILTERED_MASTER_IDENTITY_NOT_HISTORICAL_MEMBERSHIP','MISSING_MASTER_CODES_EXCLUDED','NO_RETURNS_OR_PREDICTIONS']};
  return {report,privateReport};
 }
 async function main(){
  const sources=await Promise.all(FILES.map(f=>readFile('web/src/'+f,'utf8')));
  const dictionary=dictionaryIdentities(sources);
  need(dictionary.size>=33,'E01_DICTIONARY_TOO_SMALL');
+ const today=new Date(Date.now()+32400000).toISOString().slice(0,10);
+ const masterData=JSON.parse(await readFile('output/dart-theme-pilot/master.json','utf8'));
+ const master=masterIdentities(masterData,today);
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
  need(/^(libsql|https):\/\//.test(url||'')&&authToken,'E01_MISSING_CONFIG');
  const db=createClient({url,authToken,intMode:'string'});
  try{
-  const {report,privateReport}=await inspect(db,dictionary);
+  const {report,privateReport}=await inspect(db,dictionary,master);
+  report.master_receipt_day=masterData.receipt_day;report.master_hashes=masterData.hashes;report.master_rows=master.size;
   report.dictionary_sources=Object.fromEntries(FILES.map((f,i)=>[f,sha(sources[i])]));
   const envelope=seal(JSON.stringify(privateReport));
   report.private_payload_sha256=envelope.payload_sha256;
@@ -112,6 +134,7 @@ async function main(){
   await writeFile('output/e01-priority/report.json',JSON.stringify(report,null,2)+'\n');
   await writeFile('output/e01-priority/ranking.sealed.json',JSON.stringify(envelope)+'\n');
   const {coverage,first_batch,dictionary_sources,...summary}=report;console.log('BLUE_E01_PRIORITY',JSON.stringify(summary));
+  if(!report.selected)throw Error('E01_EMPTY_QUEUE');
  }finally{db.close()}
 }
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href)main().catch(e=>{console.error('BLUE_E01_PRIORITY_FAILED',/^(E01_|V2_REPLAY_)[A-Z0-9_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1});
