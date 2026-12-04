@@ -1,0 +1,614 @@
+{
+  "schema": "BLUE_E01_MANUAL_EVIDENCE_BATCH001_V1",
+  "sourceRun": 47367058077,
+  "artifactId": 15858420574,
+  "artifactSha256": "0c009203d2a601c3a76ffc935047c30629ef8ab14397e94b490d40e77c95f5da",
+  "firstBatchSha256": "fc09c9729dea0eaad53c8aa54b99ffa6027190d9752e8bf3ce7f70ddcba691e8",
+  "referenceDay": "2026-12-03",
+  "reviewDay": "2026-12-05",
+  "status": "PARTIAL_REVIEW_NO_PRODUCTION_IMPORT",
+  "target": 50,
+  "reviewed": 15,
+  "pending": 35,
+  "labels": 45,
+  "pendingCodes": [
+    "016100",
+    "017900",
+    "018260",
+    "022100",
+    "023600",
+    "024720",
+    "024850",
+    "025320",
+    "027360",
+    "033530",
+    "035610",
+    "036090",
+    "042000",
+    "053260",
+    "058610",
+    "059120",
+    "061250",
+    "065530",
+    "066700",
+    "071850",
+    "071970",
+    "076610",
+    "080220",
+    "084110",
+    "084690",
+    "088910",
+    "090360",
+    "092220",
+    "199800",
+    "211050",
+    "237820",
+    "273060",
+    "275630",
+    "371950",
+    "489790"
+  ],
+  "records": [
+    {
+      "code": "001020",
+      "name": "페이퍼코리아",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "산업용지",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "군산 공장의 크라프트지 등 산업용지 생산·판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002508/20260515005675/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "신문용지",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "나투라페이퍼 청주 공장 신문용지 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002508/20260515005675/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "부동산개발",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 기준 사업 개요에 부동산개발 기재",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002508/20260515005675/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitation": "부동산개발의 당기 매출과 최신 사업변경 미검증."
+    },
+    {
+      "code": "001430",
+      "name": "세아베스틸지주",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "특수강 지주사",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "2022년 물적분할 후 자회사 투자·관리",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/16/002433/20260316006896/11011.htm",
+          "sourceDay": "2026-03-16"
+        },
+        {
+          "label": "특수강",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "세아베스틸 및 세아창원특수강의 특수강 생산·판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/16/002433/20260316006896/11011.htm",
+          "sourceDay": "2026-03-16"
+        },
+        {
+          "label": "항공·방산 소재",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "세아항공방산소재의 고강도 알루미늄 압출·단조 제품",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/16/002433/20260316006896/11011.htm",
+          "sourceDay": "2026-03-16"
+        }
+      ],
+      "limitation": "지주회사의 직접 제조 아님. 고객별 매출·원자력 신규 사업 등 별도 미검증."
+    },
+    {
+      "code": "001790",
+      "name": "대한제당",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "설탕",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "설탕 제조·판매가 지배기업의 영업 목적",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002613/20260515005926/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "사료",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "연결 보고부문에 사료 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002613/20260515005926/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "축산물 유통",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "연결 보고부문에 축산유통 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002613/20260515005926/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitation": "사료 및 축산유통은 연결 부문. 곡물 가격 상승 수혜 여부는 판단하지 않음."
+    },
+    {
+      "code": "002390",
+      "name": "한독",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "제약",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "전문·일반 의약품 제품군",
+          "source": "한독 공식 사업 소개",
+          "url": "https://www.handok.co.kr/page/business",
+          "sourceDay": null
+        },
+        {
+          "label": "당뇨 치료제",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "공식 전문의약품 소개에 당뇨 분야 기재",
+          "source": "한독 공식 사업 소개",
+          "url": "https://www.handok.co.kr/page/business",
+          "sourceDay": null
+        },
+        {
+          "label": "체외진단",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "체외진단 장비와 시약 공급",
+          "source": "한독 공식 사업 소개",
+          "url": "https://www.handok.co.kr/page/business",
+          "sourceDay": null
+        },
+        {
+          "label": "건강기능식품",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "한독헬스케어에서 건강기능식품 판매",
+          "source": "한독 공식 사업 소개",
+          "url": "https://www.handok.co.kr/page/business",
+          "sourceDay": null
+        }
+      ],
+      "limitation": "공급과 자체 제조 구분. 공식 페이지 게시일 미표기."
+    },
+    {
+      "code": "002870",
+      "name": "신풍",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "지류 유통",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "백판지 및 FBB 등 종이 매입·판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/12/000136/20260512000244/11013.htm",
+          "sourceDay": "2026-05-12"
+        },
+        {
+          "label": "포장재",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "산업용 포장에 쓰이는 백판지 유통",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/12/000136/20260512000244/11013.htm",
+          "sourceDay": "2026-05-12"
+        }
+      ],
+      "limitation": "2019년말 공장 조업 중단, 2020년 유통 전환. 제지 제조사 또는 신풍제약으로 분류 금지."
+    },
+    {
+      "code": "003090",
+      "name": "대웅",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "제약 지주사",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "자회사 투자·관리 및 용역·로열티·배당 수익",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001632/20260515003609/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "제약",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "대웅제약 의약품 제조 및 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001632/20260515003609/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitation": "나보타의 제품군 근거는 대웅제약 제품 설명 추가 확인 필요; 제품명은 공시에 확인. 모회사 직접 제조와 구분."
+    },
+    {
+      "code": "003480",
+      "name": "한진중공업홀딩스",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "지주회사",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "배당·상표권·임대수익",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000147/20260515000235/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "도시가스",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "대륜E&S 천연가스 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000147/20260515000235/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "발전·열공급",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "대륜발전 전기·열 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000147/20260515000235/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "골프장",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "한일레저 골프장 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000147/20260515000235/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitation": "현 HJ중공업의 조선·건설 직접 사업으로 오분류 금지."
+    },
+    {
+      "code": "004690",
+      "name": "삼천리",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "도시가스",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "삼천리의 도시가스 소매 공급",
+          "source": "KIND 의결권 대리행사 권유 참고서류",
+          "url": "https://kind.krx.co.kr/external/2026/03/05/001127/20260305002629/00660.htm",
+          "sourceDay": "2026-03-05"
+        },
+        {
+          "label": "발전",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "에스파워 전력 생산",
+          "source": "KIND 의결권 대리행사 권유 참고서류",
+          "url": "https://kind.krx.co.kr/external/2026/03/05/001127/20260305002629/00660.htm",
+          "sourceDay": "2026-03-05"
+        },
+        {
+          "label": "집단에너지",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "휴세스 열·전기 공급",
+          "source": "KIND 의결권 대리행사 권유 참고서류",
+          "url": "https://kind.krx.co.kr/external/2026/03/05/001127/20260305002629/00660.htm",
+          "sourceDay": "2026-03-05"
+        },
+        {
+          "label": "에너지 플랜트",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "삼천리이엔지·삼천리이에스의 배관·에너지 엔지니어링",
+          "source": "KIND 의결권 대리행사 권유 참고서류",
+          "url": "https://kind.krx.co.kr/external/2026/03/05/001127/20260305002629/00660.htm",
+          "sourceDay": "2026-03-05"
+        }
+      ],
+      "limitation": "2025년 실적 기준 공시, 이후 사업변경 미검증."
+    },
+    {
+      "code": "005250",
+      "name": "녹십자홀딩스",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "바이오·헬스케어 지주사",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "생명공학·헬스케어 자회사 경영전략과 출자자산 관리",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/18/001343/20260318006229/11011.htm",
+          "sourceDay": "2026-03-18"
+        },
+        {
+          "label": "제약",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "녹십자 등 자회사의 의약품 제조·판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/18/001343/20260318006229/11011.htm",
+          "sourceDay": "2026-03-18"
+        },
+        {
+          "label": "의료기기",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "진스랩 의료기기 제조·판매 및 녹십자메디스 혈당계 제조",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/18/001343/20260318006229/11011.htm",
+          "sourceDay": "2026-03-18"
+        }
+      ],
+      "limitation": "개별 신약 매출 및 임상 성공 추정 금지."
+    },
+    {
+      "code": "005440",
+      "name": "현대지에프홀딩스",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "푸드서비스",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 보고부문 푸드서비스",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001874/20260515004159/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "식자재 유통",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 식재·유통 부문",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001874/20260515004159/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "가구",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 가구 사업부문",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001874/20260515004159/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "홈쇼핑",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 홈쇼핑 사업부문",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001874/20260515004159/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitation": "2026년 하반기 지배구조 개편 관련 최신 정정·합병 확인 필요. 현재 모회사 직접 사업으로 확정하지 않음."
+    },
+    {
+      "code": "005870",
+      "name": "휴니드",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "방산",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "군 전술통신 및 방위산업 사업",
+          "source": "휴니드 공식 회사 소개",
+          "url": "https://www.huneed.com/about",
+          "sourceDay": null
+        },
+        {
+          "label": "전술통신",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "TICN 등 통신체계 및 통신장비 사업",
+          "source": "휴니드 공식 회사 소개",
+          "url": "https://www.huneed.com/about",
+          "sourceDay": null
+        },
+        {
+          "label": "항공전자",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "항공전자 시스템 및 전기 패널·와이어하네스 제조 역량",
+          "source": "휴니드 공식 회사 소개",
+          "url": "https://www.huneed.com/about",
+          "sourceDay": null
+        }
+      ],
+      "limitation": "신규 드론·레이더의 양산과 매출 미검증. 게시일 미표기."
+    },
+    {
+      "code": "005880",
+      "name": "대한해운",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "벌크 해운",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "전용 벌크선으로 철광석·석탄·곡물 등 수송",
+          "source": "대한해운 공식 전용선 사업",
+          "url": "https://www.korealines.co.kr/default/business/tab4.php",
+          "sourceDay": null
+        },
+        {
+          "label": "원유 운송",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "탱커 전용선 사업",
+          "source": "대한해운 공식 전용선 사업",
+          "url": "https://www.korealines.co.kr/default/business/tab4.php",
+          "sourceDay": null
+        }
+      ],
+      "limitation": "LNG선 사업은 공식 별도 페이지 추가 확인 전 보류. 장기운송계약별 현재 상태와 매출 미확인."
+    },
+    {
+      "code": "006090",
+      "name": "사조오양",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "수산가공식품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "어묵·맛살·젓갈 등 가공식품 제조",
+          "source": "사조그룹 계열사 소개",
+          "url": "https://sys.sajo.co.kr/group/line.asp?SearchItem1=001",
+          "sourceDay": null
+        },
+        {
+          "label": "원양어업",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "수산어로 사업",
+          "source": "사조그룹 계열사 소개",
+          "url": "https://sys.sajo.co.kr/group/line.asp?SearchItem1=001",
+          "sourceDay": null
+        },
+        {
+          "label": "육가공·냉동식품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "육가공 제품·만두 제조·판매",
+          "source": "사조그룹 계열사 소개",
+          "url": "https://sys.sajo.co.kr/group/line.asp?SearchItem1=001",
+          "sourceDay": null
+        }
+      ],
+      "limitation": "계열사 소개 게시일 미표기. 개별 품목의 수출·매출 규모 미검증."
+    },
+    {
+      "code": "008040",
+      "name": "사조동아원",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "제분",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "밀가루·프리믹스 등 원맥 가공 제품",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002792/20260515006358/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "배합사료",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "양계·양돈·양어 사료 제조·판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002792/20260515006358/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitation": "원맥 가격 수혜/피해는 별도 연구 대상."
+    },
+    {
+      "code": "010960",
+      "name": "삼호개발",
+      "market": "KOSPI",
+      "reviewedOn": "2026-12-05",
+      "status": "PRIMARY_SOURCE_EVIDENCE_PARTIAL",
+      "themes": [
+        {
+          "label": "토목건설",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "도로·터널·항만·산업단지 등 공사",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000320/20260515000598/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "건설골재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "당진 공장 골재 생산·판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000320/20260515000598/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "벤처투자",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "삼호그린인베스트먼트 창업투자",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000320/20260515000598/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitation": "특정 국책사업 신규 수주 및 정치 테마 미확인."
+    }
+  ],
+  "limitations": [
+    "Official source evidence only, not exhaustive or independently audited current December business.",
+    "Most filings cover earlier periods; latest amendments and continued business need verification before operating import.",
+    "No historical membership backfill, returns or automatic predictions. Unlisted labels unknown.",
+    "No per-code frequency, rank, signal or price published."
+  ]
+}
