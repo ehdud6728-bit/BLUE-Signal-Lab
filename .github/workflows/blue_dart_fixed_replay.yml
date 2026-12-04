@@ -1,0 +1,35 @@
+name: BLUE DART Fixed Original Replay (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/dart_fixed_replay.py'
+      - 'tests/test_dart_fixed_replay.py'
+      - '.github/workflows/blue_dart_fixed_replay.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-dart-fixed-replay
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/test_dart_theme_pilot.py && python tests/test_dart_fixed_replay.py
+      - name: Fetch fixed original receipts and compare parsers
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: python scripts/dart_fixed_replay.py --output output/dart-fixed-replay/report.json
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: BLUE_DART_FIXED_REPLAY
+          path: output/dart-fixed-replay/report.json
+          if-no-files-found: ignore
+          retention-days: 7
