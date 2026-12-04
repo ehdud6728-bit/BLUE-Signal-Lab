@@ -47,7 +47,7 @@ test('reported theme is separate from KRX, identity-checked and not backdated',(
 
 import {currentBusinessReference,BUSINESS_REFERENCES} from '../web/src/business-theme-reference.ts';
 test('reviewed business references are identity checked, bounded and separate from historical themes',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,61);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,76);
  assert.deepEqual(currentBusinessReference('195870','해성디에스','2026-12-04').labels,['반도체 패키징','리드프레임','패키지 기판']);
  assert.equal(currentBusinessReference('195870','다른 회사','2026-12-04'),null);
  assert.equal(currentBusinessReference('195870','해성디에스','2026-12-03'),null);
@@ -77,7 +77,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
 });
 
  test('business dictionary batch preserves known identities and cited evidence',()=>{
- const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),164);
+ const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),197);
  assert.deepEqual(currentBusinessReference('079550','LIG디펜스앤에어로스페이스','2026-12-04').labels,['방산','유도무기','감시정찰']);
  assert.equal(currentBusinessReference('079550','LIG넥스원','2026-12-04'),null);
  assert.ok(a['034020'].relatedUrls.length>=2);assert.equal(currentBusinessReference('034020','다른 회사','2026-12-04'),null);
@@ -85,7 +85,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
  });
 
 test('reviewed external import extends without replacing legacy evidence; potential stays separate',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,61);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,76);
  assert.deepEqual(currentBusinessReference('402340','SK스퀘어','2026-12-04').labels,['반도체 투자','ICT 투자']);
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('HBM'));
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('파운드리'));
@@ -132,4 +132,18 @@ test('E01 second reviewed subset preserves existing labels and held company boun
  assert.deepEqual(currentBusinessReference('042000','카페24','2026-12-05').labels,['이커머스 플랫폼','디지털 마케팅']);
  assert.deepEqual(stockCardClassification('090360','로보스타','2026-12-04',{}).labels,[]);
  assert.equal(currentBusinessReference('195870','해성디에스','2026-12-05').reviewedOn,'2026-12-04');
+});
+
+test('dated filings display a distinct evidence status; latest unresolved labels stay excluded',()=>{
+ const p=currentBusinessReference('016100','리더스코스메틱','2026-12-05');
+ assert.deepEqual(p.labels,['화장품','골판지']);
+ assert.equal(p.datedEvidence,true);
+ assert.equal(p.sourceDay,'2026-05-15');
+ assert.equal(currentBusinessReference('016100','리더스코스메틱','2026-12-04'),null);
+ assert.equal(currentBusinessReference('016100','다른 이름','2026-12-05'),null);
+ assert.equal(currentBusinessReference('018260','삼성에스디에스','2026-12-05').datedEvidence,undefined);
+ assert.equal(currentBusinessReference('061250','화일약품','2026-12-05'),null);
+ assert.equal(currentBusinessReference('371950','풍원정밀','2026-12-05'),null);
+ assert.deepEqual(currentBusinessReference('199800','툴젠','2026-12-05').labels,['유전자교정']);
+ assert.deepEqual(stockCardClassification('016100','리더스코스메틱','2026-12-03',{}).labels,[]);
 });
