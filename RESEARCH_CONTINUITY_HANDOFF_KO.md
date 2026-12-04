@@ -465,3 +465,7 @@ PR399 병합 515912aa7bb8bb8d0af6673b48fecb696af4570f, 47068944589/47068944498/4
 ## 2026-12-04 — E01 KIS ETF 실제 검증 성공 및 저장·카드 연결
 run47150923644: 7회 응답145/145 코드·이름 일치, EOD2658 전부 이름 빈/코드, KIS master2303 보완/355 미확인, 대조군 제외93고유종목(3.4989%), 반도체23 로봇30 AI전력12 이차전지27 AI반도체15. 쓰기0. web deploy47151147001 success. 사용자 승인 저장/카드 단계: 기존 probe inspect 유지, explicit publish에서 전체 요청 성공·실제 이름/시장 충돌0·감사 hash 참조·당일 receipt 검증 후 격리 테이블 blue_kis_etf_theme_reference_v1 immutable timestamp snapshot 및 readback SHA. 공식 Kodex 방산0080G0/조선0115D0/원자력0098F0 추가. 총10 ETF 대조군 제외9. KIS master/ETF 같은 공급원, ETF 응답 전체 구성 및 실효일 독립 미확인. ETF 참고 별도 표시(현재 조회일, 7일 이내), 이전 검색일 소속/사업 테마/주도 상태로 해석 금지. 검색 조건/기존 KRX 분류/연구/순환매 계산 불변. 원본 공개 artifact 금지, 집계만. 실제 publish/CI/운영 UI 미검증, 개인 사용 범위 및 저장 이용조건 확인 필요. 자동 스케줄 및 E02/E03 연동은 아직 미구현; 먼저 실제 readback 및 coverage, 후속 시간순 스냅샷 검증. API+web 배포 필요.
 확장 ETF의 영숫자 코드 실응답 실패 시 기존 7개만 검증/저장 가능한 core scope 추가(기본 expanded). core는 전체확장 대체 아님, 후속 core publish가 최신 참고 목록을 좁힐 수 있어 확장 성공 이후에는 expanded만 사용. 
+
+
+## 2026-12-04 — 직접 조사 사업 테마 사전 우선 전환
+사용자 합의 분기/반기 정적 사전, 신규 API/매일 분류 갱신 불필요. KIS 124/2658 실제 저장 성공 후 별도 직접 공식 근거 26종목 추가, 기존 포함 33종목/89연결. 11/26 KRX 원본2772 종목 코드·이름 일치. 대표 분야 우선 선정(발견빈도500 순위 미확보). 183일 재검토 표시, 기존 역사/ETF/시장테마 구분 유지. GitHub web/src/business-theme-batch-20261204.ts, 근거 docs/BLUE_BUSINESS_THEME_DICTIONARY_20261204_KO.md. CI/운영/현재 EOD 전체/DB/순환매 미검증·미연결. 다음 실제 발견빈도·미분류 우선 누적 조사, 충분한 근거 확보 전 예측 사용 금지.
