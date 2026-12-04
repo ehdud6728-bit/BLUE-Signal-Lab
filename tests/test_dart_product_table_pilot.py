@@ -2,7 +2,7 @@ import sys,unittest
 from pathlib import Path
 from xml.etree import ElementTree as ET
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from dart_product_table_pilot import grid,table_facts,xml_tables,HtmlTables,corroborate,metadata,number,Reject
+from dart_product_table_pilot import metadata_evidence,prior_unit,grid,table_facts,xml_tables,HtmlTables,corroborate,metadata,number,Reject
 def cell(v,r=1,c=1):return(v,r,c)
 # Numeric factual reference from KIND 2025-11-14 HD Hyundai Energy Solutions
 # quarterly report. Synthetic layout based on that published table, not raw XML.
@@ -142,4 +142,34 @@ class ProductTables(unittest.TestCase):
         self.assertEqual([r["product"] for r in t["rows"]],["합계관리서비스"])
         self.assertEqual(t["skipped_rows"],1)
         self.assertEqual(t["total_check"],"UNAVAILABLE")
+    def test_unit_candidate_requires_unique_table_and_matching_labels(self):
+        x=table_facts(ROWS,"",2,2);h=table_facts(ROWS,"",None,4)
+        def caption(i,unit,section=None):
+            return {"table_index":i,"section":section,"row_count":1,
+                    "reason":"NO_UNIQUE_EXPLICIT_HEADER",
+                    "header_layout":[[{"label":"(단위:"+unit+")","origin":[1,1]}]]}
+        xd={"layout_samples":[caption(1,"백만원",2)]}
+        hd={"layout_samples":[caption(3,"백만원")]}
+        corroborate([x],[h]);metadata_evidence([x],[h],xd,hd)
+        self.assertEqual(x["metadata_evidence"]["unit_candidate"],"백만원")
+        self.assertIsNone(x["metadata"]["unit"])
+        hd={"layout_samples":[caption(3,"원")]}
+        metadata_evidence([x],[h],xd,hd)
+        self.assertEqual(x["metadata_evidence"]["status"],"UNIT_CONFLICT")
+        self.assertIsNone(x["metadata_evidence"]["unit_candidate"])
+        metadata_evidence([x],[h,h],xd,hd)
+        self.assertEqual(x["metadata_evidence"]["status"],"UNPAIRED_TABLE")
+    def test_unit_caption_does_not_cross_section_or_intervening_table(self):
+        t=table_facts(ROWS,"",2,3)
+        d={"layout_samples":[{"table_index":1,"section":2,"row_count":1,
+            "reason":"NO_UNIQUE_EXPLICIT_HEADER",
+            "header_layout":[[{"label":"(단위:원,%)","origin":[1,1]}]]}]}
+        self.assertIsNone(prior_unit(t,d))
+        d["layout_samples"][0]["table_index"]=2
+        d["layout_samples"][0]["section"]=1
+        self.assertIsNone(prior_unit(t,d))
+        d["layout_samples"][0]["section"]=2
+        self.assertEqual(prior_unit(t,d)["unit"],"원")
+        d["layout_samples"][0]["header_layout"][0].append({"label":"(단위:천원)","origin":[1,2]})
+        self.assertIsNone(prior_unit(t,d))
 if __name__=="__main__":unittest.main()
