@@ -256,7 +256,7 @@ def candidates(text):
             # Record only a bounded exact matched term, not proprietary bulk text.
             out.append(dict(label=label,matched_term=matches[0].group()[:100],occurrences=len(matches),status="UNVERIFIED_MENTION"))
     return out
-def run(dart,universe,today):
+def run(dart,universe,today,section_reader=business_section):
     stocks=universe["stocks"]
     require(universe.get("schema")=="BLUE_DART_THEME_PILOT_INPUT_V1" and universe.get("receipt_day")==today.isoformat() and 1<=len(stocks)<=20,"UNIVERSE_INVALID")
     require(len({s["code"] for s in stocks})==len(stocks),"DUPLICATE_INPUT")
@@ -277,7 +277,7 @@ def run(dart,universe,today):
             raw=dart.zipped("document.xml",rcept_no=receipt)
             rec["document_sha256"]=sha(raw)
             rec["section_diagnostic"]={}
-            _,text=business_section(raw,rec["section_diagnostic"])
+            _,text=section_reader(raw,rec["section_diagnostic"])
             rec.update(status="SECTION_VERIFIED",corp_code=corp,rcept_no=receipt,report_nm=rep["report_nm"],rcept_dt=rep["rcept_dt"],source_url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo="+receipt,document_sha256=sha(raw),section_sha256=sha(text.encode()),section_chars=len(text),candidates=candidates(text))
         except Reject as e: rec.update(status=str(e))
         except Stop as e:

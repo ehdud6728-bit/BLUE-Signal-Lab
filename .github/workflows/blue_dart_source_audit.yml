@@ -1,0 +1,68 @@
+name: BLUE DART Source Audit + Unseen Pilot (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/dart_theme_pilot.py'
+      - 'scripts/dart_xml_compat.py'
+      - 'tests/test_dart_theme_pilot.py'
+      - 'tools/turso/dart-theme-universe.mjs'
+      - '.github/workflows/blue_dart_source_audit.yml'
+      - 'scripts/dart_source_audit.py'
+      - 'tests/test_dart_source_audit.py'
+permissions:
+  contents: read
+concurrency:
+  group: blue-dart-source-audit
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tests/test_dart_theme_pilot.py && python tests/test_dart_fixed_replay.py && python tests/test_dart_angle_replay.py && python tests/test_dart_source_audit.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check tools/turso/dart-theme-universe.mjs
+      - name: Verify required DART secret without logging it
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: |
+          python -c 'import os,re,sys; sys.exit(0 if re.fullmatch(r"[A-Za-z0-9]{40}",os.getenv("DART_API_KEY","")) else "DART_API_KEY_NOT_CONFIGURED")'
+      - name: Install existing Turso read client
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: npm install --prefix tools/turso --no-package-lock --no-audit --no-fund --ignore-scripts
+      - name: Obtain current KIS public master
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        run: python scripts/kis_sector_master.py --output output/dart-theme-pilot/master.json
+      - name: Select pilot from verified EOD
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/dart-theme-universe.mjs --holdout
+      - name: Inspect unseen filings, provisional extraction only
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: python scripts/dart_source_audit.py --mode holdout --input output/dart-theme-pilot/universe.json --output output/dart-theme-pilot/holdout.json
+      - name: Compare fixed recovered chapters with DART viewer
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: python scripts/dart_source_audit.py --mode viewer --output output/dart-theme-pilot/viewer.json
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          name: BLUE_DART_SOURCE_AUDIT
+          path: |
+            output/dart-theme-pilot/holdout.json
+            output/dart-theme-pilot/viewer.json
+          if-no-files-found: ignore
+          retention-days: 14
