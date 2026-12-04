@@ -1,6 +1,12 @@
-name: BLUE KIS Theme ETF Source Probe (READ ONLY)
+name: BLUE KIS Theme ETF Reference (EXPLICIT)
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [inspect, publish]
+        default: inspect
+        required: true
   pull_request:
     paths:
       - 'collector/src/kis-theme-probe*'
@@ -28,14 +34,15 @@ jobs:
       - name: Download current official KIS master (no token issuance)
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
         run: python scripts/kis_sector_master.py --output output/kis-theme-probe/master.json
-      - name: Inspect current ETF members using existing cached token
+      - name: Inspect or explicitly publish current ETF members using existing cached token
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: node collector/src/kis-theme-probe.mjs
+          MODE: ${{ inputs.mode }}
+        run: node collector/src/kis-theme-probe.mjs "$MODE"
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
-import {attachStockCardClassification} from '../worker/src/stock-card-classification.ts';
-import {stockCardClassification} from '../web/src/stock-card-classification.ts';
+import {attachStockCardClassification,attachEtfThemeReference} from '../worker/src/stock-card-classification.ts';
+import {stockCardClassification,etfThemeReference} from '../web/src/stock-card-classification.ts';
 const day='2026-11-26',hash='a'.repeat(64),code='100790';
 const row={market:'KOSDAQ',name:'미래에셋벤처투자',industry:'금융',close:100,themes:[{label:'2차전지',index:'KRX 2차전지 TOP 10 지수'}]};
 function fixture(){
@@ -55,4 +55,22 @@ test('reviewed business references are identity checked, bounded and separate fr
  assert.equal(currentBusinessReference('195870','해성디에스','2026-02-30'),null);
  assert.deepEqual(stockCardClassification('195870','해성디에스','2026-12-03',{}).labels,[]);
  for(const [code,r] of Object.entries(BUSINESS_REFERENCES)){assert.match(code,/^[0-9]{6}$/);assert.match(r.url,/^https:\/\//);assert.equal(new Set(r.labels).size,r.labels.length);}
+});
+
+test('ETF references are separate, audited, fresh, hashed and identity checked',async()=>{
+ const {db,client}=fixture();
+ try{
+  db.exec('CREATE TABLE blue_kis_etf_theme_reference_v1 (observed_at_utc TEXT PRIMARY KEY,receipt_day TEXT,eod_day TEXT,payload_json TEXT,payload_sha256 TEXT)');
+  const p={schema:'BLUE_KIS_ETF_THEME_REFERENCE_V1',source:'KIS_ETF_COMPONENT_STOCK_PRICE',receipt_day:'2026-11-30',observed_at_utc:'2026-11-30T01:00:00.000Z',eod_day:day,eod_sha256:hash,funds:[{code:'445290',name:'KODEX 로봇액티브',theme:'로봇'}],rows:{[code]:{name:row.name,market:'KOSDAQ',refs:[{label:'로봇',fund_code:'445290',fund_name:'KODEX 로봇액티브'}]}}};
+  const raw=JSON.stringify(p),digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),x=>x.toString(16).padStart(2,'0')).join('');
+  db.prepare('INSERT INTO blue_kis_etf_theme_reference_v1 VALUES (?,?,?,?,?)').run(p.observed_at_utc,p.receipt_day,p.eod_day,raw,digest);
+  const now=new Date('2026-12-01T01:00:00Z'),items=[{code,day,name:row.name,extras:{}},{code,day,name:'다른 회사',extras:{}},{code,day:'2026-11-25',name:code,extras:{market:'KOSDAQ'}},{code,day,name:row.name,extras:{market:'KOSPI'}}];
+  await attachEtfThemeReference(client,items,now);
+  assert.deepEqual(etfThemeReference(code,row.name,'2026-12-01',items[0].extras).labels,['로봇']);
+  assert.deepEqual(stockCardClassification(code,row.name,day,items[0].extras).labels,[]);
+  for(const item of items.slice(1))assert.equal(item.extras.stock_etf_theme_reference,undefined);
+  assert.equal(etfThemeReference(code,row.name,'2026-12-08',items[0].extras),null);
+  db.prepare('UPDATE blue_kis_etf_theme_reference_v1 SET payload_sha256=?').run('bad');
+  await attachEtfThemeReference(client,items,now);assert.equal(items[0].extras.stock_etf_theme_reference,undefined);
+ }finally{db.close();}
 });

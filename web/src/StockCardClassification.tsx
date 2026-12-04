@@ -1,10 +1,11 @@
-import {stockCardClassification} from './stock-card-classification';
+import {stockCardClassification,etfThemeReference} from './stock-card-classification';
 import './stock-card-classification.css';
 import {currentBusinessReference} from './business-theme-reference';
 export default function StockCardClassification({code,name,day,extras}:{code:string;name:string;day:string;extras?:Record<string,unknown>}){
  const c=stockCardClassification(code,name,day,extras);
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
- const business=currentBusinessReference(code,name,`${parts.year}-${parts.month}-${parts.day}`);
+ const today=`${parts.year}-${parts.month}-${parts.day}`;
+ const business=currentBusinessReference(code,name,today),etf=etfThemeReference(code,name,today,extras);
  const tags=[...c.labels.map(label=>({label,key:'index:'+label,event:false})),...(c.event?[{label:c.event.label,key:'event:'+c.event.label,event:true}]:[])];
  return <div className="stock-classification" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
    <div className="stock-classification-line"><span className="stock-classification-industry">{c.industry?c.industry:'업종 미확인'}</span>
@@ -15,6 +16,7 @@ export default function StockCardClassification({code,name,day,extras}:{code:str
    {c.themes.map((t,i)=><small key={t.index+':'+i}>{t.label} · {t.index}</small>)}
    {c.event&&<small>{c.event.label} · {c.event.basis} ({c.event.day}) · <a href={c.event.url} target="_blank" rel="noreferrer">{c.event.source} 원문</a>. 현재 보유 여부와 당일 주가 상승 원인은 미확인입니다.</small>}
    </details>}
+   {etf&&<div className="stock-business-reference"><div className="stock-classification-line"><small>ETF 테마 참고 · {etf.asof.slice(5)}</small>{etf.labels.map(t=><span className="stock-classification-tag" key={t}>{t}</span>)}</div><details><summary>ETF 편입 근거</summary>{etf.refs.map(t=><small key={t.fund_code}>{t.label} · {t.fund_name} ({t.fund_code})</small>)}<small>KIS {etf.asof} 조회 응답 기준. 조회 종목 일부일 수 있으며, 검색 당시 소속이나 사업 관련성·주도 테마를 보증하지 않습니다.</small></details></div>}
    {business&&<div className="stock-business-reference"><div className="stock-classification-line"><small>사업 참고 · {business.reviewedOn.slice(5)}</small>{business.labels.map(t=><span className="stock-classification-tag stock-business-tag" key={t}>{t}</span>)}</div><details><summary>사업 분류 근거</summary><small>{business.basis} · {business.sourceDay??'원문 게시일 미확인'} · <a href={business.url} target="_blank" rel="noreferrer">{business.source}</a></small><small>{business.reviewedOn} 자료 검토. 현재 사업 관련 참고이며 검색 당시의 시장 테마 소속 및 당일 강세 여부가 아닙니다.</small></details></div>}
  </div>;
 }

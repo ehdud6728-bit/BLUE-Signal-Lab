@@ -17,3 +17,12 @@ export function stockCardClassification(code:string,name:string,day:string,extra
  const event=e&&name===e.name&&validDay(day)&&day>=e.day?e:null;
  return {industry,market,asof,themes,event,labels:[...new Set(themes.map(t=>t.label))]};
 }
+
+export function etfThemeReference(code:string,name:string,today:string,extras?:Record<string,unknown>){
+ const x=extras?.stock_etf_theme_reference as {source?:unknown;asof?:unknown;observed_at_utc?:unknown;name?:unknown;refs?:unknown}|undefined;
+ const normalized=(v:string)=>v.normalize('NFKC').trim().replace(/\s+/g,'').toUpperCase();
+ if(!/^[0-9A-Z]{6}$/.test(code)||!validDay(today)||x?.source!=='KIS_ETF_COMPONENT_STOCK_PRICE'||!validDay(x.asof)||x.asof>today||Date.parse(today)-Date.parse(x.asof)>7*86400000||!isLabel(x.name)||(name.trim()&&name!==code&&normalized(name)!==normalized(x.name))||typeof x.observed_at_utc!=='string'||!Number.isFinite(Date.parse(x.observed_at_utc))||new Date(Date.parse(x.observed_at_utc)+32400000).toISOString().slice(0,10)!==x.asof||!Array.isArray(x.refs)||!x.refs.length||x.refs.length>50)return null;
+ const refs=x.refs.filter((t):t is {label:string;fund_code:string;fund_name:string}=>!!t&&isLabel(t.label)&&typeof t.fund_code==='string'&&/^[0-9A-Z]{6}$/.test(t.fund_code)&&isLabel(t.fund_name));
+ if(refs.length!==x.refs.length||new Set(refs.map(t=>t.fund_code)).size!==refs.length)return null;
+ return {asof:x.asof,refs,labels:[...new Set(refs.map(t=>t.label))]};
+}
