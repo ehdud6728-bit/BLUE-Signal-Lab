@@ -489,3 +489,7 @@ run47249301270 success이나 실증 EOD 2658(해시 검증), KIS 2288명칭 일�
 
 ## 2026-12-04 — DART V2 실증 실패의 XML 단계 확인
 run47261181319, STRUCTURAL_V2 실제 적용. artifact15807295746 ZIP 다운로드/CRC 정상, SHA256 19edab5ccbcc26859dac851cd61e5e759d6805371ed4ae17b7007c28ef371ceb. 20개 모두 2026.09 분기보고서 ZIP 수신, 61회 호출, 대덕전자 1개 XML 정상/10589자/후보0, 나머지 19개 모두 xml_files=1, xml_parsed=0, xml_parse_failed=1, 제목검색 미도달. 원인은 XML 파싱 단계까지 특정, 정확한 exception code 및 원문 바이트 미확인. V3 strict decode(선언 인코딩 allowlist), 표준 HTML 문자참조만 숫자참조로 변환 후 엄격 재파싱, 미정의 참조/잘못된 구조/불법 바이트/외부 entity 정의 거부. 원문 변경/무시/관대한 recover 없음. 파싱 mode·encoding·error code/line/column·변환 횟수 제한 진단 추가. HTML nbsp 사례 참고 https://github.com/chrisryugj/korean-dart-mcp/ (이번 원문에 해당 원인 존재 미확인). 가상 인코딩/엔티티/잘못된 구조 회귀 테스트 추가, 실제 20개 재검증 필요. 품질 90% gate/기존 DB·테마·검색 무변경. CI/실제 개선 미확인. 전수 수집 중단 유지.
+
+
+## 2026-12-04 — DART V3 실증 오류번호4 확인
+run47263977580, artifact15808166283 BLUE_DART_THEME_PILOT_V3.zip 실제 로컬 CRC 정상 SHA256 8edcfa2fe31725fc056a7ced39f82a0308218b6f6a5b08ba36556e584b6392b4. 61회/20개/1개 성공/후보0 동일. 19개 모두 UTF-8, RAW_STRICT 및 UNICODE_STRICT 오류 code4 동일 행·열, 1개 대덕전자 RAW_STRICT 성공. 인코딩/undefined entity 단독 가설로 해결 못함. 실제 문제 문자 미확인. V4 code4/11만 제한 처리(문자 그대로 보존하는 literal amp, 알려진 HTML 참조, 기존 공백 정규화와 동일한 VT/FF만 공백 치환), 변경 수·정규화 SHA 기록 후 전체 엄격 XML 재파싱. 임의 recover/외부 entity/unknown entity/기타 제어문자 금지. 오류 위치 문자 분류 및 제한된 문법 기호, 제어코드 집계만 진단, 원문/키 미출력. 로컬 독립 helper 가상 fixture 10개 통과, 전체 CI 및 실제 재검증 미완료. V3 원본 전체 미확보로 V4 해결 보장 안 함. 품질 gate 유지, 운영 DB/검색/테마 무변경. 다음 실증에서 실제 원인 분류 또는 실패 재현 확보 전 추가 무작위 수정 금지.

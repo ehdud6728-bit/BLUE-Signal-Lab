@@ -64,6 +64,27 @@ class TestPilot(unittest.TestCase):
         diag={}
         self.assertEqual(parse_report_xml(b"<D>A &amp; B</D>",diag).text,"A & B")
         self.assertEqual(diag["parse_details"][0]["mode"],"RAW_STRICT")
+    def test_invalid_token_preserves_literal_text(self):
+        for raw,expected in [('<D>R&D A & B 삼성E&A</D>','R&D A & B 삼성E&A'),
+                             ('<D v="R&D">A &nbsp; B</D>','A \xa0 B'),
+                             ('<D>가\x0b나\x0c다</D>','가 나 다')]:
+            diag={}
+            root=parse_report_xml(raw.encode(),diag)
+            self.assertIsNotNone(root)
+            self.assertEqual(root.text,expected)
+            d=diag["parse_details"][0]
+            self.assertEqual(d["mode"],"INVALID_TOKEN_NORMALIZED_STRICT")
+            self.assertIn("normalized_xml_sha256",d)
+            self.assertIn("error_profile",d)
+        self.assertEqual(parse_report_xml(b'<D v="R&D">test</D>',{}).attrib["v"],"R&D")
+    def test_unknown_token_does_not_become_valid(self):
+        for raw in ['<D>&#X;</D>','<D>&amp</D>','<D>\x00</D>','<D><P></D>']:
+            self.assertIsNone(parse_report_xml(raw.encode(),{}))
+    def test_protected_sections_not_rewritten(self):
+        data=b'<D><!-- A&B --><![CDATA[A&B &nbsp;]]><P>R&D</P></D>'
+        root=parse_report_xml(data,{})
+        self.assertEqual(root.text,'A&B &nbsp;')
+        self.assertEqual(root.find("P").text,"R&D")
     def test_bad_key_stops_without_request(self):
         with self.assertRaises(Stop):Dart("")
 if __name__=="__main__": unittest.main()
