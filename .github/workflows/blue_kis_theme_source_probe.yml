@@ -7,6 +7,11 @@ on:
         options: [inspect, publish]
         default: inspect
         required: true
+      scope:
+        type: choice
+        options: [expanded, core]
+        default: expanded
+        required: true
   pull_request:
     paths:
       - 'collector/src/kis-theme-probe*'
@@ -42,7 +47,8 @@ jobs:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
           MODE: ${{ inputs.mode }}
-        run: node collector/src/kis-theme-probe.mjs "$MODE"
+          SCOPE: ${{ inputs.scope }}
+        run: node collector/src/kis-theme-probe.mjs "$MODE" "$SCOPE"
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:

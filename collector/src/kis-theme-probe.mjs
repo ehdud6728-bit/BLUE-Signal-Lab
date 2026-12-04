@@ -78,13 +78,14 @@ export async function publishEtfReferences(db,payload){
  need(r.length===1&&r[0].receipt_day===payload.receipt_day&&r[0].eod_day===payload.eod_day&&r[0].payload_json===raw&&r[0].payload_sha256===digest,'THEME_PUBLISH_READBACK');
  return digest;
 }
-export async function probeKisThemes(env=process.env,{factory=createClient,token=tursoDirectCachedToken,fetchFn=fetch,wait=pause,now=new Date(),master,mode='inspect',receiptClock=()=>new Date()}={}){
- need(['inspect','publish'].includes(mode),'THEME_MODE');
+export async function probeKisThemes(env=process.env,{factory=createClient,token=tursoDirectCachedToken,fetchFn=fetch,wait=pause,now=new Date(),master,mode='inspect',scope='expanded',receiptClock=()=>new Date()}={}){
+ need(['inspect','publish'].includes(mode)&&['core','expanded'].includes(scope),'THEME_MODE');
+ const requested=scope==='core'?FUNDS.slice(0,7):FUNDS;
  const url=String(env.TURSO_DATABASE_URL||'').trim(),authToken=String(env.TURSO_AUTH_TOKEN||'').trim();
  need(/^(https|libsql):\/\//.test(url)&&authToken,'THEME_DB_NOT_CONFIGURED');
  const db=factory({url,authToken,intMode:'string'});
  let calls=0;
- const summary={status:'NOT_READY',source:'KIS_ETF_COMPONENT_STOCK_PRICE',observed_at_utc:now.toISOString(),kis_calls:0,turso_writes:0,token_issuance:0,funds:[],limits:['CURRENT_ETF_MEMBERSHIP_PROXY_ONLY','REQUESTED_FUND_ID_NOT_INDEPENDENTLY_VERIFIED','NOT_HISTORICAL_MEMBERSHIP','NO_COMPLETE_THEME_UNIVERSE','NO_PROVIDER_ROWS_EXPORTED','CURRENT_KIS_MASTER_NAME_FALLBACK_NOT_INDEPENDENT_SOURCE']};
+ const summary={status:'NOT_READY',source:'KIS_ETF_COMPONENT_STOCK_PRICE',scope,observed_at_utc:now.toISOString(),kis_calls:0,turso_writes:0,token_issuance:0,funds:[],limits:['CURRENT_ETF_MEMBERSHIP_PROXY_ONLY','REQUESTED_FUND_ID_NOT_INDEPENDENTLY_VERIFIED','NOT_HISTORICAL_MEMBERSHIP','NO_COMPLETE_THEME_UNIVERSE','NO_PROVIDER_ROWS_EXPORTED','CURRENT_KIS_MASTER_NAME_FALLBACK_NOT_INDEPENDENT_SOURCE']};
  try{
   const auth=await token(db,env,now);
   if(!auth.token)return {...summary,status:auth.status||'TOKEN_NOT_READY'};
@@ -96,7 +97,7 @@ export async function probeKisThemes(env=process.env,{factory=createClient,token
   const {universe,coverage}=joinNames(rows,master,today),unique=new Set(),themes=new Map(),membership=Object.create(null);
   summary.name_coverage=coverage;
   summary.eod_reference=day.trade_day;summary.eod_stocks=rows.length;
-  for(const fund of FUNDS){
+  for(const fund of requested){
    try{
     if(calls)await wait(1200);
     const u=new URL(HOST+'/uapi/etfetn/v1/quotations/inquire-component-stock-price');
@@ -131,7 +132,7 @@ export async function probeKisThemes(env=process.env,{factory=createClient,token
   if(mode==='publish'){
    // Preserve last good snapshot on any failed request, missing response, or
    // identity mismatch. Nonstock/unknown codes may be valid excluded holdings.
-   const complete=summary.status==='INSPECT_ONLY'&&summary.funds.length===FUNDS.length&&summary.funds.every(f=>f.status==='MATCHED_RESPONSE'&&f.unmatched.name_mismatch===0&&f.unmatched.reference_conflict===0);
+   const complete=summary.status==='INSPECT_ONLY'&&summary.funds.length===requested.length&&summary.funds.every(f=>f.status==='MATCHED_RESPONSE'&&f.unmatched.name_mismatch===0&&f.unmatched.reference_conflict===0);
    const finished=receiptClock();
    if(!complete||!unique.size||!Number.isFinite(finished.getTime())||finished<now||new Date(finished.getTime()+32400000).toISOString().slice(0,10)!==today||! /^[a-f0-9]{64}$/.test(String(day.day_sha256))){
     summary.status='PUBLISH_BLOCKED_INCOMPLETE';return summary;
@@ -145,7 +146,7 @@ export async function probeKisThemes(env=process.env,{factory=createClient,token
 }
 async function main(){
  const master=JSON.parse(await readFile('output/kis-theme-probe/master.json','utf8'));
- const report=await probeKisThemes(process.env,{master,mode:process.argv[2]||'inspect'});
+ const report=await probeKisThemes(process.env,{master,mode:process.argv[2]||'inspect',scope:process.argv[3]||'expanded'});
  await mkdir('output/kis-theme-probe',{recursive:true});
  await writeFile('output/kis-theme-probe/report.json',JSON.stringify(report,null,2)+'\n');
  console.log('BLUE_KIS_THEME_PROBE',JSON.stringify(report));

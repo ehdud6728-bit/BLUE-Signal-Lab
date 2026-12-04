@@ -28,6 +28,7 @@ test('publish is explicit; complete snapshot writes only reference table and rea
  const a=await probeKisThemes(env,options);assert.equal(a.status,'INSPECT_ONLY');assert.ok(calls.every(x=>x.startsWith('SELECT')));
  const r=await probeKisThemes(env,{...options,mode:'publish'});assert.equal(r.status,'PUBLISHED_READBACK_MATCH');
  const p=JSON.parse(saved[3]);assert.equal(p.rows['005930'].refs.length,FUNDS.length-1);assert.ok(p.rows['005930'].refs.every(t=>t.fund_code!=='069500'));assert.equal(Object.keys(p.rows).length,1);assert.equal(r.theme_unique_stocks,1);
+ const core=await probeKisThemes(env,{...options,scope:'core'});assert.equal(core.kis_calls,7);assert.equal(core.scope,'core');
  const before=calls.filter(x=>!x.startsWith('SELECT')).length;
  const bad=await probeKisThemes(env,{...options,mode:'publish',fetchFn:async()=>({status:429})});assert.equal(bad.status,'PUBLISH_BLOCKED_INCOMPLETE');assert.equal(calls.filter(x=>!x.startsWith('SELECT')).length,before);
 });
