@@ -5,13 +5,28 @@ import {reconstructVerifiedDay} from './research-v2-eod-export.mjs';
 const need=(v,m)=>{if(!v)throw Error(m)};
 const norm=x=>String(x??'').normalize('NFKC').trim().replace(/\s+/g,'').toUpperCase();
 const CALIBRATION=Object.freeze({'005930':['HBM','파운드리'],'000660':['HBM'],'042700':['반도체 장비'],'277810':['로봇','협동로봇'],'373220':['2차전지','ESS'],'247540':['양극재'],'196170':['피하주사 제형'],'207940':['CDMO'],'034020':['원자력','가스터빈'],'267260':['변압기']});
-export function selectPilot(rows,master,today,excluded=[]){
+export function selectPilot(rows,master,today,excluded=[],mode='baseline'){
  need(master?.schema==='BLUE_KIS_STOCK_MASTER_V1'&&master.receipt_day===today&&Array.isArray(master.rows)&&['KOSPI','KOSDAQ'].every(m=>/^[a-f0-9]{64}$/.test(master.hashes?.[m])),'DART_MASTER_INVALID');
  const names=new Map();for(const x of master.rows){need(/^[0-9A-Z]{6}$/.test(x.code)&&['KOSPI','KOSDAQ'].includes(x.market)&&typeof x.name==='string'&&x.name.trim()&&!names.has(x.code),'DART_MASTER_ROW');names.set(x.code,x);}
  const eligible=[];let missing=0,conflict=0;
  for(const r of rows){const m=names.get(r.code);if(!m){missing++;continue;}if(r.market!==m.market||(norm(r.name)&&norm(r.name)!==r.code&&norm(r.name)!==norm(m.name))){conflict++;continue;}
   eligible.push({code:r.code,name:m.name,market:r.market,amount:String(r.amount)});}
  eligible.sort((a,b)=>BigInt(a.amount)>BigInt(b.amount)?-1:BigInt(a.amount)<BigInt(b.amount)?1:a.code.localeCompare(b.code));
+ if(mode==='holdout'){
+  const skip=new Set([...Object.keys(CALIBRATION),...excluded,'064400','006400','028050','066570','353200','263860','271160','100790','222800','030530']);
+  const selected=['KOSPI','KOSDAQ'].flatMap(m=>{
+   const pool=eligible.filter(r=>r.market===m&&!skip.has(r.code));
+   need(pool.length>=20,'DART_HOLDOUT_INSUFFICIENT');
+   // Two deterministic interior positions in each turnover quintile.
+   return Array.from({length:10},(_,i)=>{
+    const index=Math.floor((i+0.5)*pool.length/10);
+    return {...pool[index],group:'HOLDOUT',reference_labels:[],turnover_decile:i+1};
+   });
+  });
+  need(new Set(selected.map(x=>x.code)).size===20,'DART_HOLDOUT_DUPLICATE');
+  return {counts:{eod:rows.length,identity_matched:eligible.length,master_missing:missing,identity_conflict:conflict,calibration:0,unreviewed:20},stocks:selected};
+ }
+ need(mode==='baseline','DART_UNIVERSE_MODE');
  const calibration=eligible.filter(r=>Object.hasOwn(CALIBRATION,r.code)).map(r=>({...r,group:'CALIBRATION',reference_labels:CALIBRATION[r.code]}));
  const skip=new Set([...Object.keys(CALIBRATION),...excluded]);
  const holdout=['KOSPI','KOSDAQ'].flatMap(m=>eligible.filter(r=>r.market===m&&!skip.has(r.code)).slice(0,5).map(r=>({...r,group:'UNREVIEWED',reference_labels:[]})));
@@ -35,7 +50,7 @@ async function main(){
    const content=await readFile('web/src/'+file,'utf8');
    for(const m of content.matchAll(/['"]([0-9A-Z]{6})['"]\s*:/g))excluded.add(m[1]);
   }
-  const pilot=selectPilot(rows,master,today,[...excluded]);
+  const pilot=selectPilot(rows,master,today,[...excluded],process.argv.includes('--holdout')?'holdout':'baseline');
   const result={schema:'BLUE_DART_THEME_PILOT_INPUT_V1',reference_day:audit.trade_day,eod_sha256:audit.day_sha256,receipt_day:today,master_hashes:master.hashes,...pilot};
   await writeFile('output/dart-theme-pilot/universe.json',JSON.stringify(result,null,2)+'\n');
   console.log('BLUE_DART_PILOT_UNIVERSE',JSON.stringify({reference_day:audit.trade_day,...pilot.counts,writes:0}));
