@@ -1,0 +1,253 @@
+{
+  "schema": "BLUE_DART_PRODUCT_REFERENCE_V1",
+  "review_day": "2026-12-04",
+  "selection_sha256": "eafcdb6d66b1644fec4a715ab23fa99c4edc930a5474119b432c27eb07b4cf60",
+  "reference_status": "PRE_OUTPUT_SINGLE_REVIEW_PARTIAL_POSITIVES",
+  "classification_executed": false,
+  "reference_complete": false,
+  "labels_not_listed": "UNKNOWN_NOT_NEGATIVE",
+  "records": [
+    {
+      "code": "085620",
+      "source_day": "2026-05-29",
+      "url": "https://kind.krx.co.kr/external/2026/05/29/001668/20260529002674/11013.htm",
+      "labels": [
+        {
+          "label": "생명보험",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "인보험을 주된 영업으로 영위"
+        },
+        {
+          "label": "변액보험",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "보장성 보험과 변액보험 중심의 영업 전략"
+        }
+      ],
+      "limitation": "보험 서비스는 제조업 품목·매출표 구조와 다름. 은행 직접 영업은 이 근거로 확인하지 않음."
+    },
+    {
+      "code": "298020",
+      "source_day": "2026-05-14",
+      "url": "https://kind.krx.co.kr/external/2026/05/14/001471/20260514003197/11013.htm",
+      "labels": [
+        {
+          "label": "스판덱스",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "섬유부문 주요 제품"
+        },
+        {
+          "label": "나일론 원사",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "섬유부문 주요 제품"
+        },
+        {
+          "label": "폴리에스터 원사",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "섬유부문 주요 제품"
+        },
+        {
+          "label": "무역",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "철강·화학제품 유통 사업"
+        }
+      ],
+      "limitation": "철강 무역을 철강 제조와 동일시하지 않음."
+    },
+    {
+      "code": "000070",
+      "source_day": "2026-05-15",
+      "url": "https://kind.krx.co.kr/external/2026/05/15/001790/20260515003979/11013.htm",
+      "labels": [
+        {
+          "label": "지주회사",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "지주사업"
+        },
+        {
+          "label": "식품",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "삼양사 등 자회사 식품 사업"
+        },
+        {
+          "label": "화학소재",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "삼양사 등 자회사 화학 사업"
+        },
+        {
+          "label": "반도체 소재",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "삼양엔씨켐의 포토레지스트용 폴리머"
+        }
+      ],
+      "limitation": "본사 직접 생산과 그룹 사업 구분. 2025-11-01 의약바이오 사업 인적분할: https://kind.krx.co.kr/external/2026/03/18/001469/20260318006792/00660.htm . 다른 바이오 관련 사업 전체의 부재로 해석 금지."
+    },
+    {
+      "code": "100220",
+      "source_day": "2026-05-11",
+      "url": "https://kind.krx.co.kr/external/2026/05/11/000647/20260511001610/11013.htm",
+      "labels": [
+        {
+          "label": "교육출판",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "교과서 및 학습교재 출판"
+        },
+        {
+          "label": "에듀테크",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "디지털교과서와 교수학습 지원 서비스"
+        }
+      ],
+      "limitation": "AI 디지털교과서 사업을 범용 AI 모델 자체 제조로 해석하지 않음."
+    },
+    {
+      "code": "070960",
+      "source_day": "2026-05-15",
+      "url": "https://kind.krx.co.kr/external/2026/05/15/000505/20260515001038/11013.htm",
+      "labels": [
+        {
+          "label": "리조트",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "호텔·콘도·스키·골프 등 운영"
+        },
+        {
+          "label": "콘도 분양",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "콘도 건설 및 분양"
+        }
+      ],
+      "limitation": "관광·레저 영업과 단순 개발 계획을 구분."
+    },
+    {
+      "code": "080580",
+      "source_day": "2026-03-19",
+      "url": "https://kind.krx.co.kr/external/2026/03/19/000797/20260319003521/11011.htm",
+      "labels": [
+        {
+          "label": "테스트 소켓",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "번인 및 반도체 검사용 소켓 제조·판매"
+        },
+        {
+          "label": "반도체 테스트",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "후공정 테스트 하우스 사업"
+        }
+      ],
+      "limitation": "소켓 공급을 반도체 칩 직접 제조로 확대 해석 금지."
+    },
+    {
+      "code": "102940",
+      "source_day": "2026-05-15",
+      "url": "https://kind.krx.co.kr/external/2026/05/15/002494/20260515005631/11013.htm",
+      "labels": [
+        {
+          "label": "원료의약품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "원료의약 및 의약중간체 생산 판매"
+        },
+        {
+          "label": "항균제",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "화학소재 및 항균제 생산 판매"
+        },
+        {
+          "label": "바이오신약",
+          "relation": "POTENTIAL",
+          "scope": "PARENT",
+          "basis": "신약 연구개발 사업, 개별 신약의 현재 상업 매출 미확인"
+        }
+      ],
+      "limitation": "바이오 제조부문은 코오롱바이오텍으로 물적분할. 전체 바이오 사업을 잠재로 분류하는 것은 아님."
+    },
+    {
+      "code": "445180",
+      "source_day": "2026-05-14",
+      "url": "https://kind.krx.co.kr/external/2026/05/14/000169/20260514000283/11013.htm",
+      "labels": [
+        {
+          "label": "반도체 소재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "반도체용 PGME·PGMEA·EEP·EL 판매 실적"
+        },
+        {
+          "label": "디스플레이 소재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "전자급 케미칼 공급"
+        },
+        {
+          "label": "폐유기용제 재생",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "유기용제 재생 및 정제 사업"
+        },
+        {
+          "label": "2차전지",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "산업용 케미칼의 적용 산업 중 하나"
+        }
+      ],
+      "limitation": "추가 공식 사업소개 https://www.purit.co.kr/%EC%82%AC%EC%97%85%EB%B6%84%EC%95%BC/%EC%82%AC%EC%97%85%EC%86%8C%EA%B0%9C/ (게시일 미표기). 배터리 직접 제조 및 개별 매출 미확인."
+    },
+    {
+      "code": "091120",
+      "source_day": "2026-03-06",
+      "url": "https://kind.krx.co.kr/external/2026/03/06/000998/20260306002416/00591.htm",
+      "labels": [
+        {
+          "label": "음향부품",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "휴대전화용 소형 스피커와 리시버 등 제조 판매"
+        },
+        {
+          "label": "전자담배 기기",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "전자담배 Device 제조 판매"
+        }
+      ],
+      "limitation": "그룹 사업 및 과거 결산 기준. 신규 자동주사기 사업의 매출 미확인. 현 시점 모든 제품 유지 여부 미검증."
+    },
+    {
+      "code": "424760",
+      "source_day": "2026-05-14",
+      "url": "https://kind.krx.co.kr/external/2026/05/14/000535/20260514001212/11013.htm",
+      "labels": [
+        {
+          "label": "정보보안",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "보안 솔루션 구축·운영 및 유지보수"
+        },
+        {
+          "label": "안티드론",
+          "relation": "POTENTIAL",
+          "scope": "PARENT",
+          "basis": "인증된 통합관제 솔루션 및 사업 확대, 별도 상업 매출 미확인"
+        }
+      ],
+      "limitation": "제품 인증만으로 방산 매출이나 드론 제조를 확정하지 않음."
+    }
+  ]
+}
