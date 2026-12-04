@@ -111,16 +111,80 @@ def choose_report(rows,corp,stock,market,today):
     if not candidates: return None
     # Last report only is requested; latest exact report period, then filing date/no.
     return max(candidates,key=lambda x:x[:3])[3]
-def business_section(raw):
+def tag_name(e):
+    return e.tag.split("}")[-1].upper() if isinstance(e.tag,str) else ""
+def heading_kind(text):
+    # Roman numerals may be Unicode or ASCII; spaces and punctuation vary.
+    import unicodedata
+    value=re.sub(r"[\s.．。·:：\-]+","",unicodedata.normalize("NFKC",text)).upper()
+    if value=="II사업의내용": return "BUSINESS"
+    if value=="III재무에관한사항": return "FINANCIAL"
+    return None
+def business_section(raw,diagnostic=None):
+    # Keep the exact heading semantics. Support a heading nested in a wrapper,
+    # and reports that put the next chapter at the same level as the heading.
+    # A long arbitrary text slice or whole-document fallback is not evidence.
+    diag={"xml_files":0,"xml_parsed":0,"xml_parse_failed":0,"business_headings":0,
+          "financial_headings":0,"structural_candidates":0,"bounded_candidates":0}
     hits=[]
-    for filename,root in xml_parts(raw):
-        for e in root.iter():
-            tag=e.tag.split("}")[-1].upper() if isinstance(e.tag,str) else ""
-            if tag not in ("SECTION-1","SECTION-2"): continue
-            titles=[re.sub(r"\s+"," ","".join(t.itertext())).strip() for t in list(e) if isinstance(t.tag,str) and t.tag.split("}")[-1].upper()=="TITLE"]
-            if not any(re.fullmatch(r"(?:II|Ⅱ)\s*\.?\s*사업의\s*내용",t) for t in titles): continue
-            text=re.sub(r"\s+"," "," ".join(e.itertext())).strip()
-            if 1000<=len(text)<=2000000: hits.append((filename,text))
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        info=z.infolist()
+        require(len(info)<=100 and sum(x.file_size for x in info)<=MAX_XML,"ZIP_LIMIT")
+        for item in info:
+            if not item.filename.lower().endswith(".xml"): continue
+            diag["xml_files"]+=1
+            data=z.read(item)
+            try: root=ET.fromstring(data)
+            except (ET.ParseError,UnicodeError,LookupError):
+                diag["xml_parse_failed"]+=1
+                continue
+            diag["xml_parsed"]+=1
+            parents={child:parent for parent in root.iter() for child in parent}
+            headings=[]
+            for e in root.iter():
+                # TITLE or explicit HTML-style headings only, never generic
+                # paragraph/cell mentions or table-of-contents link text.
+                if tag_name(e) not in {"TITLE","H1","H2","H3","H4","H5","H6"}: continue
+                kind=heading_kind("".join(e.itertext()))
+                if kind:
+                    headings.append((e,kind))
+                    diag["business_headings" if kind=="BUSINESS" else "financial_headings"]+=1
+            for e,kind in headings:
+                if kind!="BUSINESS": continue
+                ancestors=[];cur=e
+                while cur in parents:
+                    cur=parents[cur];ancestors.append(cur)
+                if any(tag_name(x) in {"TABLE","TOC","TABLE-OF-CONTENTS","CONTENTS","A"} for x in ancestors): continue
+                # Prefer a section container with no other chapter heading.
+                for node in ancestors:
+                    if not re.fullmatch(r"SECTION(?:-\d+)?",tag_name(node)): continue
+                    inside=list(node.iter())
+                    kinds=[k for h,k in headings if h in inside]
+                    if kinds!=["BUSINESS"]: continue
+                    text=re.sub(r"\s+"," "," ".join(node.itertext())).strip()
+                    if 1000<=len(text)<=2000000:
+                        hits.append((item.filename,text));diag["structural_candidates"]+=1;break
+                else:
+                    # Explicit II/III sibling bounds, including chapter wrappers.
+                    # Never cross a missing/ambiguous financial boundary.
+                    cur=e
+                    while cur in parents:
+                        par=parents[cur];children=list(par);start=children.index(cur)
+                        # The start wrapper itself must not contain the financial chapter.
+                        if any(k=="FINANCIAL" for h,k in headings if h in set(cur.iter())): break
+                        ends=[]
+                        for j in range(start+1,len(children)):
+                            sub=set(children[j].iter())
+                            if any(k=="FINANCIAL" and h in sub for h,k in headings): ends.append(j)
+                        if len(ends)==1:
+                            block=children[start:ends[0]]
+                            nodes={x for n in block for x in n.iter()}
+                            if [k for h,k in headings if h in nodes]==["BUSINESS"]:
+                                text=re.sub(r"\s+"," "," ".join(" ".join(n.itertext()) for n in block)).strip()
+                                if 1000<=len(text)<=2000000:
+                                    hits.append((item.filename,text));diag["bounded_candidates"]+=1;break
+                        cur=par
+    if diagnostic is not None: diagnostic.update(diag)
     require(len(hits)==1,"BUSINESS_SECTION_MISSING_OR_AMBIGUOUS")
     return hits[0]
 def candidates(text):
@@ -136,7 +200,7 @@ def run(dart,universe,today):
     require(universe.get("schema")=="BLUE_DART_THEME_PILOT_INPUT_V1" and universe.get("receipt_day")==today.isoformat() and 1<=len(stocks)<=20,"UNIVERSE_INVALID")
     require(len({s["code"] for s in stocks})==len(stocks),"DUPLICATE_INPUT")
     cmapraw=dart.zipped("corpCode.xml"); cmap=corp_map(cmapraw)
-    out={"schema":"BLUE_DART_THEME_PILOT_V1","status":"INSPECT_ONLY","reference_day":universe["reference_day"],"eod_sha256":universe["eod_sha256"],"receipt_day":today.isoformat(),"corp_map_sha256":sha(cmapraw),"records":[],"writes":0,"rules_version":"MENTIONS_V1","limits":["NOT_THEME_MEMBERSHIP","NO_NEGATION_OR_REVENUE_VALIDATION","CALIBRATION_NOT_INDEPENDENT_ACCURACY","NO_RAW_REPORT_EXPORT"]}
+    out={"schema":"BLUE_DART_THEME_PILOT_V1","status":"INSPECT_ONLY","reference_day":universe["reference_day"],"eod_sha256":universe["eod_sha256"],"receipt_day":today.isoformat(),"corp_map_sha256":sha(cmapraw),"records":[],"writes":0,"rules_version":"MENTIONS_V1","section_parser_version":"STRUCTURAL_V2","limits":["NOT_THEME_MEMBERSHIP","NO_NEGATION_OR_REVENUE_VALIDATION","CALIBRATION_NOT_INDEPENDENT_ACCURACY","NO_RAW_REPORT_EXPORT"]}
     for s in stocks:
         rec={k:s[k] for k in ("code","name","market","group","reference_labels")}
         try:
@@ -147,8 +211,12 @@ def run(dart,universe,today):
             listing=dart.js("list.json",corp_code=corp,bgn_de=(today-timedelta(days=730)).strftime("%Y%m%d"),end_de=today.strftime("%Y%m%d"),pblntf_ty="A",last_reprt_at="Y",page_count=100,page_no=1)
             require(listing and str(listing.get("total_page"))=="1" and isinstance(listing.get("list"),list),"REPORT_LIST_EMPTY_OR_INCOMPLETE")
             rep=choose_report(listing["list"],corp,code,market,today);require(rep,"NO_VALID_PERIODIC_REPORT")
-            receipt=rep["rcept_no"];raw=dart.zipped("document.xml",rcept_no=receipt)
-            _,text=business_section(raw)
+            receipt=rep["rcept_no"]
+            rec.update(corp_code=corp,rcept_no=receipt,report_nm=rep["report_nm"],rcept_dt=rep["rcept_dt"],source_url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo="+receipt)
+            raw=dart.zipped("document.xml",rcept_no=receipt)
+            rec["document_sha256"]=sha(raw)
+            rec["section_diagnostic"]={}
+            _,text=business_section(raw,rec["section_diagnostic"])
             rec.update(status="SECTION_VERIFIED",corp_code=corp,rcept_no=receipt,report_nm=rep["report_nm"],rcept_dt=rep["rcept_dt"],source_url="https://dart.fss.or.kr/dsaf001/main.do?rcpNo="+receipt,document_sha256=sha(raw),section_sha256=sha(text.encode()),section_chars=len(text),candidates=candidates(text))
         except Reject as e: rec.update(status=str(e))
         except Stop as e:
@@ -157,6 +225,8 @@ def run(dart,universe,today):
     out["calls"]=dart.calls;out["requested"]=len(stocks);out["processed"]=len(out["records"])
     verified=[r for r in out["records"] if r["status"]=="SECTION_VERIFIED"]
     out["verified_sections"]=len(verified);out["candidate_links"]=sum(len(r["candidates"]) for r in verified)
+    out["section_success_rate"]=len(verified)/len(stocks)
+    if out["status"]=="INSPECT_ONLY" and (len(verified)*10<len(stocks)*9 or not out["candidate_links"]): out["status"]="SECTION_QUALITY_GATE_FAILED"
     out["calibration_overlap"]=[{"code":r["code"],"reference_labels":r["reference_labels"],"overlap":sorted(set(r["reference_labels"])&{c["label"] for c in r["candidates"]})} for r in verified if r["group"]=="CALIBRATION"]
     return out
 def main():

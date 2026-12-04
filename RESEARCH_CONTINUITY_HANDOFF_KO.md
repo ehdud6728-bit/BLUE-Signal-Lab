@@ -481,3 +481,7 @@ run47150923644: 7회 응답145/145 코드·이름 일치, EOD2658 전부 이름 
 
 ## 2026-12-04 — E01 DART 일괄 사업분류로 방향 전환
 사용자 승인: 외부 AI 54개 파일 수동 배정/취합 중단. PR411 병합 e35ff089, 기존 40종목/113 직접관련·잠재3 보존. 신규 API 일일 호출/테마 자동 게시 금지, 반기 검토. DART 공식 공시검색/고유번호/기업개황/원문 명세 https://opendart.fss.or.kr/guide/main.do?apiGrpCd=DS001 확인. 제출 dart_collect.py의 연도/정정/구간/오류 노출 문제 수정한 별도 읽기전용 파일럿. 기존 감사 원본 EOD SHA 복원, 당일 KIS master 코드·시장·실명 검증, 기존 대표 8~10개 calibration + 기존 사전 제외 거래대금 상위 KOSPI/KOSDAQ 각각 5개 미분류. DART corpCode/기업개황/최종 정기보고서 최신 보고기간(사업·반기·분기) 및 공시일·접수번호·코드·시장 검증, 구조적 II 사업의 내용만, 모호하면 제외, ZIP/호출 100 제한, API key/원문 전문 로그 금지. 13개 규칙은 언급 후보만, CORE/RELATED/POTENTIAL 판정 및 자동 저장 없음, 기존 테마 일치율은 독립 정확도 아님. 수집 원문은 runner 안에서만 처리, 해시/공시번호/근거 단어만 artifact. DART_API_KEY 또는 OPENDART_API_KEY 기존 secrets 재사용 가능 여부 미확인; 없으면 설정 필요. CI/실호출/정확도/전체 코퍼스 보존·재개/DB·순환매 미검증·미구현. 다음: pilot 실제 20 내외 결과 확인→미분류 독립 원문 평가→규칙 개선→전체 분할/재개 수집 및 별도 사전 검증. 기존 A/B/E/검색/UI/DB 변경 없음.
+
+
+## 2026-12-04 — DART pilot 실제 실패 확인 및 parser 수정
+run47249301270 success이나 실증 EOD 2658(해시 검증), KIS 2288명칭 일치/370미포함/충돌0, 20종목 모두 61회 정상 호출 완료, SECTION_VERIFIED 1(대덕전자,10589자), BUSINESS_SECTION_MISSING_OR_AMBIGUOUS 19, 후보0. artifact15799535842 ZIP 실제 다운로드 CRC 정상 SHA e400944d5cd796299243fa4e0456b322d8d6f3ded0279472588eccb11549f040. 이전 parser 실패 이유의 세부 XML 구조 미확인(원문 미보존). 정확한 II/III 제목 기반 Unicode/중첩 section/동일 부모 형제 경계 지원, 모호함 및 목차 제외 유지. 실패시에도 receipt/document SHA/제목·XML parse 진단 집계 기록(전문 미출력), 90% 및 후보 최소1 미달시 실패. 가상 fixture 보강. 실제 재검증 전 전체수집 금지; 키 재설정 및 운영 배포 불필요. 370 master 제외 종목 해결 및 정확도 연구 후속. CI/실제 XML 개선효과 미확인.
