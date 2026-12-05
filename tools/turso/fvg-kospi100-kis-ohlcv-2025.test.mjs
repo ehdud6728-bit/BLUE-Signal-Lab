@@ -62,7 +62,7 @@ test('request is fixed to KRX daily original/unadjusted series and the frozen un
   assert.equal(url.searchParams.get('FID_INPUT_DATE_2'),END);
   assert.equal(url.searchParams.get('FID_PERIOD_DIV_CODE'),'D');
   assert.equal(url.searchParams.get('FID_ORG_ADJ_PRC'),'1');
-  assert.throws(()=>pageUrl('005930',END),/KIS_REQUEST_OUTSIDE_FROZEN_SCOPE/);
+  assert.throws(()=>pageUrl('999999',END),/KIS_REQUEST_OUTSIDE_FROZEN_SCOPE/);
   assert.throws(()=>pageUrl(CODES[0],'20260228'),/KIS_REQUEST_OUTSIDE_FROZEN_SCOPE/);
 });
 
