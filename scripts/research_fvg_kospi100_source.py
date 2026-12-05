@@ -160,6 +160,7 @@ def test():
             self.columns=columns or ["종가","거래량"]
         def __len__(self): return len(self.rows)
         def iterrows(self): return iter(self.rows)
+        def __getitem__(self,k): return dict(self.rows)
     members=[f"{i:06d}" for i in range(100)]
     class Stock:
         def get_index_ticker_name(self,c): return {"1001":"코스피","1034":"코스피 100"}[c]
