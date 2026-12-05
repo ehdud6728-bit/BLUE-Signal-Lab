@@ -52,8 +52,8 @@ def validate_kis_rows(path, codes):
             code, day, status = row["code"], row["date"], row["status"]
             if code not in codes or not CODE_RE.fullmatch(code):
                 raise ValueError("KIS_CODE_OUTSIDE_UNIVERSE")
-            if not re.fullmatch(r"20\d{2}-\d{2}-\d{2}", day):
-                raise ValueError("KIS_DATE_INVALID")
+            if not re.fullmatch(r"20\d{2}-\d{2}-\d{2}", day) or not KIS_START <= day <= KIS_END:
+                raise ValueError("KIS_DATE_INVALID_OR_OUTSIDE_SCOPE")
             key = (code, day)
             if key in rows:
                 raise ValueError("KIS_DUPLICATE_CODE_DATE")
