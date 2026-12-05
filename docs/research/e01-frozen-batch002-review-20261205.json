@@ -766,7 +766,7 @@
     {
       "code": "214330",
       "name": "금호에이치티",
-      "market": "KOSDAQ",
+      "market": "KOSPI",
       "status": "HOLD",
       "reason": "타사 금호전기 자료 혼입 위험; 금호에이치티 직접 최신 사업 원문 미확인",
       "supportUrl": "https://kind.krx.co.kr/external/2026/06/24/000763/20260624001814/10081.htm",
