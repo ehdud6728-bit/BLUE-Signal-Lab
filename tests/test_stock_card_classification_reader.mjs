@@ -49,7 +49,7 @@ test('reported theme is separate from KRX, identity-checked and not backdated',(
 
 import {currentBusinessReference,BUSINESS_REFERENCES} from '../web/src/business-theme-reference.ts';
 test('reviewed business references are identity checked, bounded and separate from historical themes',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,158);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,207);
  assert.deepEqual(currentBusinessReference('195870','해성디에스','2026-12-04').labels,['반도체 패키징','리드프레임','패키지 기판']);
  assert.equal(currentBusinessReference('195870','다른 회사','2026-12-04'),null);
  assert.equal(currentBusinessReference('195870','해성디에스','2026-12-03'),null);
@@ -79,7 +79,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
 });
 
  test('business dictionary batch preserves known identities and cited evidence',()=>{
- const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),366);
+ const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),469);
  assert.deepEqual(currentBusinessReference('079550','LIG디펜스앤에어로스페이스','2026-12-04').labels,['방산','유도무기','감시정찰']);
  assert.equal(currentBusinessReference('079550','LIG넥스원','2026-12-04'),null);
  assert.ok(a['034020'].relatedUrls.length>=2);assert.equal(currentBusinessReference('034020','다른 회사','2026-12-04'),null);
@@ -87,7 +87,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
  });
 
 test('reviewed external import extends without replacing legacy evidence; potential stays separate',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,158);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,207);
  assert.deepEqual(currentBusinessReference('402340','SK스퀘어','2026-12-04').labels,['반도체 투자','ICT 투자']);
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('HBM'));
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('파운드리'));
@@ -192,4 +192,28 @@ test('frozen third batch identity digest, evidence boundaries and display-only r
  }
  assert.deepEqual(currentBusinessReference('008060','대덕','2026-12-05').labels,['지주회사']);
  assert.equal(currentBusinessReference('006260','LS','2026-12-05').reviewedThemes.find(t=>t.label==='동제련').scope,'SUBSIDIARY');
+});
+
+test('frozen fourth batch identity digest, dated evidence, held rows and business boundaries',()=>{
+ const d=JSON.parse(readFileSync(new URL('../docs/research/e01-frozen-batch004-review-20261205.json',import.meta.url),'utf8'));
+ const ids=d.records.map(({code,name,market})=>({code,name,market}));
+ assert.equal(ids.length,50);assert.equal(new Set(ids.map(r=>r.code)).size,50);
+ assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'),'0597f472cffa4d567f743cbb4294448e85e261a75e296e7f1ac5b195a4c6b18c');
+ assert.deepEqual(d.counts,{reviewed:50,display:49,dated:45,official:4,held:1,labels:103});
+ assert.equal(d.records.filter(r=>r.status==='HOLD').length,1);
+ assert.equal(d.records.reduce((n,r)=>n+r.themes.length,0),103);
+ for(const r of d.records){
+  if(r.status==='HOLD'){assert.equal(currentBusinessReference(r.code,r.name,'2026-12-05'),null);continue;}
+  const a=currentBusinessReference(r.code,r.name,'2026-12-05');assert.ok(a);
+  assert.deepEqual(a.labels,r.themes.map(t=>t.label));
+  assert.equal(!!a.datedEvidence,r.datedEvidence);
+  assert.equal(currentBusinessReference(r.code,r.name,'2026-12-04'),null);
+  assert.equal(currentBusinessReference(r.code,'다른 회사','2026-12-05'),null);
+  assert.deepEqual(stockCardClassification(r.code,r.name,'2026-12-03',{}).labels,[]);
+ }
+ assert.deepEqual(currentBusinessReference('036620','감성코퍼레이션','2026-12-05').labels,['아웃도어 의류']);
+ assert.deepEqual(currentBusinessReference('045660','에이텍','2026-12-05').labels,['금융자동화','물류자동화']);
+ assert.deepEqual(currentBusinessReference('048410','현대바이오','2026-12-05').labels,['바이오 화장품']);
+ assert.deepEqual(currentBusinessReference('054620','APS','2026-12-05').labels,['그룹 경영관리','소재·부품 공급']);
+ assert.equal(currentBusinessReference('042370','비츠로테크','2026-12-05').reviewedThemes.find(t=>t.label==='전력기기').scope,'SUBSIDIARY');
 });
