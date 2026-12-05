@@ -26,7 +26,7 @@ def digest(obj):
         separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
 def norm(x):
-    return re.sub(r"\\s+", "", unicodedata.normalize("NFKC", str(x))).upper()
+    return re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(x))).upper()
 
 def date_range(start, end):
     a, b = date.fromisoformat(start), date.fromisoformat(end)
