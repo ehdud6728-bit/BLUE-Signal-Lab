@@ -1,0 +1,78 @@
+name: BLUE Symbol 450-bar Historical Research (RESEARCH_ONLY)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blue-symbol-450day-research
+  cancel-in-progress: false
+
+jobs:
+  symbol_450day_research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Guard repository
+        env:
+          EXPECTED_REPO: ehdud6728-bit/BLUE-Signal-Lab
+        run: |
+          if [ "$GITHUB_REPOSITORY" != "$EXPECTED_REPO" ]; then
+            echo "::error title=WRONG_REPOSITORY::This research workflow is restricted to $EXPECTED_REPO."
+            exit 1
+          fi
+
+      - name: Checkout BLUE Signal Lab
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install research dependencies
+        run: python -m pip install --upgrade pandas numpy pyarrow requests
+
+      - name: Unit tests - 450-bar research and as-of guards
+        run: python -m unittest discover -s tests -p 'test_symbol_450day_research.py' -v
+
+      - name: Download pinned historical source and build four-symbol research
+        run: python scripts/symbol_450day_research.py --out output
+
+      - name: Validate research artifacts and no-write contract
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("output")
+          audit = json.loads((root / "SYMBOL_450DAY_AUDIT.json").read_text(encoding="utf-8"))
+          summaries = json.loads((root / "SYMBOL_450DAY_SUMMARY.json").read_text(encoding="utf-8"))
+          rules = json.loads((root / "SYMBOL_450DAY_RULESET_STATUS.json").read_text(encoding="utf-8"))
+
+          assert audit["mode"] == "RESEARCH_ONLY"
+          assert audit["writes"] == 0 and audit["database_connections"] == 0
+          assert audit["target_count"] == 4 and len(summaries) == 4
+          assert set(audit["source_manifest"]) == {"2022", "2023", "2024", "2025", "2026"}
+          assert all(x["last_date"] == x["asof"] for x in summaries)
+          assert all(x["history_bars"] >= 1 for x in summaries)
+          assert rules["status"] == "NOT_EVALUATED_RULESET_NOT_LOCKED"
+          assert set(rules["methods"]) == {"종가배팅", "엔벨로프", "돌반지", "수박", "독사", "역매공파", "쌍바닥"}
+          for item in summaries:
+              print("SYMBOL_450DAY_STATUS", item["code"], item["asof"], item["history_bars"], item["status"])
+          print("BLUE_SYMBOL_450DAY_AUDIT_OK", audit["target_count"], audit["target_status_counts"])
+          PY
+
+      - name: Upload read-only research artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_SYMBOL_450DAY_RESEARCH_${{ github.run_id }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 30
