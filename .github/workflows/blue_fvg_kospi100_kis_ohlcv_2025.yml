@@ -1,0 +1,112 @@
+name: FVG KOSPI100 2025 KIS OHLCV (RESEARCH ONLY)
+
+on:
+  pull_request:
+    paths:
+      - 'research/fvg_kospi100_2025/universe.json'
+      - 'tools/turso/fvg-kospi100-kis-ohlcv-2025.mjs'
+      - 'tools/turso/fvg-kospi100-kis-ohlcv-2025.test.mjs'
+      - 'scripts/research_fvg_kospi100_kis_audit.py'
+      - 'tests/test_research_fvg_kospi100_kis_audit.py'
+      - '.github/workflows/blue_fvg_kospi100_kis_ohlcv_2025.yml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry_run: offline; token_check: existing encrypted token SELECT only; capture: fixed 107-code KIS OHLCV GETs'
+        type: choice
+        required: true
+        default: dry_run
+        options: [dry_run, token_check, capture]
+      confirm_fixed_scope:
+        description: 'Set true only to authorize the fixed 107-code, 2024-09-02 to 2026-02-27 capture (max 535 GETs)'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blue-fvg-kospi100-kis-ohlcv-2025
+  cancel-in-progress: false
+
+jobs:
+  offline_safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout research source without persistent credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test fixed universe, raw/zero-volume handling, pagination, fail-closed and secret isolation
+        run: node --test tools/turso/fvg-kospi100-kis-ohlcv-2025.test.mjs
+      - name: Set up Python 3.12 for source-audit tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test KRX/KIS audit parity and fail-closed rules
+        run: python -m unittest discover -s tests -p 'test_research_fvg_kospi100_kis_audit.py' -v
+      - name: Default offline dry run without secrets, Turso or KIS
+        run: node tools/turso/fvg-kospi100-kis-ohlcv-2025.mjs dry_run output/fvg_kospi100_kis_ohlcv_2025
+      - name: Upload no-network safety summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_FVG_KOSPI100_KIS_OFFLINE_${{ github.run_id }}
+          path: output/fvg_kospi100_kis_ohlcv_2025/
+          if-no-files-found: warn
+          retention-days: 14
+
+  manual_existing_token_or_capture:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'dry_run'
+    needs: offline_safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Guard repository, main branch and explicit capture scope
+        shell: bash
+        env:
+          CONFIRMED: ${{ inputs.confirm_fixed_scope }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'ehdud6728-bit/BLUE-Signal-Lab'
+          test "$GITHUB_REF" = 'refs/heads/main'
+          if [[ "$MODE" == 'capture' ]]; then
+            test "$CONFIRMED" = 'true'
+          else
+            test "$MODE" == 'token_check'
+          fi
+      - name: Checkout BLUE without stored git credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing encrypted token reader dependencies only
+        working-directory: tools/turso
+        run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Read existing encrypted token or capture fixed KIS original OHLCV
+        env:
+          MODE: ${{ inputs.mode }}
+          CONFIRM_FIXED_SCOPE: ${{ inputs.confirm_fixed_scope }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/fvg-kospi100-kis-ohlcv-2025.mjs "$MODE" output/fvg_kospi100_kis_ohlcv_2025
+      - name: Upload research OHLCV and provenance, never credentials or cached tokens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_FVG_KOSPI100_KIS_OHLCV_2025_${{ github.run_id }}
+          path: output/fvg_kospi100_kis_ohlcv_2025/
+          if-no-files-found: warn
+          retention-days: 14
