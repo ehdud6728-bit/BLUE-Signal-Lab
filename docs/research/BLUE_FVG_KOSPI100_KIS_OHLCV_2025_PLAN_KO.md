@@ -101,3 +101,12 @@ python scripts/research_fvg_kospi100_kis_audit.py \\
 \`\`\`
 
 현재 상태는 코드 작성 및 오프라인 CI 대기다. 실제 token_check, KIS GET, KIS 원본 수집, KRX/KIS parity는 실행 전이다. CI 성공도 실데이터 확보·정확성·독립성 검증 성공을 뜻하지 않는다.
+
+## 8. PR CI 실제 결과 — 2026-12-05
+- PR #452 CI run 47522292246: **success**.
+- Node collector tests: 14/14 통과.
+- Python KRX/KIS audit tests: 7/7 통과.
+- Offline dry_run: `DRY_RUN_NO_REMOTE_REQUESTS`.
+- Manual token_check/capture job: skipped. 실제 Turso SELECT 및 KIS GET은 0회.
+- 초기 CI에서 테스트용 미선택 종목 코드가 실제 frozen universe 안에 있었던 문제와, 엄격한 감사 조건에 mock manifest가 불완전했던 문제가 발견되어 수정했다. 최종 실행은 모두 통과했다.
+- PR #452는 문서·연구 코드 전용으로 main 병합 대기 상태다. 병합 후에도 기본 dry_run 및 token_check를 먼저 거쳐야 하며, 실제 capture는 고정 107종목/기간과 최대 535 GET을 확인한 수동 실행으로 분리한다.
