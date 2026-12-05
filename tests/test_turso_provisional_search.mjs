@@ -189,9 +189,17 @@ test('main search requests published KIS snapshot before missing EOD fast path',
   assert.match(web,/activeProvisional\?\.limit\?\?100/);
 });
 
-test('KIS AI matches require exact stored candle, count and sort before paging',async()=>{
+test('KIS AI matches require exact stored candle, count and sort before paging',async(t)=>{
   const {tursoPublishedProvisional,provisionalCandleFeatures,tursoProvisionalDetail}=await import('../worker/src/turso-published-provisional.ts');
-  const {RECENT_ASOF}=await import('../web/src/recent-pattern-data.ts');
+  const {RECENT_ASOF,RECENT_RECOMMENDATIONS}=await import('../web/src/recent-pattern-data.ts');
+  // This integration test verifies query semantics, not the changing empirical
+  // recommendation catalog. The generated 2026-12-03 catalog added a DOJI
+  // recommendation, making all 12 previous fixture rows eligible.
+  // Isolate the catalog in this serial test (separate test-file process), then restore it.
+  const savedCatalog=RECENT_RECOMMENDATIONS.slice();
+  t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...savedCatalog));
+  const syntheticRecommendation={pattern:'ENV20_LOWER_TOUCH|BULL|BODY_30_50',tier:'SHORT_RECOMMENDATION',group:'detail_rankings',positive_return_probability_pct:75};
+  RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,syntheticRecommendation);
   const day=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   const at=day+'T01:00:00Z',clock=new Date(day+'T02:00:00Z'),id='c'.repeat(64);
   const db=new DatabaseSync(':memory:');
@@ -229,6 +237,14 @@ test('KIS AI matches require exact stored candle, count and sort before paging',
     assert.equal(only.items[0].code,'000012');
     assert.deepEqual(only.items[0].extras.provisional_candle_features,['BULL','BODY_30_50','CLOSE_MID']);
     assert.equal((await query({q:'000001',ai_only:'1'})).total,0);
+    // Reproduce the catalog expansion that caused the real CI failure:
+    // DOJI becomes a valid recommendation, so all twelve qualify.
+    RECENT_RECOMMENDATIONS.push({pattern:'ENV20_LOWER_TOUCH|DOJI',tier:'SHORT_RECOMMENDATION',group:'candle_rankings',positive_return_probability_pct:72});
+    const expanded=await query({ai_only:'1',sort:'recommended'});
+    assert.equal(expanded.total,12);assert.equal(expanded.ai_count,12);
+    assert.equal(expanded.items.length,10);assert.equal(expanded.items[0].code,'000012');
+    assert.equal((await query({q:'000001',ai_only:'1'})).total,1);
+    RECENT_RECOMMENDATIONS.pop();
     db.prepare("UPDATE blue_provisional_pattern_rows_v1 SET record_json=json_remove(record_json,'$.kis_candle') WHERE code=?").run('000012');
     const old=await query({ai_only:'1'});
     assert.equal(old.ai_count,null);assert.equal(old.ai_only,false);assert.equal(old.ai_evidence_count,11);
