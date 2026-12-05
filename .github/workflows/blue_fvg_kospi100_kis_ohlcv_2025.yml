@@ -6,6 +6,8 @@ on:
       - 'research/fvg_kospi100_2025/universe.json'
       - 'tools/turso/fvg-kospi100-kis-ohlcv-2025.mjs'
       - 'tools/turso/fvg-kospi100-kis-ohlcv-2025.test.mjs'
+      - 'scripts/research_fvg_kospi100_kis_audit.py'
+      - 'tests/test_research_fvg_kospi100_kis_audit.py'
       - '.github/workflows/blue_fvg_kospi100_kis_ohlcv_2025.yml'
   workflow_dispatch:
     inputs:
@@ -43,6 +45,12 @@ jobs:
           node-version: '22'
       - name: Test fixed universe, raw/zero-volume handling, pagination, fail-closed and secret isolation
         run: node --test tools/turso/fvg-kospi100-kis-ohlcv-2025.test.mjs
+      - name: Set up Python 3.12 for source-audit tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test KRX/KIS audit parity and fail-closed rules
+        run: python -m unittest discover -s tests -p 'test_research_fvg_kospi100_kis_audit.py' -v
       - name: Default offline dry run without secrets, Turso or KIS
         run: node tools/turso/fvg-kospi100-kis-ohlcv-2025.mjs dry_run output/fvg_kospi100_kis_ohlcv_2025
       - name: Upload no-network safety summary
