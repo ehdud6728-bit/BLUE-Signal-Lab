@@ -138,8 +138,13 @@ test('historical pagination moves date2 to day before previous page oldest, no d
 test('pagination rejects repeated date across pages and max-page truncation',async()=>{
   const code=CODES[0];
   let calls=0;
+  const dates=businessDates('2026-02-27',150);
   await assert.rejects(collectTicker(code,{key:'k',secret:'s',token:'t'},{
-    pause,getPage:async()=>{calls++;return {rows:Array.from({length:100},()=>fixture(code,'20251230')),responseSha256:sig};},
+    pause,getPage:async()=>{
+      calls++;
+      const page=calls===1?dates.slice(-100).reverse():dates.slice(0,51).reverse();
+      return {rows:page.map(d=>fixture(code,d)),responseSha256:sig};
+    },
   }),/KIS_PAGINATION_IDENTITY_INVALID/);
   assert.equal(calls,2);
 });
