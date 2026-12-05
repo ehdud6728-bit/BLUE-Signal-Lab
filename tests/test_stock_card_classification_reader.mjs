@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
@@ -47,7 +49,7 @@ test('reported theme is separate from KRX, identity-checked and not backdated',(
 
 import {currentBusinessReference,BUSINESS_REFERENCES} from '../web/src/business-theme-reference.ts';
 test('reviewed business references are identity checked, bounded and separate from historical themes',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,76);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,116);
  assert.deepEqual(currentBusinessReference('195870','해성디에스','2026-12-04').labels,['반도체 패키징','리드프레임','패키지 기판']);
  assert.equal(currentBusinessReference('195870','다른 회사','2026-12-04'),null);
  assert.equal(currentBusinessReference('195870','해성디에스','2026-12-03'),null);
@@ -77,7 +79,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
 });
 
  test('business dictionary batch preserves known identities and cited evidence',()=>{
- const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),197);
+ const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),276);
  assert.deepEqual(currentBusinessReference('079550','LIG디펜스앤에어로스페이스','2026-12-04').labels,['방산','유도무기','감시정찰']);
  assert.equal(currentBusinessReference('079550','LIG넥스원','2026-12-04'),null);
  assert.ok(a['034020'].relatedUrls.length>=2);assert.equal(currentBusinessReference('034020','다른 회사','2026-12-04'),null);
@@ -85,7 +87,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
  });
 
 test('reviewed external import extends without replacing legacy evidence; potential stays separate',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,76);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,116);
  assert.deepEqual(currentBusinessReference('402340','SK스퀘어','2026-12-04').labels,['반도체 투자','ICT 투자']);
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('HBM'));
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('파운드리'));
@@ -146,4 +148,27 @@ test('dated filings display a distinct evidence status; latest unresolved labels
  assert.equal(currentBusinessReference('371950','풍원정밀','2026-12-05'),null);
  assert.deepEqual(currentBusinessReference('199800','툴젠','2026-12-05').labels,['유전자교정']);
  assert.deepEqual(stockCardClassification('016100','리더스코스메틱','2026-12-03',{}).labels,[]);
+});
+
+test('frozen second batch exactly matches committed identity digest and only evidenced labels display',()=>{
+ const d=JSON.parse(readFileSync(new URL('../docs/research/e01-frozen-batch002-review-20261205.json',import.meta.url),'utf8'));
+ const identities=d.records.map(({code,name,market})=>({code,name,market}));
+ assert.equal(identities.length,50);
+ assert.equal(new Set(identities.map(r=>r.code)).size,50);
+ assert.equal(createHash('sha256').update(JSON.stringify(identities)).digest('hex'),'1e9d20e6e9bb7a1695e880151a538f4b59370a40b343e671549b48d8a52071be');
+ assert.deepEqual(d.counts,{reviewed:50,display:40,dated:30,official:10,held:10,labels:79});
+ assert.equal(d.records.filter(r=>r.status==='HOLD').length,10);
+ assert.equal(d.records.reduce((s,r)=>s+r.themes.length,0),79);
+ for(const r of d.records){
+  if(r.status==='HOLD'){assert.equal(currentBusinessReference(r.code,r.name,'2026-12-05'),null);continue;}
+  const a=currentBusinessReference(r.code,r.name,'2026-12-05');
+  assert.ok(a);
+  assert.deepEqual(a.labels,r.themes.map(t=>t.label));
+  assert.equal(!!a.datedEvidence,r.datedEvidence);
+  assert.equal(currentBusinessReference(r.code,r.name,'2026-12-04'),null);
+  assert.equal(currentBusinessReference(r.code,'다른 회사','2026-12-05'),null);
+  assert.deepEqual(stockCardClassification(r.code,r.name,'2026-12-03',{}).labels,[]);
+ }
+ assert.deepEqual(currentBusinessReference('000760','이화산업','2026-12-05').labels,['염료·화학품 유통','부동산 임대']);
+ assert.equal(currentBusinessReference('000990','DB하이텍','2026-12-05').reviewedThemes.find(t=>t.label==='디스플레이 구동 IC').scope,'SUBSIDIARY');
 });
