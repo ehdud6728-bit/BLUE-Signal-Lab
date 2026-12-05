@@ -1,5 +1,7 @@
+import csv
 import json
 import sys
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -34,6 +36,9 @@ def make_source():
         "calendar":calendar,"rows":rows}
     manifest={"revision":"BLUE_FVG_KOSPI100_2025_KIS_OHLCV_RESEARCH_ONLY",
         "fid_org_adj_prc":"1","price_basis":"ORIGINAL_UNADJUSTED",
+        "status":"CAPTURE_COMPLETE_AUDIT_REQUIRED",
+        "attempted_code_count":107,"captured_code_count":107,
+        "unavailable_code_count":0,"no_history_code_count":0,"api_get_count":107,
         "universe_codes_sha256":"placeholder",
         "universe_source_zip_sha256":audit.EXPECTED_SOURCE_ZIP_SHA256,
         "turso_writes":0,"d1_writes":0,"writes":0,
@@ -69,10 +74,53 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(report["status"],"BLOCKED_KIS_CLOSE_VOLUME_PARITY")
         self.assertEqual(report["parity"]["missing_kis_for_krx_traded"],1)
 
+    def test_partial_capture_is_rejected(self):
+        self.manifest["captured_code_count"]=106
+        with self.assertRaisesRegex(ValueError,"KIS_CAPTURE_NOT_COMPLETE"):
+            audit.audit_data(self.source,self.kis,Counter({"TRADED":24199,"NO_TRADE":1}),self.manifest)
+
     def test_manifest_write_or_adjustment_mismatch_is_rejected(self):
         self.manifest["fid_org_adj_prc"]="0"
         with self.assertRaisesRegex(ValueError,"KIS_PRICE_BASIS_INVALID"):
             audit.audit_data(self.source,self.kis,Counter({"TRADED":24199,"NO_TRADE":1}),self.manifest)
+
+    def test_kis_csv_validates_ohlc_no_trade_and_fixed_dates(self):
+        fields=audit.EXPECTED_FIELDS
+        traded={"date":"2025-01-02","code":self.codes[0],"status":"TRADED",
+            "open":"1000","high":"1030","low":"990","close":"1010","volume":"1000","amount":"1010000",
+            "provider_open":"1000","provider_high":"1030","provider_low":"990","provider_close":"1010"}
+        no_trade={"date":"2025-01-03","code":self.codes[0],"status":"NO_TRADE",
+            "open":"","high":"","low":"","close":"","volume":"0","amount":"",
+            "provider_open":"1000","provider_high":"1030","provider_low":"990","provider_close":"1010"}
+        with tempfile.NamedTemporaryFile("w",encoding="utf-8",newline="",delete=False) as f:
+            writer=csv.DictWriter(f,fieldnames=fields);writer.writeheader();writer.writerows([traded,no_trade]);path=f.name
+        try:
+            rows,counts=audit.validate_kis_rows(path,set(self.codes))
+            self.assertEqual(len(rows),2)
+            self.assertEqual(counts["TRADED"],1)
+            self.assertEqual(counts["NO_TRADE"],1)
+        finally:
+            Path(path).unlink(missing_ok=True)
+
+    def test_kis_csv_rejects_out_of_scope_date_and_bad_ohlc(self):
+        row={"date":"2026-03-02","code":self.codes[0],"status":"TRADED",
+            "open":"1000","high":"1030","low":"990","close":"1010","volume":"1000","amount":"1010000",
+            "provider_open":"1000","provider_high":"1030","provider_low":"990","provider_close":"1010"}
+        with tempfile.NamedTemporaryFile("w",encoding="utf-8",newline="",delete=False) as f:
+            writer=csv.DictWriter(f,fieldnames=audit.EXPECTED_FIELDS);writer.writeheader();writer.writerow(row);path=f.name
+        try:
+            with self.assertRaisesRegex(ValueError,"KIS_DATE_INVALID_OR_OUTSIDE_SCOPE"):
+                audit.validate_kis_rows(path,set(self.codes))
+        finally:
+            Path(path).unlink(missing_ok=True)
+        row["date"]="2025-01-02";row["high"]="900"
+        with tempfile.NamedTemporaryFile("w",encoding="utf-8",newline="",delete=False) as f:
+            writer=csv.DictWriter(f,fieldnames=audit.EXPECTED_FIELDS);writer.writeheader();writer.writerow(row);path=f.name
+        try:
+            with self.assertRaisesRegex(ValueError,"KIS_OHLC_SHAPE_INVALID"):
+                audit.validate_kis_rows(path,set(self.codes))
+        finally:
+            Path(path).unlink(missing_ok=True)
 
 if __name__=="__main__":
     unittest.main()
