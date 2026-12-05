@@ -31,7 +31,7 @@ def make_history(bars=450):
 
 class Symbol450DayResearchTests(unittest.TestCase):
     def test_git_blob_sha_uses_nul_delimited_git_object_header(self):
-        self.assertEqual(mod._git_blob_sha(b"hello\\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
+        self.assertEqual(mod._git_blob_sha(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
 
     def test_450_actual_bars_is_ready_and_449_is_not(self):
         raw = make_history(450)
