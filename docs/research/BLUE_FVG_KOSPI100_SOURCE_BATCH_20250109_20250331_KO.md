@@ -56,3 +56,7 @@ R8 고정 코호트 원본 ZIP(`BLUE_WAVE_R8_FIXED_COHORT.zip`, SHA-256 `8913c9f
 - 공식 과거 편입 이력의 독립 확인과 독립 가격 대조가 끝나기 전 FVG 성과를 다시 계산하거나 전략으로 승격하지 않는다.
 - 다음 read-only 수집 배치: **2025-04-01~2025-06-30**. 기존 검증 규칙과 R8 대조를 유지하고, 독립 검증 자료 확보를 병행한다.
 - DB, 검색기, 매매 규칙, 기존 FVG 진입·손절·목표 기준은 변경하지 않았다.
+
+
+## 1~3월 통합 원본 고정본
+2025-01-02~03-31의 두 수집 배치(47498424271 및 47498825186)를 거래일 중복 없이 결합한 통합 ZIP을 생성하고 CRC, 58거래일/5,800 종목-일 행, 일별 100개 고유 구성원, rows/calendar canonical SHA, provenance를 재검증했다. 통합 ZIP SHA-256 `52dd6bd24e639df56eaa3c34fb4a75fdc66bfe06dfeda7586a76543ab1ebd6f0`, source.json SHA `f8b475a56e33099bcfeff989480079d6e80e1a30e4bfe496da4404bdbea4b3b2`, rows SHA `f3fbc0a7b7de573f4f109a8811a69404a1e9ee314c2fee92cea7facddb861682`, calendar SHA `1fc57e9abd6f14cfdc32d9d95180acaed8ab154640592aea1d857be63eaadaf7`. 개인 Library: `/BLUE Signal Lab/2026-12-02 frozen research/BLUE_FVG_KOSPI100_SOURCE_20250102_20250331_COMBINED.zip`, 세부 감사 `BLUE_FVG_KOSPI100_COMBINED_AUDIT_20250102_20250331.json`. R8 동일 공급원 대조 5,683 일치/117 미보유/0 불일치, 지수 58/58 일치. 독립 인증이 아니라는 기존 제한 유지.
