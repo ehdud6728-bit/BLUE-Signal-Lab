@@ -1,0 +1,49 @@
+name: BLUE FVG KOSPI100 dated source (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: Start date (YYYY-MM-DD)
+        required: true
+        default: '2025-01-02'
+        type: string
+      end:
+        description: End date (YYYY-MM-DD; at most 91 calendar days after start)
+        required: true
+        default: '2025-01-08'
+        type: string
+  pull_request:
+    paths:
+      - 'scripts/research_fvg_kospi100_source.py'
+      - '.github/workflows/blue_fvg_kospi100_source.yml'
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/research_fvg_kospi100_source.py --test
+      - name: Collect dated membership and closes
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+        run: |
+          python -m pip install 'pykrx==1.2.9'
+          python scripts/research_fvg_kospi100_source.py --start "$START" --end "$END"
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        with:
+          name: BLUE_FVG_KOSPI100_SOURCE
+          path: output/fvg-kospi100/source.json
+          if-no-files-found: error
+          retention-days: 7
