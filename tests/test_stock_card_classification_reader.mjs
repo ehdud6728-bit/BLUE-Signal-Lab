@@ -49,7 +49,7 @@ test('reported theme is separate from KRX, identity-checked and not backdated',(
 
 import {currentBusinessReference,BUSINESS_REFERENCES} from '../web/src/business-theme-reference.ts';
 test('reviewed business references are identity checked, bounded and separate from historical themes',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,116);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,158);
  assert.deepEqual(currentBusinessReference('195870','해성디에스','2026-12-04').labels,['반도체 패키징','리드프레임','패키지 기판']);
  assert.equal(currentBusinessReference('195870','다른 회사','2026-12-04'),null);
  assert.equal(currentBusinessReference('195870','해성디에스','2026-12-03'),null);
@@ -79,7 +79,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
 });
 
  test('business dictionary batch preserves known identities and cited evidence',()=>{
- const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),276);
+ const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),366);
  assert.deepEqual(currentBusinessReference('079550','LIG디펜스앤에어로스페이스','2026-12-04').labels,['방산','유도무기','감시정찰']);
  assert.equal(currentBusinessReference('079550','LIG넥스원','2026-12-04'),null);
  assert.ok(a['034020'].relatedUrls.length>=2);assert.equal(currentBusinessReference('034020','다른 회사','2026-12-04'),null);
@@ -87,7 +87,7 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
  });
 
 test('reviewed external import extends without replacing legacy evidence; potential stays separate',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,116);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,158);
  assert.deepEqual(currentBusinessReference('402340','SK스퀘어','2026-12-04').labels,['반도체 투자','ICT 투자']);
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('HBM'));
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('파운드리'));
@@ -171,4 +171,25 @@ test('frozen second batch exactly matches committed identity digest and only evi
  }
  assert.deepEqual(currentBusinessReference('000760','이화산업','2026-12-05').labels,['염료·화학품 유통','부동산 임대']);
  assert.equal(currentBusinessReference('000990','DB하이텍','2026-12-05').reviewedThemes.find(t=>t.label==='디스플레이 구동 IC').scope,'SUBSIDIARY');
+});
+
+test('frozen third batch identity digest, evidence boundaries and display-only references',()=>{
+ const d=JSON.parse(readFileSync(new URL('../docs/research/e01-frozen-batch003-review-20261205.json',import.meta.url),'utf8'));
+ const ids=d.records.map(({code,name,market})=>({code,name,market}));
+ assert.equal(ids.length,50);assert.equal(new Set(ids.map(r=>r.code)).size,50);
+ assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'),'9a04e3885f1e582321188389967de80ba636af67497ddb0f9fbb1c47bafd5613');
+ assert.deepEqual(d.counts,{reviewed:50,display:42,dated:36,official:6,held:8,labels:90});
+ assert.equal(d.records.filter(r=>r.status==='HOLD').length,8);
+ assert.equal(d.records.reduce((n,r)=>n+r.themes.length,0),90);
+ for(const r of d.records){
+  if(r.status==='HOLD'){assert.equal(currentBusinessReference(r.code,r.name,'2026-12-05'),null);continue;}
+  const a=currentBusinessReference(r.code,r.name,'2026-12-05');assert.ok(a);
+  assert.deepEqual(a.labels,r.themes.map(t=>t.label));
+  assert.equal(!!a.datedEvidence,r.datedEvidence);
+  assert.equal(currentBusinessReference(r.code,r.name,'2026-12-04'),null);
+  assert.equal(currentBusinessReference(r.code,'다른 회사','2026-12-05'),null);
+  assert.deepEqual(stockCardClassification(r.code,r.name,'2026-12-03',{}).labels,[]);
+ }
+ assert.deepEqual(currentBusinessReference('008060','대덕','2026-12-05').labels,['지주회사']);
+ assert.equal(currentBusinessReference('006260','LS','2026-12-05').reviewedThemes.find(t=>t.label==='동제련').scope,'SUBSIDIARY');
 });
