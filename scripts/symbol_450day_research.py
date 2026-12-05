@@ -56,7 +56,7 @@ METHODS = ("종가배팅", "엔벨로프", "돌반지", "수박", "독사", "역
 
 
 def _git_blob_sha(blob: bytes) -> str:
-    header = f"blob {len(blob)}\\0".encode("ascii")
+    header = f"blob {len(blob)}\0".encode("ascii")
     return hashlib.sha1(header + blob).hexdigest()
 
 
@@ -115,7 +115,7 @@ def fetch_source_frames(session=requests) -> tuple[pd.DataFrame, dict]:
         if missing:
             raise ValueError(f"SOURCE_SCHEMA_MISSING_{year}: {missing}")
 
-        frame["Code"] = (frame["Code"].astype(str).str.replace(r"\\.0$", "", regex=True)
+        frame["Code"] = (frame["Code"].astype(str).str.replace(r"\.0$", "", regex=True)
                          .str.strip().str.upper().str.zfill(6))
         frame = frame.loc[frame["Code"].isin(codes)].copy()
         if frame.empty:
@@ -134,7 +134,7 @@ def fetch_source_frames(session=requests) -> tuple[pd.DataFrame, dict]:
 def normalise_selected(raw: pd.DataFrame) -> pd.DataFrame:
     d = raw.copy()
     d["Date"] = pd.to_datetime(d["Date"], errors="raise").dt.normalize()
-    d["Code"] = (d["Code"].astype(str).str.replace(r"\\.0$", "", regex=True)
+    d["Code"] = (d["Code"].astype(str).str.replace(r"\.0$", "", regex=True)
                  .str.strip().str.upper().str.zfill(6))
     d["Market"] = d["Market"].astype(str).str.upper()
     for col in ("Open", "High", "Low", "Close", "Volume", "Amount"):
