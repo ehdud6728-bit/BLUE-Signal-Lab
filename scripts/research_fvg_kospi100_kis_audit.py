@@ -18,6 +18,8 @@ EXPECTED_ROWS_SHA256 = "adc57ae2bf504391a315a7fd512a203b70a8058e48d823c4de29c905
 EXPECTED_CALENDAR_SHA256 = "3aff4627e5d1aea9d206563253d7b4aca15c621a0da48b373e2491f8430f23b3"
 EXPECTED_FIELDS = ["date","code","status","open","high","low","close","volume","amount",
                    "provider_open","provider_high","provider_low","provider_close"]
+KIS_START = "2024-09-02"
+KIS_END = "2026-02-27"
 CODE_RE = re.compile(r"[0-9A-Z]{6}\Z")
 
 def canonical_sha(value):
@@ -99,6 +101,12 @@ def audit_data(source, kis_rows, kis_counts, manifest):
         raise ValueError("KIS_MANIFEST_SCHEMA_INVALID")
     if manifest.get("fid_org_adj_prc") != "1" or manifest.get("price_basis") != "ORIGINAL_UNADJUSTED":
         raise ValueError("KIS_PRICE_BASIS_INVALID")
+    if (manifest.get("status") != "CAPTURE_COMPLETE_AUDIT_REQUIRED" or
+        manifest.get("attempted_code_count") != 107 or manifest.get("captured_code_count") != 107 or
+        manifest.get("unavailable_code_count") != 0 or manifest.get("no_history_code_count") != 0 or
+        not isinstance(manifest.get("api_get_count"), int) or
+        not 1 <= manifest["api_get_count"] <= 535):
+        raise ValueError("KIS_CAPTURE_NOT_COMPLETE")
     if manifest.get("universe_codes_sha256") != EXPECTED_CODES_SHA256:
         raise ValueError("KIS_UNIVERSE_HASH_INVALID")
     if manifest.get("universe_source_zip_sha256") != EXPECTED_SOURCE_ZIP_SHA256:
