@@ -94,7 +94,7 @@ def collect(stock,start,end,wait=time.sleep):
                        members=values,member_count=100,sha256=digest(values))
         except Exception as exc:
             row.update(stage=stage,error_type=type(exc).__name__)
-            if isinstance(exc,ValueError) and re.fullmatch(r"[A-Z0-9_]+",str(exc)):
+            if isinstance(exc,ValueError) and str(exc) in {"INDEX_NOT_IN_DATED_CATALOG","MEMBER_COUNT_NOT_100","MEMBER_CODE_INVALID","MEMBER_DUPLICATE","MARKET_FRAME_INVALID","MARKET_CODE_INVALID","MEMBER_CLOSE_INVALID","MEMBER_NOT_IN_DATED_KOSPI"}:
                 row["reason"]=str(exc)
         rows.append(row)
     ok=sum(r["status"].startswith("REQUESTED_DATE_RECEIVED") for r in rows)
