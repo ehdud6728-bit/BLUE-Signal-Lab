@@ -240,7 +240,7 @@ test('KIS AI matches require exact stored candle, count and sort before paging',
     // Reproduce the catalog expansion that caused the real CI failure:
     // DOJI becomes a valid recommendation, so all twelve qualify.
     RECENT_RECOMMENDATIONS.push({pattern:'ENV20_LOWER_TOUCH|DOJI',tier:'SHORT_RECOMMENDATION',group:'candle_rankings',positive_return_probability_pct:72});
-    const expanded=await query({ai_only:'1',sort:'recommended'});
+    const expanded=await query({ai_only:'1',sort:'recommended',min_pattern_n:'3'});
     assert.equal(expanded.total,12);assert.equal(expanded.ai_count,12);
     assert.equal(expanded.items.length,10);assert.equal(expanded.items[0].code,'000012');
     assert.equal((await query({q:'000001',ai_only:'1'})).total,1);
