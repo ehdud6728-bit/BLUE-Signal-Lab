@@ -306,10 +306,12 @@ def tests():
                     return Response()
             trace = []
             wrapped = instrument_post_read(FakePost.read, trace)
-            result = wrapped(FakePost(), bld="test", adjStkPrc=2, isuCd="TEST", strtDd="20231201", endDd="20261127")
-            self.assertEqual(result.status_code, 200)
-            self.assertEqual(trace[0]["adjStkPrc"], 2)
-            self.assertEqual(trace[0]["response_sha256"], hashlib.sha256(Response.content).hexdigest())
+            for flag in (1, 2):
+                result = wrapped(FakePost(), bld="test", adjStkPrc=flag, isuCd="TEST", strtDd="20231201", endDd="20261127")
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(trace[-1]["adjStkPrc"], flag)
+                self.assertEqual(trace[-1]["response_sha256"], hashlib.sha256(Response.content).hexdigest())
+            self.assertEqual(len(trace), 2)
             self.assertNotIn("body", trace[0])
             self.assertNotIn("headers", trace[0])
 
