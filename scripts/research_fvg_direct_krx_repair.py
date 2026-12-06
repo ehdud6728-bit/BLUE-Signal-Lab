@@ -45,12 +45,26 @@ def parse(df,task):
             if "거래대금" in row:observed["amount"]=str(row["거래대금"])
             rows.append({**base,"status":"INVALID_PROVIDER_ROW","provider_fields":observed})
     return rows
+def verify_backend(backend):
+    # v1.2.9 dataframe_empty_handler does not use functools.wraps.
+    # Validate the original callable through its named closure; continue to
+    # CALL the decorated backend, never substitute the public stock wrapper.
+    original=inspect.unwrap(backend)
+    if original.__module__=="pykrx.website.comm.util":
+        original=inspect.getclosurevars(original).nonlocals.get("func")
+    need(inspect.isfunction(original),"DIRECT_KRX_BACKEND_NOT_AVAILABLE")
+    need(original.__module__=="pykrx.website.krx.market.wrap" and
+         original.__name__=="get_market_ohlcv_by_date","DIRECT_KRX_BACKEND_NOT_AVAILABLE")
+    need("adjusted" in inspect.signature(original).parameters,"DIRECT_ADJUSTMENT_PARAM_MISSING")
+    src=inspect.getsource(original)
+    need("개별종목시세().fetch" in src and "adjusted = 2 if adjusted else 1" in src,
+         "DIRECT_KRX_BACKEND_SOURCE_CHANGED")
+    return original,src
+
 def collect(backend,wrapper,pause=time.sleep):
-    src=inspect.getsource(backend)
+    original,src=verify_backend(backend)
+    decorator_src=inspect.getsource(backend)
     wrapper_src=inspect.getsource(wrapper)
-    # Refuse fallback to the public adjusted-price wrapper.
-    need(backend.__module__.startswith("pykrx.website.krx"),"DIRECT_KRX_BACKEND_NOT_AVAILABLE")
-    need("adjusted" in inspect.signature(backend).parameters,"DIRECT_ADJUSTMENT_PARAM_MISSING")
     blocks=[]
     for task in TASKS:
         c,kind,a,b,adjusted=task
@@ -66,7 +80,8 @@ def collect(backend,wrapper,pause=time.sleep):
             result.update(status="SOURCE_UNAVAILABLE",error_type=type(e).__name__,rows=[],rows_sha256=digest([]))
         blocks.append(result)
     return {"schema":"BLUE_FVG_DIRECT_KRX_REPAIR_V1","provider":"PYKRX_DIRECT_KRX_BACKEND",
-        "pykrx_version":version("pykrx"),"universe_sha256":U["codes_sha256"],"backend_module":backend.__module__,
+        "pykrx_version":version("pykrx"),"universe_sha256":U["codes_sha256"],"backend_module":original.__module__,"backend_callable_module":backend.__module__,
+        "backend_callable_source":decorator_src,"backend_callable_source_sha256":hashlib.sha256(decorator_src.encode()).hexdigest(),
         "backend_source":src,"backend_source_sha256":hashlib.sha256(src.encode()).hexdigest(),
         "public_wrapper_source":wrapper_src,"public_wrapper_source_sha256":hashlib.sha256(wrapper_src.encode()).hexdigest(),
         "blocks":blocks,"blocks_sha256":digest(blocks),"tasks":len(TASKS),"writes":0,
@@ -96,16 +111,28 @@ def tests():
             self.assertEqual(r["status"],"NO_TRADE");self.assertIsNone(r["close"])
         def test_date_outside_scope(self):
             with self.assertRaisesRegex(ValueError,"DATES"):parse(Frame(["2023-11-30"],[raw]),TASKS[0])
+        def test_reject_non_krx_backend(self):
+            with self.assertRaisesRegex(ValueError,"DIRECT_KRX_BACKEND_NOT_AVAILABLE"):verify_backend(lambda *a,**kw:None)
         def test_no_arbitrary_task(self):
             with self.assertRaisesRegex(ValueError,"SCOPE"):parse(Frame([START],[raw]),("999999","DIRECT_ADJUSTED",START,END,True))
     return 0 if unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(T)).wasSuccessful() else 1
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--test",action="store_true");p.add_argument("--out",default="output/fvg-repair/krx/source.json");a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--test",action="store_true");p.add_argument("--check-backend",action="store_true");p.add_argument("--out",default="output/fvg-repair/krx/source.json");a=p.parse_args()
     if a.test:return tests()
     with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
         from pykrx import stock
         from pykrx.website.krx.market import wrap
-        result=collect(wrap.get_market_ohlcv_by_date,stock.get_market_ohlcv_by_date)
+        if a.check_backend:
+            need(version("pykrx")=="1.2.9","PYKRX_VERSION")
+            original,src=verify_backend(wrap.get_market_ohlcv_by_date)
+            need(wrap.get_market_ohlcv_by_date is not stock.get_market_ohlcv_by_date,"PUBLIC_WRAPPER_REJECTED")
+            need(original.__module__=="pykrx.website.krx.market.wrap","BACKEND_MODULE")
+            need("naver.get_market_ohlcv_by_date" in inspect.getsource(stock.get_market_ohlcv_by_date),"PUBLIC_WRAPPER_SOURCE_CHANGED")
+        else:
+            result=collect(wrap.get_market_ohlcv_by_date,stock.get_market_ohlcv_by_date)
+    if a.check_backend:
+        print("FVG_DIRECT_KRX_BACKEND_OK",original.__module__,hashlib.sha256(src.encode()).hexdigest())
+        return 0
     out=Path(a.out);out.parent.mkdir(parents=True,exist_ok=True);out.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print("FVG_DIRECT_KRX",Counter(b["status"] for b in result["blocks"]),result["blocks_sha256"])
     return 0
