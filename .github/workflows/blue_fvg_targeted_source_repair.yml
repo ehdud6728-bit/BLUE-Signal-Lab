@@ -16,6 +16,7 @@ on:
     paths:
       - 'tools/turso/fvg-final-gate-capture*'
       - 'scripts/research_fvg_direct_krx_repair.py'
+      - 'scripts/research_fvg_krx_adjustment_flag_probe.py'
       - '.github/workflows/blue_fvg_targeted_source_repair.yml'
 permissions:
   contents: read
@@ -38,6 +39,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python scripts/research_fvg_direct_krx_repair.py --test
+      - run: python scripts/research_fvg_krx_adjustment_flag_probe.py --test
       - run: python -m pip install 'pykrx==1.2.9'
       - run: python scripts/research_fvg_direct_krx_repair.py --check-backend
   kis_hybe:
