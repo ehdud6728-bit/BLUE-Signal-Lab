@@ -208,8 +208,8 @@ export async function collectTicker(code, {key,secret,token}, {
   if (!complete) throw new CaptureFailure('KIS_PAGINATION_INCOMPLETE');
   rows.sort((a,b)=>a.date.localeCompare(b.date));
   const traded = rows.filter(r=>r.status==='TRADED');
-  const pre = traded.filter(r=>r.date<SIGNAL_START).length;
-  const post = traded.filter(r=>r.date>SIGNAL_END).length;
+  const pre = traded.filter(r=>compactDate(r.date)<SIGNAL_START).length;
+  const post = traded.filter(r=>compactDate(r.date)>SIGNAL_END).length;
   return {
     rows,pages,
     coverage:{
