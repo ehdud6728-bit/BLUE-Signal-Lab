@@ -1,0 +1,38 @@
+name: FVG targeted KRX OHLCV supplement (READ ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/research_fvg_krx_supplement.py'
+      - '.github/workflows/blue_fvg_krx_supplement.yml'
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/research_fvg_krx_supplement.py --test
+      - name: Read only targeted KRX history
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python -m pip install 'pykrx==1.2.9'
+          python scripts/research_fvg_krx_supplement.py
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        with:
+          name: BLUE_FVG_KRX_SUPPLEMENT
+          path: output/fvg-krx-supplement/source.json
+          if-no-files-found: error
+          retention-days: 14
