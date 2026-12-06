@@ -10,6 +10,7 @@ import hashlib
 import inspect
 import io
 import json
+import os
 import time
 import unittest
 from collections import Counter
@@ -74,6 +75,20 @@ def frame_meta(frame):
     return meta
 
 
+def require_auth(env, session_check):
+    need(bool(env.get("KRX_ID")) and bool(env.get("KRX_PW")), "KRX_CREDENTIALS_MISSING")
+    need(session_check() is not None, "KRX_AUTH_SESSION_UNAVAILABLE")
+
+
+def safe_error(exc):
+    # Never persist provider response bodies, URLs, credentials or cookies.
+    if isinstance(exc, json.JSONDecodeError) or type(exc).__name__ == "JSONDecodeError":
+        return "KRX_RESPONSE_NOT_JSON"
+    if isinstance(exc, ValueError) and str(exc) in {"FRAME", "DATES"}:
+        return str(exc)
+    return "PROVIDER_ERROR_REDACTED"
+
+
 def capture_raw_call(original, code, adjusted):
     """Call the unwrapped KRX function so pykrx's empty-frame decorator cannot hide its exception."""
     stdout, stderr = io.StringIO(), io.StringIO()
@@ -89,20 +104,20 @@ def capture_raw_call(original, code, adjusted):
             "rows_sha256": digest(rows),
             "status_counts": counts,
             **frame_meta(frame),
-            "backend_stdout": stdout.getvalue()[-1000:],
-            "backend_stderr": stderr.getvalue()[-1000:],
+            "backend_stdout_present": bool(stdout.getvalue()),
+            "backend_stderr_present": bool(stderr.getvalue()),
         }
     except Exception as exc:
         return {
             "status": "SOURCE_UNAVAILABLE",
             "error_type": type(exc).__name__,
-            "error_message": str(exc)[:1000],
+            "error_message": safe_error(exc),
             "rows": [],
             "rows_sha256": digest([]),
             "status_counts": {},
             **(frame_meta(frame) if frame is not None else {}),
-            "backend_stdout": stdout.getvalue()[-1000:],
-            "backend_stderr": stderr.getvalue()[-1000:],
+            "backend_stdout_present": bool(stdout.getvalue()),
+            "backend_stderr_present": bool(stderr.getvalue()),
         }
 
 
@@ -159,7 +174,7 @@ def collect(backend, public_wrapper, pause=time.sleep):
             "This is a fixed 15-code flag probe, not a full-universe adjusted-price certification.",
             "KIS adjusted data is a comparison series only; point-in-time adjustment and independent corporate-action validation remain uncertified.",
             "No database writes, signal generation, or FVG performance calculation.",
-            "The raw KRX callable is invoked without pykrx dataframe_empty_handler so provider exceptions and response shape are retained instead of being converted to an empty DataFrame.",
+            "The raw KRX callable is invoked without pykrx dataframe_empty_handler; exception class and sanitized category are retained, never raw provider output or response bodies.",
         ],
     }
 
@@ -215,8 +230,24 @@ def tests():
             result = capture_raw_call(failing_backend, CODES[0], True)
             self.assertEqual(result["status"], "SOURCE_UNAVAILABLE")
             self.assertEqual(result["error_type"], "RuntimeError")
-            self.assertEqual(result["error_message"], "KRX_ENDPOINT_FAILURE")
-            self.assertIn("KRX provider diagnostic", result["backend_stdout"])
+            self.assertEqual(result["error_message"], "PROVIDER_ERROR_REDACTED")
+            self.assertTrue(result["backend_stdout_present"])
+            self.assertNotIn("backend_stdout", result)
+
+        def test_missing_credentials_stops_before_network(self):
+            def unexpected():
+                self.fail("session check must not run without credentials")
+            with self.assertRaisesRegex(ValueError, "KRX_CREDENTIALS_MISSING"):
+                require_auth({}, unexpected)
+
+        def test_failed_auth_rejected(self):
+            with self.assertRaisesRegex(ValueError, "KRX_AUTH_SESSION_UNAVAILABLE"):
+                require_auth({"KRX_ID": "dummy", "KRX_PW": "dummy"}, lambda: None)
+            require_auth({"KRX_ID": "dummy", "KRX_PW": "dummy"}, lambda: object())
+
+        def test_json_error_sanitized(self):
+            exc = json.JSONDecodeError("secret-body", "secret-body", 0)
+            self.assertEqual(safe_error(exc), "KRX_RESPONSE_NOT_JSON")
 
         def test_empty_frame_shape_is_preserved(self):
             class EmptyIndex(list):
@@ -249,6 +280,13 @@ def main():
     if args.test:
         return tests()
 
+    if not args.check_backend:
+        # Before importing pykrx, which initializes its authenticated session.
+        if not os.getenv("KRX_ID") or not os.getenv("KRX_PW"):
+            print("FVG_KRX_FLAG_PROBE_AUTH_FAILED KRX_CREDENTIALS_MISSING")
+            return 1
+
+    auth_failed = False
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         from pykrx import stock
         from pykrx.website.krx.market import wrap
@@ -261,7 +299,17 @@ def main():
         )
         need("adjusted = 2 if adjusted else 1" in source, "ADJUSTMENT_FLAG_MAPPING_CHANGED")
         if not args.check_backend:
-            result = collect(wrap.get_market_ohlcv_by_date, stock.get_market_ohlcv_by_date)
+            from pykrx.website.comm.auth import get_auth_session
+            try:
+                require_auth(os.environ, get_auth_session)
+            except Exception:
+                auth_failed = True
+            if not auth_failed:
+                result = collect(wrap.get_market_ohlcv_by_date, stock.get_market_ohlcv_by_date)
+
+    if auth_failed:
+        print("FVG_KRX_FLAG_PROBE_AUTH_FAILED KRX_AUTH_SESSION_UNAVAILABLE")
+        return 1
 
     if args.check_backend:
         print(

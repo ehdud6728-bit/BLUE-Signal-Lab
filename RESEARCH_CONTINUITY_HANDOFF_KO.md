@@ -796,3 +796,10 @@ R8 동일 공급원 대조: 구성원 종가 5812 일치/88 R8 행 미보유/0 �
 - 다음 검증: 15 mismatch codes를 대상으로 pykrx 1.2.9 direct backend의 adjusted=True/False(실제 adjStkPrc 2/1)를 동일 실행에서 A/B 수집해 flag 적용/역전/무시 여부를 판별. 이 목적의 research-only script/workflow를 PR464로 준비 중. 결과가 KIS raw/adjusted 및 공식 기업행위 근거와 설명 가능해질 때까지 수정주가 기준 확정과 FVG 성과 계산 금지.
 
 - PR464 https://github.com/ehdud6728-bit/BLUE-Signal-Lab/pull/464, head 7cdf43433810d1b4004e5abb17fd40d28dd3cf1c. PR CI: 신규 A/B probe offline_safety success, 기존 targeted repair offline_safety success, BLUE provisional parity success. PR 단계 collect/krx_direct/kis_hybe skipped는 의도된 상태. 실제 30개 A/B KRX 수집은 PR 병합 후 main에서 confirm_fixed_scope=true로 별도 dispatch 필요.
+
+### 2026-12-06 — PR464/465 병합, A/B 조회 실패 원인 진단 및 인증 누락 보완
+- PR464 merge 8e38b2935d2b49f4434a82f4a5d4105c8b00d28e. Run 47650793641은 confirm 조건 미충족으로 collect skipped. Run 47656431228은 30 SOURCE_UNAVAILABLE, FRAME, 실제 수집 0.
+- PR465 merge b9efe0e6ba0cdcd09d68311c33fd0e4c17368672: 원본 callable 직접 진단, 7 tests 통과 및 기존 parity/targeted offline checks 성공. Run 47657087504는 PR CI이며 실제 수집 아님.
+- Run https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/47657520002: offline_safety success, collect failure, artifact 15990239354 실제 ZIP 열기/CRC/blocks SHA 검증 완료. ZIP SHA256 6d04258714eb0339478a44ed6b9ac7ffcff2db2a5114d4b22c19276096b8fd59, blocks SHA256 5339f6635e0e8f06c0a365a935ed50be7ed0379805d10950f16b744881b01149. 30/30 SOURCE_UNAVAILABLE, JSONDecodeError Expecting value: line 1 column 1 (char 0), rows 0, writes 0.
+- 이전 성공 workflow blue_fvg_targeted_source_repair.yml은 KRX_ID/PW 및 KRX_DATA_ID/PW secrets 전달, A/B probe workflow에는 전달 누락. pykrx v1.2.9 공식 auth.py는 KRX_ID/PW로 인증 세션 생성, webio.py는 세션이 없으면 비인증 요청, krxio.py는 응답 JSON 파싱. 인증 누락은 확인된 구성 오류이며 JSONDecodeError의 서버측 정확한 원인/HTTP 상태는 미확정.
+- A/B 수집 단계에만 기존 KRX secrets 매핑을 복원. 자격증명 누락/인증 세션 부재 시 실제 30 task 시작 전 중단, stdout/stderr 원문 및 exception message 원문 대신 존재 여부와 안전한 오류 분류 기록. PR offline 검증은 credentials 없이 유지. 15종목, 30 logical history tasks, 기간/플래그 및 운영 DB/검색식/성과 계산 금지 원칙 유지. 새 CI 및 실제 인증/수집은 미검증. 성공한 기존 119 task 재수집 금지.
