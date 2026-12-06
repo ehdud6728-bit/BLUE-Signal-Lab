@@ -90,13 +90,24 @@ def safe_error(exc):
 
 
 def instrument_post_read(original_read, trace):
-    """Record only safe KRX request fields and response metadata; never bodies or headers."""
+    """Apply the KRX UI checkbox semantics and record only safe request/JSON metadata."""
     def traced(self, **params):
         if "adjStkPrc" not in params:
             return original_read(self, **params)
+
+        # KRX's individual-price-trend screen sends the checkbox only when
+        # adjusted prices are selected. pykrx 1.2.9 sends adjStkPrc=2 but
+        # omits this checkbox, so the radio value alone is not a complete
+        # reproduction of the UI request.
+        if str(params.get("adjStkPrc")) == "2":
+            params["adjStkPrc_check"] = "Y"
+        elif str(params.get("adjStkPrc")) == "1":
+            params.pop("adjStkPrc_check", None)
+
         entry = {
             "bld": params.get("bld"),
             "adjStkPrc": params.get("adjStkPrc"),
+            "adjStkPrc_check": params.get("adjStkPrc_check"),
             "isuCd": params.get("isuCd"),
             "strtDd": params.get("strtDd"),
             "endDd": params.get("endDd"),
@@ -111,6 +122,34 @@ def instrument_post_read(original_read, trace):
                 response_bytes=len(body) if body is not None else None,
                 response_sha256=hashlib.sha256(body).hexdigest() if isinstance(body, bytes) else None,
             )
+
+            # Do not retain the response body. A canonical JSON digest and
+            # per-field digests reveal whether differences are in the data
+            # payload or only in transport/outer-response metadata.
+            try:
+                payload = response.json()
+                output = payload.get("output") if isinstance(payload, dict) else None
+                if isinstance(output, list):
+                    rows = [row for row in output if isinstance(row, dict)]
+                    keys = sorted({key for row in rows for key in row})
+                    entry.update(
+                        response_json_status="OK",
+                        response_json_top_keys=sorted(payload.keys()),
+                        output_rows=len(output),
+                        output_keys=keys,
+                        output_sha256=digest(output),
+                        output_field_sha256={
+                            key: digest([row.get(key) for row in rows])
+                            for key in keys
+                        },
+                    )
+                else:
+                    entry.update(
+                        response_json_status="OUTPUT_NOT_LIST",
+                        response_json_top_keys=sorted(payload.keys()) if isinstance(payload, dict) else [],
+                    )
+            except Exception as exc:
+                entry["response_json_status"] = type(exc).__name__
             return response
         except Exception as exc:
             entry["error_type"] = type(exc).__name__
@@ -172,6 +211,8 @@ def collect(backend, public_wrapper, pause=time.sleep):
                 "end": END,
                 "adjusted": adjusted,
                 "adjStkPrc_expected": 2 if adjusted else 1,
+                "adjStkPrc_check_expected": "Y" if adjusted else None,
+                "request_form_strategy": "KRX_UI_CHECKBOX_ON" if adjusted else "KRX_UI_CHECKBOX_OMITTED",
                 "backend_invocation": "UNWRAPPED_DIRECT_KRX",
             }
             try:
@@ -179,8 +220,15 @@ def collect(backend, public_wrapper, pause=time.sleep):
                 block.update(capture_raw_call(original, code, adjusted))
                 block["http_requests"] = request_trace[trace_start:]
                 expected = 2 if adjusted else 1
-                observed = [item.get("adjStkPrc") for item in block["http_requests"]]
-                block["request_flag_verified"] = bool(observed) and all(str(x) == str(expected) for x in observed)
+                expected_check = "Y" if adjusted else None
+                observed = [
+                    (item.get("adjStkPrc"), item.get("adjStkPrc_check"))
+                    for item in block["http_requests"]
+                ]
+                block["request_flag_verified"] = bool(observed) and all(
+                    str(flag) == str(expected) and check == expected_check
+                    for flag, check in observed
+                )
                 need(block["request_flag_verified"], "ADJ_STK_PRC_REQUEST_NOT_CAPTURED")
             except Exception as exc:
                 block["http_requests"] = request_trace[trace_start:]
@@ -198,7 +246,11 @@ def collect(backend, public_wrapper, pause=time.sleep):
         Post.read = original_post_read
 
     return {
-        "schema": "BLUE_FVG_KRX_ADJUSTMENT_FLAG_PROBE_V2",
+        "schema": "BLUE_FVG_KRX_ADJUSTMENT_FLAG_PROBE_V3",
+        "request_form_strategy": "adjusted=True sends adjStkPrc_check=Y plus adjStkPrc=2; adjusted=False sends adjStkPrc=1 with the checkbox omitted",
+        "http_request_adjStkPrc_check_counts": dict(
+            Counter("Y" if x.get("adjStkPrc_check") == "Y" else "OMITTED" for x in request_trace)
+        ),
         "provider": "PYKRX_DIRECT_KRX_BACKEND",
         "pykrx_version": version("pykrx"),
         "probe_codes": CODES,
@@ -225,7 +277,8 @@ def collect(backend, public_wrapper, pause=time.sleep):
             "KIS adjusted data is a comparison series only; point-in-time adjustment and independent corporate-action validation remain uncertified.",
             "No database writes, signal generation, or FVG performance calculation.",
             "The raw KRX callable is invoked without pykrx dataframe_empty_handler; exception class and sanitized category are retained, never raw provider output or response bodies.",
-            "Runtime KRX POST trace stores only bld, adjStkPrc, isin, date range, HTTP status, content type, response byte count and response SHA-256; no response body, headers or credentials are stored.",
+            "Runtime KRX POST trace stores only safe form fields, HTTP metadata, response hashes, JSON output keys and per-field hashes; no response body, headers or credentials are stored.",
+            "This probe adds the KRX UI checkbox parameter for adjusted=True; a changed result would diagnose the missing checkbox in the pykrx direct backend path, not certify the public pykrx stock wrapper or all KRX history.",
         ],
     }
 
@@ -296,21 +349,34 @@ def tests():
                 require_auth({"KRX_ID": "dummy", "KRX_PW": "dummy"}, lambda: None)
             require_auth({"KRX_ID": "dummy", "KRX_PW": "dummy"}, lambda: object())
 
-        def test_post_trace_records_flag_and_response_hash_without_body(self):
+        def test_post_trace_records_checkbox_and_json_field_hashes_without_body(self):
             class Response:
                 status_code = 200
                 headers = {"Content-Type": "application/json"}
-                content = b'{"output":[]}'
+                content = b'{"output":[{"TRD_DD":"20261127","TDD_CLSPRC":"100"}]}'
+                def json(self):
+                    return {"output": [{"TRD_DD": "20261127", "TDD_CLSPRC": "100"}]}
             class FakePost:
+                def __init__(self):
+                    self.seen = []
                 def read(self, **params):
+                    self.seen.append(dict(params))
                     return Response()
             trace = []
             wrapped = instrument_post_read(FakePost.read, trace)
+            fake = FakePost()
             for flag in (1, 2):
-                result = wrapped(FakePost(), bld="test", adjStkPrc=flag, isuCd="TEST", strtDd="20231201", endDd="20261127")
+                result = wrapped(fake, bld="test", adjStkPrc=flag, isuCd="TEST", strtDd="20231201", endDd="20261127")
                 self.assertEqual(result.status_code, 200)
                 self.assertEqual(trace[-1]["adjStkPrc"], flag)
                 self.assertEqual(trace[-1]["response_sha256"], hashlib.sha256(Response.content).hexdigest())
+                self.assertEqual(trace[-1]["response_json_status"], "OK")
+                self.assertEqual(trace[-1]["output_rows"], 1)
+                self.assertIn("TDD_CLSPRC", trace[-1]["output_field_sha256"])
+            self.assertNotIn("adjStkPrc_check", fake.seen[0])
+            self.assertEqual(fake.seen[1]["adjStkPrc_check"], "Y")
+            self.assertIsNone(trace[0]["adjStkPrc_check"])
+            self.assertEqual(trace[1]["adjStkPrc_check"], "Y")
             self.assertEqual(len(trace), 2)
             self.assertNotIn("body", trace[0])
             self.assertNotIn("headers", trace[0])
