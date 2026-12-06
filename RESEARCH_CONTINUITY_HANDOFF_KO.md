@@ -817,3 +817,13 @@ R8 동일 공급원 대조: 구성원 종가 5812 일치/88 R8 행 미보유/0 �
 - 이 가격 조정 기준 blocker가 해소되기 전까지 FVG 성과/신호 계산, 운영 DB 반영, 가격 기준 변경 금지. 기존 119 task 재수집 금지.
 
 - PR467 CI run https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/47680372123 success: offline_safety success, 11 unit tests pass, pinned pykrx 1.2.9 direct backend check success; collect skipped intentionally (PR CI에서 실제 KRX 수집 금지). PR 상태 open, mergeable=true. 실제 POST trace/응답 SHA 검증은 PR merge 후 main 수동 dispatch 전까지 미실행.
+
+
+### 2026-12-07 — PR467 병합 및 실제 KRX POST 추적 준비 완료
+- PR467 https://github.com/ehdud6728-bit/BLUE-Signal-Lab/pull/467 merged=true, merge commit df0ad6b70f6e4c8854d2581501e5608e77e74d9c. 이전 기록의 "PR 상태 open"은 병합 전 상태이며 본 기록으로 갱신.
+- PR CI run 47680464695: offline_safety success, collect skipped(의도된 동작). 로그에서 11개 unit tests 모두 통과, pykrx==1.2.9 direct KRX backend check success. 병렬 PR checks 47680464746 및 47680464721도 success; 해당 research-only 수집 job들은 skipped.
+- pykrx v1.2.9 원본 소스 재확인: wrap.get_market_ohlcv_by_date는 adjusted=True/False를 2/1로 변환; core.py의 개별종목시세.fetch가 adjStkPrc와 함께 KrxWebIo.read 호출; KrxWebIo.read가 bld를 추가하고 730일 단위로 요청을 분할해 super().read 호출; Post.read는 같은 params를 requests Session.post(data=params)로 전달하고 Response 객체를 반환. 따라서 PR467의 Post.read wrapper는 실제 requests POST에 전달되는 data 파라미터 dict 및 HTTP Response metadata를 기록하는 위치임. raw encoded wire bytes를 별도로 저장하는 것은 아니며, 개인정보/응답 본문을 수집하지 않음.
+- main workflow .github/workflows/blue_fvg_adjustment_flag_probe.yml의 수동 실행 조건: workflow_dispatch, branch main, confirm_fixed_scope=true, repository 고정. 실제 collect는 PR CI에서 실행하지 않음.
+- 다음 단계: GitHub Actions UI에서 FVG KRX adjustment flag A-B probe (RESEARCH ONLY)를 main 브랜치로 수동 dispatch하고 confirm_fixed_scope=true 선택. 실행 후 30 blocks 모두 request_flag_verified=true인지 확인, POST flag 분포가 1/2 각각 존재하는지, HTTP status/content-type/response bytes 및 A/B response SHA256를 비교. 각 종목은 pykrx 730일 분할 호출 수가 반영되므로 HTTP request count는 30보다 많을 수 있음.
+- 현재 GitHub connector에는 workflow_dispatch 생성/실행 액션이 노출되지 않아 이 채팅 세션에서 새 workflow_dispatch를 직접 생성할 수 없음. 사용자가 Actions UI에서 수동 실행한 뒤 run URL을 전달하면 즉시 artifact 다운로드·CRC/SHA·요청 trace·응답 해시·원시 rows를 재검증할 것.
+- 실제 POST trace 및 A/B response body SHA 결과는 아직 미수집. 가격조정 기준 blocker 유지. FVG 성과 계산/운영 DB 쓰기/기존 119 task 재수집 금지.
