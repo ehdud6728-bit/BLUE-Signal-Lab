@@ -57,6 +57,55 @@ def parse_frame(df, code):
     return rows
 
 
+def frame_meta(frame):
+    meta = {}
+    try:
+        meta["frame_columns"] = [str(column) for column in frame.columns]
+    except Exception:
+        pass
+    try:
+        meta["frame_shape"] = list(frame.shape)
+    except Exception:
+        pass
+    try:
+        meta["frame_index_unique"] = bool(frame.index.is_unique)
+    except Exception:
+        pass
+    return meta
+
+
+def capture_raw_call(original, code, adjusted):
+    """Call the unwrapped KRX function so pykrx's empty-frame decorator cannot hide its exception."""
+    stdout, stderr = io.StringIO(), io.StringIO()
+    frame = None
+    try:
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            frame = original(stamp(START), stamp(END), code, adjusted=adjusted)
+        rows = parse_frame(frame, code)
+        counts = dict(Counter(row["status"] for row in rows))
+        return {
+            "status": "CAPTURED_REVIEW_REQUIRED" if counts.get("INVALID_PROVIDER_ROW") else "CAPTURED",
+            "rows": rows,
+            "rows_sha256": digest(rows),
+            "status_counts": counts,
+            **frame_meta(frame),
+            "backend_stdout": stdout.getvalue()[-1000:],
+            "backend_stderr": stderr.getvalue()[-1000:],
+        }
+    except Exception as exc:
+        return {
+            "status": "SOURCE_UNAVAILABLE",
+            "error_type": type(exc).__name__,
+            "error_message": str(exc)[:1000],
+            "rows": [],
+            "rows_sha256": digest([]),
+            "status_counts": {},
+            **(frame_meta(frame) if frame is not None else {}),
+            "backend_stdout": stdout.getvalue()[-1000:],
+            "backend_stderr": stderr.getvalue()[-1000:],
+        }
+
+
 def collect(backend, public_wrapper, pause=time.sleep):
     original, backend_source = verify_backend(backend)
     callable_source = inspect.getsource(backend)
@@ -70,23 +119,16 @@ def collect(backend, public_wrapper, pause=time.sleep):
             "end": END,
             "adjusted": adjusted,
             "adjStkPrc_expected": 2 if adjusted else 1,
+            "backend_invocation": "UNWRAPPED_DIRECT_KRX",
         }
         try:
             pause(1.2)
-            frame = backend(stamp(START), stamp(END), code, adjusted=adjusted)
-            rows = parse_frame(frame, code)
-            counts = dict(Counter(row["status"] for row in rows))
-            block.update(
-                status="CAPTURED_REVIEW_REQUIRED" if counts.get("INVALID_PROVIDER_ROW") else "CAPTURED",
-                rows=rows,
-                rows_sha256=digest(rows),
-                status_counts=counts,
-            )
+            block.update(capture_raw_call(original, code, adjusted))
         except Exception as exc:
             block.update(
-                status="SOURCE_UNAVAILABLE",
+                status="PROBE_INTERNAL_ERROR",
                 error_type=type(exc).__name__,
-                error_message=str(exc)[:500],
+                error_message=str(exc)[:1000],
                 rows=[],
                 rows_sha256=digest([]),
                 status_counts={},
@@ -107,6 +149,7 @@ def collect(backend, public_wrapper, pause=time.sleep):
         "backend_callable_source_sha256": hashlib.sha256(callable_source.encode()).hexdigest(),
         "public_wrapper_source": public_source,
         "public_wrapper_source_sha256": hashlib.sha256(public_source.encode()).hexdigest(),
+        "backend_invocation": "UNWRAPPED_DIRECT_KRX",
         "blocks": blocks,
         "blocks_sha256": digest(blocks),
         "tasks": len(TASKS),
@@ -116,9 +159,9 @@ def collect(backend, public_wrapper, pause=time.sleep):
             "This is a fixed 15-code flag probe, not a full-universe adjusted-price certification.",
             "KIS adjusted data is a comparison series only; point-in-time adjustment and independent corporate-action validation remain uncertified.",
             "No database writes, signal generation, or FVG performance calculation.",
+            "The raw KRX callable is invoked without pykrx dataframe_empty_handler so provider exceptions and response shape are retained instead of being converted to an empty DataFrame.",
         ],
     }
-
 
 def tests():
     class Index(list):
@@ -164,6 +207,31 @@ def tests():
         def test_reject_out_of_scope_date(self):
             with self.assertRaisesRegex(ValueError, "DATES"):
                 parse_frame(Frame(["2023-11-30"], [good]), CODES[0])
+
+        def test_raw_exception_is_preserved(self):
+            def failing_backend(*args, **kwargs):
+                print("KRX provider diagnostic")
+                raise RuntimeError("KRX_ENDPOINT_FAILURE")
+            result = capture_raw_call(failing_backend, CODES[0], True)
+            self.assertEqual(result["status"], "SOURCE_UNAVAILABLE")
+            self.assertEqual(result["error_type"], "RuntimeError")
+            self.assertEqual(result["error_message"], "KRX_ENDPOINT_FAILURE")
+            self.assertIn("KRX provider diagnostic", result["backend_stdout"])
+
+        def test_empty_frame_shape_is_preserved(self):
+            class EmptyIndex(list):
+                @property
+                def is_unique(self):
+                    return True
+            class EmptyFrame:
+                columns = []
+                shape = (0, 0)
+                index = EmptyIndex()
+            result = capture_raw_call(lambda *args, **kwargs: EmptyFrame(), CODES[0], False)
+            self.assertEqual(result["status"], "SOURCE_UNAVAILABLE")
+            self.assertEqual(result["error_message"], "FRAME")
+            self.assertEqual(result["frame_shape"], [0, 0])
+            self.assertEqual(result["frame_columns"], [])
 
     result = unittest.TextTestRunner(verbosity=2).run(
         unittest.defaultTestLoader.loadTestsFromTestCase(T)
