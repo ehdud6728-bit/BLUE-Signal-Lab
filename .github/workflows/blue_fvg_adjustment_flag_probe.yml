@@ -1,0 +1,66 @@
+name: FVG KRX adjustment flag A-B probe (RESEARCH ONLY)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_fixed_scope:
+        description: "Run 15 fixed codes with both direct KRX adjusted flags; research only, no DB writes"
+        required: true
+        default: false
+        type: boolean
+  pull_request:
+    paths:
+      - "scripts/research_fvg_krx_adjustment_flag_probe.py"
+      - "scripts/research_fvg_direct_krx_repair.py"
+      - "scripts/research_fvg_krx_supplement.py"
+      - ".github/workflows/blue_fvg_adjustment_flag_probe.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blue-fvg-adjustment-flag-probe
+  cancel-in-progress: false
+
+jobs:
+  offline_safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Probe unit tests
+        run: python scripts/research_fvg_krx_adjustment_flag_probe.py --test
+      - name: Install pinned pykrx
+        run: python -m pip install "pykrx==1.2.9"
+      - name: Verify direct KRX backend and flag mapping
+        run: python scripts/research_fvg_krx_adjustment_flag_probe.py --check-backend
+
+  collect:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_fixed_scope && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: offline_safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned pykrx
+        run: python -m pip install "pykrx==1.2.9"
+      - name: Capture both KRX adjustment flags for the fixed 15-code cohort
+        run: python scripts/research_fvg_krx_adjustment_flag_probe.py --out output/fvg-adjustment-flag-probe/source.json
+      - name: Upload research-only source artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_FVG_KRX_ADJUSTMENT_FLAG_PROBE_${{ github.run_id }}
+          path: output/fvg-adjustment-flag-probe/source.json
+          if-no-files-found: error
+          retention-days: 14
