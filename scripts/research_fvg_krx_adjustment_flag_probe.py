@@ -84,7 +84,7 @@ def safe_error(exc):
     # Never persist provider response bodies, URLs, credentials or cookies.
     if isinstance(exc, json.JSONDecodeError) or type(exc).__name__ == "JSONDecodeError":
         return "KRX_RESPONSE_NOT_JSON"
-    if isinstance(exc, ValueError) and str(exc) in {"FRAME", "DATES"}:
+    if isinstance(exc, ValueError) and str(exc) in {"FRAME", "DATES", "ADJ_STK_PRC_REQUEST_NOT_CAPTURED"}:
         return str(exc)
     return "PROVIDER_ERROR_REDACTED"
 
@@ -163,37 +163,37 @@ def collect(backend, public_wrapper, pause=time.sleep):
     Post.read = instrument_post_read(original_post_read, request_trace)
     blocks = []
     try:
-      for code, adjusted in TASKS:
-        trace_start = len(request_trace)
-        block = {
-            "code": code,
-            "kind": "DIRECT_ADJUSTED_FLAG_TRUE" if adjusted else "DIRECT_ADJUSTED_FLAG_FALSE",
-            "start": START,
-            "end": END,
-            "adjusted": adjusted,
-            "adjStkPrc_expected": 2 if adjusted else 1,
-            "backend_invocation": "UNWRAPPED_DIRECT_KRX",
-        }
-        try:
-            pause(1.2)
-            block.update(capture_raw_call(original, code, adjusted))
-            block["http_requests"] = request_trace[trace_start:]
-            expected = 2 if adjusted else 1
-            observed = [item.get("adjStkPrc") for item in block["http_requests"]]
-            block["request_flag_verified"] = bool(observed) and all(str(x) == str(expected) for x in observed)
-            need(block["request_flag_verified"], "ADJ_STK_PRC_REQUEST_NOT_CAPTURED")
-        except Exception as exc:
-            block["http_requests"] = request_trace[trace_start:]
-            block["request_flag_verified"] = False
-            block.update(
-                status="PROBE_INTERNAL_ERROR",
-                error_type=type(exc).__name__,
-                error_message=str(exc)[:1000],
-                rows=[],
-                rows_sha256=digest([]),
-                status_counts={},
-            )
-        blocks.append(block)
+        for code, adjusted in TASKS:
+            trace_start = len(request_trace)
+            block = {
+                "code": code,
+                "kind": "DIRECT_ADJUSTED_FLAG_TRUE" if adjusted else "DIRECT_ADJUSTED_FLAG_FALSE",
+                "start": START,
+                "end": END,
+                "adjusted": adjusted,
+                "adjStkPrc_expected": 2 if adjusted else 1,
+                "backend_invocation": "UNWRAPPED_DIRECT_KRX",
+            }
+            try:
+                pause(1.2)
+                block.update(capture_raw_call(original, code, adjusted))
+                block["http_requests"] = request_trace[trace_start:]
+                expected = 2 if adjusted else 1
+                observed = [item.get("adjStkPrc") for item in block["http_requests"]]
+                block["request_flag_verified"] = bool(observed) and all(str(x) == str(expected) for x in observed)
+                need(block["request_flag_verified"], "ADJ_STK_PRC_REQUEST_NOT_CAPTURED")
+            except Exception as exc:
+                block["http_requests"] = request_trace[trace_start:]
+                block["request_flag_verified"] = False
+                block.update(
+                    status="PROBE_INTERNAL_ERROR",
+                    error_type=type(exc).__name__,
+                    error_message=safe_error(exc),
+                    rows=[],
+                    rows_sha256=digest([]),
+                    status_counts={},
+                )
+            blocks.append(block)
     finally:
         Post.read = original_post_read
 
