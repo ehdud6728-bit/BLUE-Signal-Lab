@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_fixed_scope:
-        description: "Run 15 fixed codes with both direct KRX adjusted flags; research only, no DB writes"
+        description: "Run 15 fixed codes with both direct KRX flags; capture safe POST params and response hashes only; no DB writes"
         required: true
         default: false
         type: boolean
@@ -54,7 +54,7 @@ jobs:
           python-version: "3.12"
       - name: Install pinned pykrx
         run: python -m pip install "pykrx==1.2.9"
-      - name: Capture both KRX adjustment flags for the fixed 15-code cohort
+      - name: Capture both KRX adjustment flags and safe POST trace for the fixed 15-code cohort
         env:
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
