@@ -15,6 +15,8 @@ export const TASKS=Object.freeze([
  ...C.map(code=>({code,kind:'ADJUSTED',flag:'0',start:START,end:END,pages:8}))
 ].map(Object.freeze));
 export const MAX_GETS=TASKS.reduce((n,t)=>n+t.pages,0);
+export const REPAIR_TASKS=Object.freeze(TASKS.filter(t=>t.code==='352820'&&t.kind==='RAW_WARMUP'));
+if(REPAIR_TASKS.length!==1||REPAIR_TASKS[0].pages!==3)throw Error('REPAIR_SCOPE_INVALID');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const isDate=x=>typeof x==='string'&&/^\d{8}$/.test(x)&&!isNaN(Date.parse(x.slice(0,4)+'-'+x.slice(4,6)+'-'+x.slice(6,8)))&&new Date(x.slice(0,4)+'-'+x.slice(4,6)+'-'+x.slice(6,8)+'T00:00:00Z').toISOString().slice(0,10).replaceAll('-','')===x;
 const iso=x=>x.slice(0,4)+'-'+x.slice(4,6)+'-'+x.slice(6,8);
@@ -64,9 +66,12 @@ export async function collect(t,getPage){
  fail('PAGINATION_INCOMPLETE');
 }
 const errors=new Set(['STOP_RATE_LIMIT','STOP_AUTH','STOP_GLOBAL_LIMIT','PROVIDER_REJECTED','IDENTITY_MISMATCH','DATE_ORDER_SCOPE','INVALID_OHLC','INVALID_NUMERIC','PAGE_EVIDENCE','PAGE_IDENTITY','PAGINATION_INCOMPLETE','NETWORK_OR_HTTP']);
-export async function capture(out,env=process.env,{getToken,fetchFn=fetch,pause=sleep}={}){
+export async function capture(out,env=process.env,{getToken,fetchFn=fetch,pause=sleep,profile='full'}={}){
+ const selected=profile==='full'?TASKS:profile==='repair'?REPAIR_TASKS:null;
+ if(!selected)fail('OUTSIDE_SCOPE');
+ const maxGets=selected.reduce((n,t)=>n+t.pages,0);
  await mkdir(out,{recursive:true});
- const summary={schema:'BLUE_FVG_FINAL_KIS_CAPTURE_V1',universe_sha256:U.codes_sha256,task_count:TASKS.length,max_gets:MAX_GETS,source_commit:env.GITHUB_SHA??null,source_run_id:env.GITHUB_RUN_ID??null,writes:0,token_issuance:0,orders:0,raw_bodies_saved:false,point_in_time_adjustment_certified:false};
+ const summary={schema:'BLUE_FVG_FINAL_KIS_CAPTURE_V1',universe_sha256:U.codes_sha256,profile,task_count:selected.length,max_gets:maxGets,source_commit:env.GITHUB_SHA??null,source_run_id:env.GITHUB_RUN_ID??null,writes:0,token_issuance:0,orders:0,raw_bodies_saved:false,point_in_time_adjustment_certified:false};
  let calls=0;const rows=[],audit=[];
  try{
   if(env.CONFIRM_FIXED_SCOPE!=='true'||!env.KIS_APP_KEY||!env.KIS_APP_SECRET||!env.TURSO_DATABASE_URL||!env.TURSO_AUTH_TOKEN)fail('SCOPE_OR_SECRETS_UNAVAILABLE');
@@ -74,7 +79,7 @@ export async function capture(out,env=process.env,{getToken,fetchFn=fetch,pause=
   const token=await reader(env,{now:new Date()});
   if(typeof token!=='string'||!token)fail('TOKEN_UNAVAILABLE');
   const gate=async(t,end)=>{
-   if(calls>=MAX_GETS)fail('STOP_GLOBAL_LIMIT');
+   if(calls>=maxGets)fail('STOP_GLOBAL_LIMIT');
    if(calls)await pause(1750);calls++;
    let res,bytes,body;
    try{
@@ -84,10 +89,10 @@ export async function capture(out,env=process.env,{getToken,fetchFn=fetch,pause=
    }catch(e){fail(errors.has(e.message)?e.message:'NETWORK_OR_HTTP')}
    return {rows:parsePage(body,t,end),sha:sha(bytes)};
   };
-  for(const t of TASKS){
+  for(const t of selected){
    try{const r=await collect(t,gate);rows.push(...r.rows);audit.push({...t,status:r.rows.length?'CAPTURED':'NO_HISTORY',rows:r.rows.length,pages:r.pages});}
    catch(e){const reason=errors.has(e.message)?e.message:'UNEXPECTED_TASK_ERROR';if(reason.startsWith('STOP_'))throw Error(reason);audit.push({...t,status:'SOURCE_UNAVAILABLE',reason,rows:0});}
-   console.log('FVG_FINAL_TASK',audit.length+'/'+TASKS.length,t.code,t.kind,audit.at(-1).status);
+   console.log('FVG_FINAL_TASK',audit.length+'/'+selected.length,t.code,t.kind,audit.at(-1).status);
   }
   const data=Buffer.from(rows.map(x=>JSON.stringify(x)).join('\n')+'\n');
   await writeFile(resolve(out,'bars.jsonl'),data);
@@ -98,4 +103,4 @@ export async function capture(out,env=process.env,{getToken,fetchFn=fetch,pause=
  console.log('FVG_FINAL_KIS',summary.status,calls,summary.row_count??0);
  return summary;
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){const s=await capture(process.argv[2]??'output/fvg-final/kis');if(s.status==='FAIL_CLOSED')process.exitCode=2;}
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){const s=await capture(process.argv[2]??'output/fvg-final/kis',process.env,{profile:process.argv[3]??'full'});if(s.status==='FAIL_CLOSED')process.exitCode=2;}
