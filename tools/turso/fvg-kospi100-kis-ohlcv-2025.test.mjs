@@ -245,3 +245,17 @@ test('429 stops the entire capture and no partial price artifact is emitted',asy
     assert.deepEqual(await readdir(dir),['FVG_KOSPI100_KIS_2025_RUN_SUMMARY.json']);
   });
 });
+
+// Dates on either boundary are inside the signal window, not warm-up/follow-up.
+test('coverage counts only actual traded bars strictly outside signal window',async()=>{
+  const code=CODES[0];
+  const rows=[fixture(code,'2024-12-27'),fixture(code,'2024-12-30',0),
+    fixture(code,'2025-01-02'),fixture(code,'2025-12-30'),fixture(code,'2025-12-31'),
+    fixture(code,'2026-01-02'),fixture(code,'2026-01-05',0)].reverse();
+  const got=await collectTicker(code,{key:'k',secret:'s',token:'t'},{pause,
+    getPage:async()=>({rows,responseSha256:sig})});
+  assert.equal(got.coverage.pre_signal_traded_bars,1);
+  assert.equal(got.coverage.post_signal_traded_bars,1);
+  assert.equal(got.coverage.meets_60_pre_signal_bars,false);
+  assert.equal(got.coverage.meets_20_post_signal_bars,false);
+});
