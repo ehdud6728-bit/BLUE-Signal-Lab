@@ -1,0 +1,116 @@
+name: FVG final source gates batch (RESEARCH ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_fixed_scope:
+        description: 'Confirm fixed 110-code adjusted price and missing raw history, maximum 1231 KIS GETs'
+        required: true
+        default: false
+        type: boolean
+  pull_request:
+    paths:
+      - 'research/fvg_final_gates/**'
+      - 'tools/turso/fvg-final-gate-capture*'
+      - 'scripts/research_fvg_final_secondary.py'
+      - 'scripts/research_fvg_final_gpr.py'
+      - '.github/workflows/blue_fvg_final_source_gates.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-fvg-kospi100-kis-ohlcv-2025
+  cancel-in-progress: false
+jobs:
+  offline_safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/turso/fvg-final-gate-capture.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/research_fvg_final_secondary.py --test
+      - run: python -m py_compile scripts/research_fvg_final_gpr.py
+  kis:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_fixed_scope && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: offline_safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing token reader dependencies
+        working-directory: tools/turso
+        run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Capture fixed research-only KIS series
+        env:
+          CONFIRM_FIXED_SCOPE: ${{ inputs.confirm_fixed_scope }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/fvg-final-gate-capture.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_FVG_FINAL_KIS_${{ github.run_id }}
+          path: output/fvg-final/kis/
+          if-no-files-found: error
+          retention-days: 14
+  secondary:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_fixed_scope && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: offline_safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Secondary adjusted series and ETF holdings evidence
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python -m pip install 'pykrx==1.2.9'
+          python scripts/research_fvg_final_secondary.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_FVG_FINAL_SECONDARY_${{ github.run_id }}
+          path: output/fvg-final/secondary/
+          if-no-files-found: error
+          retention-days: 14
+  gpr:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_fixed_scope && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: offline_safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/research_fvg_final_gpr.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_FVG_FINAL_GPR_${{ github.run_id }}
+          path: output/fvg-final/gpr/
+          if-no-files-found: error
+          retention-days: 14
