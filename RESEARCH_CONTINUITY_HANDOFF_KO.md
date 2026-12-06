@@ -794,3 +794,5 @@ R8 동일 공급원 대조: 구성원 종가 5812 일치/88 R8 행 미보유/0 �
 - KIS flag=0 조정 자료도 point-in-time adjustment certified=false, independent corporate-action validation=false. KIS adjusted를 정답으로 간주하지 말고, 현재는 가격 기준 미확정으로 유지. NO_TRADE는 미가격 상태로 보존, 직전 종가/공급원 raw 필드로 채우지 않는다. 신호·수익률·FVG 성과 계산 및 운영 DB 변경 없음.
 - 재현 감사 보고서 Library: /BLUE Signal Lab/2026-12-02 frozen research/BLUE_FVG_DIRECT_KRX_ADJUSTMENT_AUDIT_47645231498.json, SHA256 a0389aaa3b1510c44016aee870d83feb80576e07146d3e81051c3746104abc7a.
 - 다음 검증: 15 mismatch codes를 대상으로 pykrx 1.2.9 direct backend의 adjusted=True/False(실제 adjStkPrc 2/1)를 동일 실행에서 A/B 수집해 flag 적용/역전/무시 여부를 판별. 이 목적의 research-only script/workflow를 PR464로 준비 중. 결과가 KIS raw/adjusted 및 공식 기업행위 근거와 설명 가능해질 때까지 수정주가 기준 확정과 FVG 성과 계산 금지.
+
+- PR464 https://github.com/ehdud6728-bit/BLUE-Signal-Lab/pull/464, head 7cdf43433810d1b4004e5abb17fd40d28dd3cf1c. PR CI: 신규 A/B probe offline_safety success, 기존 targeted repair offline_safety success, BLUE provisional parity success. PR 단계 collect/krx_direct/kis_hybe skipped는 의도된 상태. 실제 30개 A/B KRX 수집은 PR 병합 후 main에서 confirm_fixed_scope=true로 별도 dispatch 필요.
