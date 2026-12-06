@@ -84,9 +84,40 @@ def safe_error(exc):
     # Never persist provider response bodies, URLs, credentials or cookies.
     if isinstance(exc, json.JSONDecodeError) or type(exc).__name__ == "JSONDecodeError":
         return "KRX_RESPONSE_NOT_JSON"
-    if isinstance(exc, ValueError) and str(exc) in {"FRAME", "DATES"}:
+    if isinstance(exc, ValueError) and str(exc) in {"FRAME", "DATES", "ADJ_STK_PRC_REQUEST_NOT_CAPTURED"}:
         return str(exc)
     return "PROVIDER_ERROR_REDACTED"
+
+
+def instrument_post_read(original_read, trace):
+    """Record only safe KRX request fields and response metadata; never bodies or headers."""
+    def traced(self, **params):
+        if "adjStkPrc" not in params:
+            return original_read(self, **params)
+        entry = {
+            "bld": params.get("bld"),
+            "adjStkPrc": params.get("adjStkPrc"),
+            "isuCd": params.get("isuCd"),
+            "strtDd": params.get("strtDd"),
+            "endDd": params.get("endDd"),
+        }
+        try:
+            response = original_read(self, **params)
+            body = getattr(response, "content", b"")
+            headers = getattr(response, "headers", {})
+            entry.update(
+                http_status=getattr(response, "status_code", None),
+                content_type=headers.get("Content-Type") if hasattr(headers, "get") else None,
+                response_bytes=len(body) if body is not None else None,
+                response_sha256=hashlib.sha256(body).hexdigest() if isinstance(body, bytes) else None,
+            )
+            return response
+        except Exception as exc:
+            entry["error_type"] = type(exc).__name__
+            raise
+        finally:
+            trace.append(entry)
+    return traced
 
 
 def capture_raw_call(original, code, adjusted):
@@ -125,33 +156,49 @@ def collect(backend, public_wrapper, pause=time.sleep):
     original, backend_source = verify_backend(backend)
     callable_source = inspect.getsource(backend)
     public_source = inspect.getsource(public_wrapper)
+    from pykrx.website.comm.webio import Post
+
+    request_trace = []
+    original_post_read = Post.read
+    Post.read = instrument_post_read(original_post_read, request_trace)
     blocks = []
-    for code, adjusted in TASKS:
-        block = {
-            "code": code,
-            "kind": "DIRECT_ADJUSTED_FLAG_TRUE" if adjusted else "DIRECT_ADJUSTED_FLAG_FALSE",
-            "start": START,
-            "end": END,
-            "adjusted": adjusted,
-            "adjStkPrc_expected": 2 if adjusted else 1,
-            "backend_invocation": "UNWRAPPED_DIRECT_KRX",
-        }
-        try:
-            pause(1.2)
-            block.update(capture_raw_call(original, code, adjusted))
-        except Exception as exc:
-            block.update(
-                status="PROBE_INTERNAL_ERROR",
-                error_type=type(exc).__name__,
-                error_message=str(exc)[:1000],
-                rows=[],
-                rows_sha256=digest([]),
-                status_counts={},
-            )
-        blocks.append(block)
+    try:
+        for code, adjusted in TASKS:
+            trace_start = len(request_trace)
+            block = {
+                "code": code,
+                "kind": "DIRECT_ADJUSTED_FLAG_TRUE" if adjusted else "DIRECT_ADJUSTED_FLAG_FALSE",
+                "start": START,
+                "end": END,
+                "adjusted": adjusted,
+                "adjStkPrc_expected": 2 if adjusted else 1,
+                "backend_invocation": "UNWRAPPED_DIRECT_KRX",
+            }
+            try:
+                pause(1.2)
+                block.update(capture_raw_call(original, code, adjusted))
+                block["http_requests"] = request_trace[trace_start:]
+                expected = 2 if adjusted else 1
+                observed = [item.get("adjStkPrc") for item in block["http_requests"]]
+                block["request_flag_verified"] = bool(observed) and all(str(x) == str(expected) for x in observed)
+                need(block["request_flag_verified"], "ADJ_STK_PRC_REQUEST_NOT_CAPTURED")
+            except Exception as exc:
+                block["http_requests"] = request_trace[trace_start:]
+                block["request_flag_verified"] = False
+                block.update(
+                    status="PROBE_INTERNAL_ERROR",
+                    error_type=type(exc).__name__,
+                    error_message=safe_error(exc),
+                    rows=[],
+                    rows_sha256=digest([]),
+                    status_counts={},
+                )
+            blocks.append(block)
+    finally:
+        Post.read = original_post_read
 
     return {
-        "schema": "BLUE_FVG_KRX_ADJUSTMENT_FLAG_PROBE_V1",
+        "schema": "BLUE_FVG_KRX_ADJUSTMENT_FLAG_PROBE_V2",
         "provider": "PYKRX_DIRECT_KRX_BACKEND",
         "pykrx_version": version("pykrx"),
         "probe_codes": CODES,
@@ -167,6 +214,9 @@ def collect(backend, public_wrapper, pause=time.sleep):
         "backend_invocation": "UNWRAPPED_DIRECT_KRX",
         "blocks": blocks,
         "blocks_sha256": digest(blocks),
+        "http_request_count": len(request_trace),
+        "http_request_adjStkPrc_counts": dict(Counter(str(x.get("adjStkPrc")) for x in request_trace)),
+        "http_request_trace_sha256": digest(request_trace),
         "tasks": len(TASKS),
         "writes": 0,
         "captured_utc": datetime.now(timezone.utc).isoformat(),
@@ -175,6 +225,7 @@ def collect(backend, public_wrapper, pause=time.sleep):
             "KIS adjusted data is a comparison series only; point-in-time adjustment and independent corporate-action validation remain uncertified.",
             "No database writes, signal generation, or FVG performance calculation.",
             "The raw KRX callable is invoked without pykrx dataframe_empty_handler; exception class and sanitized category are retained, never raw provider output or response bodies.",
+            "Runtime KRX POST trace stores only bld, adjStkPrc, isin, date range, HTTP status, content type, response byte count and response SHA-256; no response body, headers or credentials are stored.",
         ],
     }
 
@@ -244,6 +295,25 @@ def tests():
             with self.assertRaisesRegex(ValueError, "KRX_AUTH_SESSION_UNAVAILABLE"):
                 require_auth({"KRX_ID": "dummy", "KRX_PW": "dummy"}, lambda: None)
             require_auth({"KRX_ID": "dummy", "KRX_PW": "dummy"}, lambda: object())
+
+        def test_post_trace_records_flag_and_response_hash_without_body(self):
+            class Response:
+                status_code = 200
+                headers = {"Content-Type": "application/json"}
+                content = b'{"output":[]}'
+            class FakePost:
+                def read(self, **params):
+                    return Response()
+            trace = []
+            wrapped = instrument_post_read(FakePost.read, trace)
+            for flag in (1, 2):
+                result = wrapped(FakePost(), bld="test", adjStkPrc=flag, isuCd="TEST", strtDd="20231201", endDd="20261127")
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(trace[-1]["adjStkPrc"], flag)
+                self.assertEqual(trace[-1]["response_sha256"], hashlib.sha256(Response.content).hexdigest())
+            self.assertEqual(len(trace), 2)
+            self.assertNotIn("body", trace[0])
+            self.assertNotIn("headers", trace[0])
 
         def test_json_error_sanitized(self):
             exc = json.JSONDecodeError("secret-body", "secret-body", 0)
