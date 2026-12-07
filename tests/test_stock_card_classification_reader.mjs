@@ -217,3 +217,26 @@ test('frozen fourth batch identity digest, dated evidence, held rows and busines
  assert.deepEqual(currentBusinessReference('054620','APS','2026-12-05').labels,['그룹 경영관리','소재·부품 공급']);
  assert.equal(currentBusinessReference('042370','비츠로테크','2026-12-05').reviewedThemes.find(t=>t.label==='전력기기').scope,'SUBSIDIARY');
 });
+
+import {marketStrength,matchingStrength,reportedTheme,reportedMarketTheme} from '../web/src/search-market-strength.ts';
+test('market strength uses only same-day received positive relative and absolute top-three, not search candidates',()=>{
+ const today='2026-12-07',now=Date.parse('2026-12-07T08:00:00Z');
+ const mk=(market,change_pct)=>({market,change_pct,sector_coverage:{status:'COMPLETE_RESPONSE'},sectors:[{code:'0010',name:'강세 지수',change_pct:3,relative_pct:3-change_pct,turnover_share_pct:10},{code:'0011',name:'하락 지수',change_pct:-1,relative_pct:-1-change_pct,turnover_share_pct:5}]});
+ const p={status:'READY',state:'MIXED_OR_INCOMPLETE',receipt_day:today,quote_trade_day:null,observed_at_utc:'2026-12-07T07:30:00Z',markets:[mk('KOSPI',1),mk('KOSDAQ',-2)]};
+ const s=marketStrength(p,today,now);assert.equal(s.rows.length,2);assert.ok(s.rows.every(x=>x.name==='강세 지수'));
+ assert.equal(marketStrength(p,'2026-12-08',now),null);
+ assert.equal(marketStrength({...p,state:'STALE_RECEIPT'},today,now),null);
+ assert.equal(marketStrength({...p,observed_at_utc:'2026-12-07T08:30:00Z'},today,now),null);
+ assert.equal(matchingStrength(s,today,{market:'KOSDAQ',asof:today,industry:null,themes:[{index:'강세 지수',label:'테마'}]})[0].kind,'THEME_INDEX');
+ assert.deepEqual(matchingStrength(s,today,{market:'KOSDAQ',asof:today,industry:null,themes:[{index:'강세',label:'테마'}]}),[]);
+ assert.deepEqual(matchingStrength(s,'2026-12-08',{market:'KOSDAQ',asof:today,industry:'강세 지수',themes:[]}),[]);
+ const q=structuredClone(p);q.markets[0].sectors.push({...q.markets[0].sectors[0],code:'9999'});assert.equal(marketStrength(q,today,now).rows.length,1);
+});
+test('same-day attributed news expires and rejects wrong identity and before-publication time',()=>{
+ const today='2026-12-07',now=Date.parse('2026-12-07T08:00:00Z');
+ assert.ok(reportedTheme('170790','파이오링크',today,now));
+ assert.equal(reportedTheme('170790','다른 종목',today,now),null);
+ assert.equal(reportedTheme('170790','파이오링크','2026-12-08',now),null);
+ assert.equal(reportedMarketTheme(today,Date.parse('2026-12-07T07:19:00Z')),null);
+ assert.ok(reportedMarketTheme(today,now));
+});

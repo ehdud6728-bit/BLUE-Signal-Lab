@@ -1,16 +1,19 @@
 import {stockCardClassification,etfThemeReference} from './stock-card-classification';
 import './stock-card-classification.css';
 import {currentBusinessReference} from './business-theme-reference';
-export default function StockCardClassification({code,name,day,extras}:{code:string;name:string;day:string;extras?:Record<string,unknown>}){
+import {matchingStrength,reportedTheme,type MarketStrength} from './search-market-strength';
+export default function StockCardClassification({code,name,day,extras,strength=null}:{code:string;name:string;day:string;extras?:Record<string,unknown>;strength?:MarketStrength|null}){
  const c=stockCardClassification(code,name,day,extras);
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
  const today=`${parts.year}-${parts.month}-${parts.day}`;
+ const matches=matchingStrength(strength,today,c),news=reportedTheme(code,name,today,Date.now());
  const business=currentBusinessReference(code,name,today),etf=etfThemeReference(code,name,today,extras);
  const tags=[...c.labels.map(label=>({label,key:'index:'+label,event:false})),...(c.event?[{label:c.event.label,key:'event:'+c.event.label,event:true}]:[])];
  return <div className="stock-classification" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
    <div className="stock-classification-line"><span className="stock-classification-industry">{c.industry?c.industry:'업종 미확인'}</span>
    {tags.length===0?<small>시장 테마 미확인</small>:tags.slice(0,3).map(t=><span className={'stock-classification-tag'+(t.event?' stock-classification-event':'')} key={t.key}>{t.label}{t.event?' · 보도':''}</span>)}
    {tags.length>3&&<small>+{tags.length-3}</small>}</div>
+   {(matches.length>0||news)&&<div className="stock-classification-line stock-current-strength"><small>현재 강세 참고</small>{news&&<a className="stock-classification-tag stock-strength-tag" href={news.url} target="_blank" rel="noreferrer">{news.label} · {news.day.slice(5)}</a>}{matches.map(x=><span key={x.market+":"+x.code} className="stock-classification-tag stock-strength-tag" title={`동일명 지수 참고 · 분류 ${x.classificationDay} · 거래일 미확인`}>{x.kind==='THEME_INDEX'?'동일명 테마 지수':'동일명 업종'} {x.label} {x.change>0?"+":""}{x.change.toFixed(2)}%</span>)}</div>}
    {(c.asof||c.event)&&<details><summary>분류 근거{c.asof?' · '+c.asof.slice(5):''}</summary>
    {c.asof&&<small>KRX 업종 · {c.asof} 기준{c.asof!==day?' (이전 자료 참고)':''}. 테마는 일부 지수의 요청일 구성종목이며 과거 편입일 독립 확인 전입니다.</small>}
    {c.themes.map((t,i)=><small key={t.index+':'+i}>{t.label} · {t.index}</small>)}
