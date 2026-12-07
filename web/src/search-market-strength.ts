@@ -25,14 +25,15 @@ export function marketStrength(payload:unknown,today:string,nowMs:number):Market
  return {receiptDay:today,observedAt:p.observed_at_utc,rows,partial};
 }
 export function matchingStrength(snapshot:MarketStrength|null,today:string,classification:{market:string|null;asof:string|null;industry:string|null;themes:{index:string;label:string}[]}){
- if(!snapshot||snapshot.receiptDay!==today||!classification.asof||classification.asof>today)return [];
+ const classificationDay=classification.asof;
+ if(!snapshot||snapshot.receiptDay!==today||!classificationDay||classificationDay>today)return [];
  // Cross-provider names are reference matches only; never infer a business
  // theme from substring, synonym, ETF membership or an unrelated industry.
- return snapshot.rows.flatMap(x=>{
+ return snapshot.rows.flatMap<Strength&{kind:'THEME_INDEX'|'INDUSTRY';label:string;classificationDay:string}>(x=>{
   if(x.market!==classification.market)return [];
   const theme=classification.themes.find(t=>t.index===x.name);
-  if(theme)return [{...x,kind:'THEME_INDEX' as const,label:theme.label,classificationDay:classification.asof}];
-  if(classification.industry===x.name)return [{...x,kind:'INDUSTRY' as const,label:x.name,classificationDay:classification.asof}];
+  if(theme)return [{...x,kind:'THEME_INDEX' as const,label:theme.label,classificationDay}];
+  if(classification.industry===x.name)return [{...x,kind:'INDUSTRY' as const,label:x.name,classificationDay}];
   return [];
  });
 }
