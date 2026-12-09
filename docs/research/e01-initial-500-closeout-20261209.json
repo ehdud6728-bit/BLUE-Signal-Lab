@@ -1,0 +1,93 @@
+{
+  "schema": "BLUE_E01_INITIAL_500_CLOSEOUT_V1",
+  "reviewDay": "2026-12-09",
+  "sourceRun": 47378909523,
+  "batches": [
+    {
+      "batch": 1,
+      "display": 36,
+      "held": 14,
+      "labels": 84
+    },
+    {
+      "batch": 2,
+      "display": 40,
+      "held": 10,
+      "labels": 79
+    },
+    {
+      "batch": 3,
+      "display": 42,
+      "held": 8,
+      "labels": 90
+    },
+    {
+      "batch": 4,
+      "display": 49,
+      "held": 1,
+      "labels": 103
+    },
+    {
+      "batch": 5,
+      "display": 49,
+      "held": 1,
+      "labels": 113
+    },
+    {
+      "batch": 6,
+      "display": 49,
+      "held": 1,
+      "labels": 122
+    },
+    {
+      "batch": 7,
+      "display": 50,
+      "held": 0,
+      "labels": 109
+    },
+    {
+      "batch": 8,
+      "display": 50,
+      "held": 0,
+      "labels": 170
+    },
+    {
+      "batch": 9,
+      "display": 50,
+      "held": 0,
+      "labels": 146
+    },
+    {
+      "batch": 10,
+      "display": 50,
+      "held": 0,
+      "labels": 124
+    }
+  ],
+  "totals": {
+    "reviewed": 500,
+    "display": 465,
+    "held": 35,
+    "labels": 1140
+  },
+  "existingOutsideFrozen": {
+    "companies": 40,
+    "labels": 113
+  },
+  "expectedDictionary": {
+    "companies": 505,
+    "labels": 1253
+  },
+  "validation": [
+    "500 unique frozen codes; batch 1 code/name matches disposition; batches 2–10 code/name/market/order match frozen identity list",
+    "All ten batch counts independently recalculated from records (legacy statuses normalized for counting only)",
+    "Final 50 display rows and 124 links; no collision with 455 existing dictionary codes"
+  ],
+  "limitations": [
+    "Research decision completion does not imply latest amended filings or current business continuity independently verified for all companies.",
+    "35 held rows remain excluded; do not promote without new evidence.",
+    "Batch 10: 48 dated evidence, 2 undated official websites; 기업은행 KIND indexed evidence, direct reopening failed; 동화기업 older filing used.",
+    "Business reference only; not historical theme membership, market leadership, recommendation or return evidence.",
+    "CI, merge and live deployment require separate verification."
+  ]
+}
