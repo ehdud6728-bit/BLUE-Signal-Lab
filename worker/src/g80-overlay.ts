@@ -1,3 +1,4 @@
+import {g80Prior,g80MatchingBars} from '../../web/src/g80-mini-overlay.ts';
 import type {createClient} from '@libsql/client/web';
 type Client=Pick<ReturnType<typeof createClient>,'execute'>;
 type Item={day:string;code:string;close_price:number;extras:Record<string,unknown>};
@@ -24,8 +25,8 @@ export async function attachG80(c:Client,items:Item[]){
  if(!items.length)return;
  for(const x of items){delete x.extras.g80_overlay_v1;x.extras.g80_overlay_status='NOT_COLLECTED'}
  if(!await exists(c))return;
- for(let i=0;i<items.length;i+=20){
-  const chunk=items.slice(i,i+20),by=new Map(chunk.map(x=>[x.day+':'+x.code,x]));
+ for(let i=0;i<items.length;i+=40){
+  const chunk=items.slice(i,i+40),by=new Map(chunk.map(x=>[x.day+':'+x.code,x]));
   const r=await c.execute({sql:`WITH wanted(day,code) AS (VALUES ${chunk.map(()=>'(?,?)').join(',')})
  SELECT o.trade_day,o.code,o.close_price,o.candidate,o.payload_json,o.row_sha256
  FROM wanted w JOIN blue_g80_overlay_v1 o ON o.trade_day=w.day AND o.code=w.code
@@ -35,9 +36,11 @@ export async function attachG80(c:Client,items:Item[]){
    const x=by.get(String(row.trade_day)+':'+String(row.code));if(!x)continue;
    if(x.close_price!==Number(row.close_price)){x.extras.g80_overlay_status='PRICE_BASIS_MISMATCH';continue}
    const raw=String(row.payload_json);if(await digest(raw)!==String(row.row_sha256)){x.extras.g80_overlay_status='HASH_MISMATCH';continue}
-   const p=JSON.parse(raw);
-   if(p.day!==x.day||p.code!==x.code||p.close!==x.close_price||Number(p.candidate)!==Number(row.candidate)||!Array.isArray(p.bars)||p.bars.length!==11){x.extras.g80_overlay_status='INVALID';continue}
+   let p;try{p=JSON.parse(raw)}catch{x.extras.g80_overlay_status='INVALID';continue}
+   if(p.day!==x.day||p.code!==x.code||p.close!==x.close_price||Number(p.candidate)!==Number(row.candidate)||!Array.isArray(p.bars)||p.bars.length!==11||g80MatchingBars(p,x.day,x.close_price,p.bars).length!==11){x.extras.g80_overlay_status='INVALID';continue}
    x.extras.g80_overlay_v1=p;x.extras.g80_overlay_status='READY';
+   const candles=g80Prior(p,x.day,x.close_price,x.extras.observed_discovery_candles_v1);
+   if(candles.length)x.extras.observed_discovery_candles_v1=candles;
   }
  }
 }

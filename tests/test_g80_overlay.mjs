@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {g80MatchingBars} from '../web/src/g80-mini-overlay.ts';
+import {g80MatchingBars,g80Prior} from '../web/src/g80-mini-overlay.ts';
 import {requireG80Scope,G80_FILTER_SQL} from '../worker/src/g80-overlay.ts';
 const bars=Array.from({length:11},(_,i)=>({t:'2026-12-'+String(i+1).padStart(2,'0'),o:100,h:103,l:99,c:101,blue:100,green:98,legacy:110,active:true,ripe:true,short:false,narrow:true,doji:false,quiet:false}));
 const p={day:bars.at(-1).t,close:101,bars};
@@ -22,4 +22,15 @@ test('dry run validates EOD without writing and rejects price mismatch',async()=
  const mock=(close)=>({execute:async q=>({rows:q.sql.includes('ingest_audit')?[{row_count:1,source:'KRX',day_sha256:a.source_day_sha256}]:[{code:'000001',open:100,high:103,low:99,close,volume:1000}]})});
  assert.equal((await saveOverlay(mock(101),overlay,snap,'dry_run')).status,'G80_DRY_RUN_VERIFIED');
  await assert.rejects(saveOverlay(mock(100),overlay,snap,'dry_run'),/G80_EOD_ANCHOR_MISMATCH/);
+});
+
+import {observedCandleWindow} from '../web/src/observed-candles.ts';
+test('G81 uses audited 11-bar overlay if the legacy mini chart only has the discovery bar',()=>{
+ const prior=g80Prior(p,p.day,101,[bars.at(-1)]);
+ assert.equal(prior.length,11);
+ const plot=observedCandleWindow(p.day,101,p.day,prior,undefined);
+ assert.equal(plot.before,9);
+ assert.equal(g80MatchingBars(p,p.day,101,plot.candles).length,10);
+ const conflict={...bars.at(-1),o:102};assert.deepEqual(g80Prior(p,p.day,101,[conflict]),[{t:conflict.t,o:102,h:103,l:99,c:101}]);
+ assert.equal(g80Prior(p,p.day,100,[]).length,0);
 });

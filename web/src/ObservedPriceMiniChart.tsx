@@ -1,4 +1,4 @@
-import {g80MatchingBars} from './g80-mini-overlay.ts';
+import {g80MatchingBars,g80Prior} from './g80-mini-overlay.ts';
 import {useState} from 'react';
 import {miniLineOverlays,type MiniLinePoint,type MiniLineOverlay} from './mini-line-role.mjs';
 import {observedCandleWindow} from './observed-candles';
@@ -10,12 +10,13 @@ const openPosition=(s:NonNullable<MiniLineOverlay['firstOpen']>['position'])=>({
 export default function ObservedPriceMiniChart({data,baseline,today,day,prior,lineSeed,g80,g80Status}:{data?:PriceCompare;baseline?:number|null;today:string;day:string;prior?:unknown;lineSeed?:unknown;g80?:unknown;g80Status?:unknown}){
  const [choice,setChoice]=useState<string|null>(null);
  const path=data?.day===day?data.mini_path:undefined,repeat=data?.day===day?data.repeat_mini_path:undefined;
- const initial=observedCandleWindow(day,baseline,today,prior,path,data,repeat);
+ const verifiedPrior=g80Status==='READY'?g80Prior(g80,day,baseline,prior):prior;
+ const initial=observedCandleWindow(day,baseline,today,verifiedPrior,path,data,repeat);
  const options=initial?miniLineOverlays(lineSeed,initial.candles,day,baseline):[];
  const active=options.find(x=>x.id===choice)||options[0];
- const g80Bars=initial?g80MatchingBars(g80,day,baseline,initial.candles):[];
+ const g80Bars=initial&&g80Status==='READY'?g80MatchingBars(g80,day,baseline,initial.candles):[];
  const g80Lines=g80Bars.flatMap(b=>[{day:b.t,price:b.blue},{day:b.t,price:b.green},{day:b.t,price:b.legacy}]);
- const plot=active||g80Lines.length?observedCandleWindow(day,baseline,today,prior,path,data,repeat,[...(active?.points||[]),...g80Lines]):initial;
+ const plot=active||g80Lines.length?observedCandleWindow(day,baseline,today,verifiedPrior,path,data,repeat,[...(active?.points||[]),...g80Lines]):initial;
  if(!plot)return <small className="observed-candle-empty">발견 전후 확정 일봉 미확보</small>;
  const marker=plot.marker;
  const coords=new Map(plot.candles.map(b=>[b.t,b]));
@@ -30,12 +31,12 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    <label><span>기준선</span><select aria-label="미니차트 기준선 선택" value={active.id} onChange={e=>setChoice(e.target.value)}>{options.map(x=><option key={x.id} value={x.id}>{label(x.id)}{x.role==='RESISTANCE_BREAK'?' · 저항 돌파':''}</option>)}</select></label>
    <strong style={{color:color(active.lastState)}}>{status}</strong>
   </div>}
-  <svg viewBox={`0 0 ${plot.viewWidth} ${g80Points.length?172:144}`} role="img" aria-label={title+' · 발견일 '+day+' · 저장 일봉과 별도 최신 관측'} className="observed-price-plot">
+  <svg viewBox={`0 0 ${plot.viewWidth} ${g80Points.length?172:144}`} role="img" aria-label={title+' · 발견일 '+day+' · 저장 일봉과 별도 최신 관측'} className={'observed-price-plot'+(g80Points.length?' g81-overlay-plot':'')}>
    <line x1="5" x2={plot.viewWidth-5} y1={plot.zeroY} y2={plot.zeroY} stroke="#a4b1c1" strokeDasharray="3 4"/>
    <rect x={plot.discoveryX-plot.bodyWidth} y="13" width={plot.bodyWidth*2} height="92" rx="3" fill="#dce8ff" opacity=".65"/>
    {plot.repeatHits.filter(h=>!h.selected).map(h=><g key={h.day}><title>{h.day} · 검색 {h.index}회차 · {h.price.toLocaleString('ko-KR')}원 · {h.signals.join(', ')}</title><line x1={h.x} x2={h.x} y1="13" y2="105" stroke="#bb8619" strokeDasharray="2 3" opacity=".8"/><circle cx={h.x} cy="8" r="3" fill="#bb8619"/></g>)}
    {linePoints.map((p,i)=>{const prev=linePoints[i-1];return prev&&p.offset===prev.offset+1?<line key={'line-'+p.day} x1={prev.x} x2={p.x} y1={prev.y} y2={p.y} stroke={active?.id.startsWith('BB')?'#e99132':color(p.phase)} strokeWidth="2" strokeDasharray={active?.id.startsWith('BB')||p.phase==='AFTER'?'4 2':undefined}/>:null})}
-   {(['legacy','blue','green'] as const).flatMap((k,i)=>g80Points.map((p,j)=>{const q=g80Points[j-1];return q&&q.offset+1===p.offset?<line key={'g80-'+k+p.t} x1={q.x} x2={p.x} y1={gy(q[k])} y2={gy(p[k])} stroke={['#e99132','#3265d8','#26864b'][i]} strokeWidth="1.8" strokeDasharray={i===2?undefined:'3 3'}/>:null}))}
+   {(['legacy','blue','green'] as const).flatMap((k,i)=>g80Points.map((p,j)=>{const q=g80Points[j-1];return q&&q.offset+1===p.offset?<line key={'g80-'+k+p.t} x1={q.x} x2={p.x} y1={gy(q[k])} y2={gy(p[k])} stroke={['#e99132','#3265d8','#26864b'][i]} strokeWidth="1.8" strokeDasharray={i===2?undefined:'3 3'}/>:<circle key={'g80-point-'+k+p.t} cx={p.x} cy={gy(p[k])} r="1.7" fill={['#e99132','#3265d8','#26864b'][i]}/> }))}
    {plot.candles.map(b=>{const color=b.c>=b.o?'#e34055':'#2671e8';return <g key={b.t}>
     <title>{b.t} · 시 {b.o.toLocaleString('ko-KR')} · 고 {b.h.toLocaleString('ko-KR')} · 저 {b.l.toLocaleString('ko-KR')} · 종 {b.c.toLocaleString('ko-KR')}</title>
     <line x1={b.x} x2={b.x} y1={b.wickTop} y2={b.wickBottom} stroke={color} strokeWidth="1.3"/>

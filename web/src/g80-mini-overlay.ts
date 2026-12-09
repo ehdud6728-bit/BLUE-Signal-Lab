@@ -1,3 +1,4 @@
+import {archivedDiscoveryCandles} from './observed-candles.ts';
 type Candle={t:string;o:number;h:number;l:number;c:number};
 export type G80Bar=Candle&{blue:number;green:number;legacy:number;active:boolean;ripe:boolean;short:boolean;narrow:boolean;doji:boolean;quiet:boolean};
 const pos=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>0;
@@ -12,4 +13,18 @@ export function g80MatchingBars(raw:unknown,day:string,baseline:unknown,candles:
   const c=by.get(b.t);if(c){if(c.o!==b.o||c.h!==b.h||c.l!==b.l||c.c!==b.c)return [];matched.push(b)}
  }
  return matched.some(b=>b.t===day)?matched:[];
+}
+
+/** The full G80 payload was already audited at import and rehashed at read.
+ * It may supply real missing candles, but cannot overwrite conflicting
+ * archive OHLC. No price reconstruction or future bars. */
+export function g80Prior(raw:unknown,day:string,baseline:unknown,prior:unknown){
+ const old=archivedDiscoveryCandles(prior,day,baseline);
+ if(!raw||typeof raw!=='object')return old;
+ const bars=(raw as {bars?:unknown}).bars;
+ if(!Array.isArray(bars)||g80MatchingBars(raw,day,baseline,bars).length!==11)return old;
+ const fresh=archivedDiscoveryCandles(bars,day,baseline);
+ if(fresh.length!==11)return old;
+ if(old.some(b=>!fresh.some(v=>v.t===b.t&&v.o===b.o&&v.h===b.h&&v.l===b.l&&v.c===b.c)))return old;
+ return fresh.length>old.length?fresh:old;
 }
