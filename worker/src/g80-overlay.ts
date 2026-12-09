@@ -10,7 +10,7 @@ async function exists(c:Client){
 // The ordinary result and its pagination remain unchanged. A selected filter
 // is never permitted to silently turn an uncollected day into zero results.
 export async function requireG80Scope(c:Client,days:string[]){
- if(!days.length)return;
+ if(!days.length)throw new G80Missing();
  if(!await exists(c))throw new G80Missing();
  const r=await c.execute({sql:`SELECT a.trade_day,a.row_count,a.candidate_count,a.observed,a.source_day_sha256,a.version,e.row_count AS eod_count,e.day_sha256,
  (SELECT COUNT(*) FROM blue_g80_overlay_v1 o WHERE o.trade_day=a.trade_day) AS actual,
