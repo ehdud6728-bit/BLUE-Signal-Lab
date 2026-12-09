@@ -24,6 +24,12 @@ on:
       - 'tests/test_chart_research_r10.py'
       - 'scripts/market_scan.py'
       - 'scripts/watermelon_research.py'
+      - 'scripts/g82_watermelon_batch.py'
+      - 'tools/turso/g82-stored-eod.mjs'
+      - 'tools/turso/g82-stored-eod.test.mjs'
+      - 'tests/test_g82_batch.py'
+      - '.github/workflows/blue_g82_watermelon_batch.yml'
+      - '.github/workflows/blue_g79_watermelon_research.yml'
       - 'tests/test_watermelon_research.py'
       - 'tools/turso/watermelon-overlay-import.mjs'
       - 'tools/turso/watermelon-research-import.mjs'
@@ -71,11 +77,12 @@ jobs:
           python -m unittest discover -s tests -p 'test_exit_policy_research.py' -v
       - name: Verify unchanged full-market matching and KRX exact-day guards
         run: |
-          python -m pip install --disable-pip-version-check --quiet numpy pandas requests
+          python -m pip install --disable-pip-version-check --quiet numpy pandas requests 'exchange-calendars>=4.5,<5'
           python -m unittest discover -s tests -p 'test_chart_research_r159.py' -v
           python -m unittest discover -s tests -p 'test_chart_research_r10.py' -v
           python -m unittest discover -s tests -p 'test_market_scan.py' -v
           python -m unittest discover -s tests -p 'test_watermelon_research.py' -v
+          python -m unittest discover -s tests -p 'test_g82_batch.py' -v
           python -m unittest discover -s tests -p 'test_market_scan_r11.py' -v
           python -m unittest discover -s tests -p 'test_daily_global_history_scope.py' -v
           python -m unittest discover -s tests -p 'test_turso_history_replay_source.py' -v
@@ -88,7 +95,7 @@ jobs:
         working-directory: tools/turso
         run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Test audited EOD prerequisite, exact close and immutable read-back
-        run: node --test tools/turso/signal-snapshot-import.test.mjs tools/turso/indicator-snapshot-import.test.mjs
+        run: node --test tools/turso/signal-snapshot-import.test.mjs tools/turso/indicator-snapshot-import.test.mjs tools/turso/g82-stored-eod.test.mjs
       - name: Install Collector runtime dependency (no scripts)
         working-directory: collector
         run: npm install --omit=dev --no-audit --no-fund --ignore-scripts --no-package-lock

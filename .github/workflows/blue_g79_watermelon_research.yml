@@ -11,17 +11,13 @@ on:
         type: choice
         options: [dry_run, apply]
         default: dry_run
-  workflow_run:
-    workflows: ["BLUE Turso Daily EOD + Research (NO D1)"]
-    types: [completed]
 permissions:
   contents: read
 concurrency:
-  group: blue-g79-watermelon-research
+  group: blue-turso-eod-research-writer
   cancel-in-progress: false
 jobs:
   research:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule' && github.event.workflow_run.head_branch == github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

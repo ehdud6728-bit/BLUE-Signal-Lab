@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {storedDay} from './g82-stored-eod.mjs';
+const day='2026-12-09',source='KRX_PYKRX_EXACT_DAY_VERIFIED';
+const rows=Array.from({length:1700},(_,i)=>({trade_day:day,code:String(i+1).padStart(6,'0'),market:i<850?'KOSPI':'KOSDAQ',name:'테스트'+i,open:'100',high:'110',low:'90',close:'105',volume:'1000',amount:'105000',source}));
+const hash=createHash('sha256').update(rows.map(r=>JSON.stringify(r)+'\n').join('')).digest('hex');
+const c=(a,r=rows)=>({execute:async q=>({rows:q.sql.includes('ingest_audit')?a:r})});
+test('stored EOD exact original canonical bytes and digest, read only',async()=>{const p=await storedDay(c([{row_count:1700,source,day_sha256:hash}]),day);assert.equal(p.manifest.data_sha256,hash);assert.equal(p.manifest.total_rows,1700)});
+test('missing audit not zero data and corrupted data fails closed',async()=>{assert.equal(await storedDay(c([]),day),null);await assert.rejects(storedDay(c([{row_count:1700,source,day_sha256:hash}],[{...rows[0],close:'106'},...rows.slice(1)]),day),/G82_STORED_EOD_HASH_MISMATCH/)});
