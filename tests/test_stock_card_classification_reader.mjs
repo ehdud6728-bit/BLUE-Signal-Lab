@@ -278,3 +278,19 @@ for(const [batch,digest,display,held,labels] of [[6,'270e31f991b0b23149b5b009415
  }
  });
 }
+
+for(const [batch,digest,display,held,labels] of [[8,'0695b699a74c1cc6913f0ec0c6a80e8b54e7c9368a1dcf8f3cb683a84326506d',50,0,170],[9,'81766fa095f91ae837833834b49aec863a3ed09e5388c99419ea3e53a01b5439',50,0,146]]){
+ test('frozen batch '+batch+' identity, evidence and date boundaries',()=>{
+ const d=JSON.parse(readFileSync(new URL('../docs/research/e01-frozen-batch00'+batch+'-review-20261209.json',import.meta.url),'utf8'));
+ const ids=d.records.map(({code,name,market})=>({code,name,market}));
+ assert.equal(ids.length,50);assert.equal(new Set(ids.map(r=>r.code)).size,50);assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'),digest);
+ assert.equal(d.records.filter(r=>r.status==='DISPLAY').length,display);assert.equal(d.records.filter(r=>r.status==='HOLD').length,held);assert.equal(d.records.reduce((n,r)=>n+r.themes.length,0),labels);
+ for(const r of d.records){
+ assert.equal(currentBusinessReference(r.code,'다른 회사','2026-12-09'),null);assert.deepEqual(stockCardClassification(r.code,r.name,'2026-12-03',{}).labels,[]);
+ if(r.status==='HOLD'){assert.equal(currentBusinessReference(r.code,r.name,'2026-12-09'),null);continue;}
+ const a=currentBusinessReference(r.code,r.name,'2026-12-09');assert.ok(a);assert.equal(a.reviewedOn,r.reviewedOn);assert.deepEqual(a.labels,r.themes.filter(t=>t.relation!=='POTENTIAL').map(t=>t.label));assert.deepEqual(a.reviewedThemes,r.themes);assert.equal(!!a.datedEvidence,r.datedEvidence);
+ const prev=new Date(Date.parse(r.reviewedOn)-86400000).toISOString().slice(0,10);assert.equal(currentBusinessReference(r.code,r.name,prev),null);
+ for(const t of r.themes){assert.match(t.url,/^https:\/\//);assert.ok(t.basis&&t.source);assert.ok(!t.sourceDay||t.sourceDay<=r.reviewedOn);}
+ }
+ });
+}
