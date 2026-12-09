@@ -23,6 +23,10 @@ on:
       - 'tests/test_chart_research_r159.py'
       - 'tests/test_chart_research_r10.py'
       - 'scripts/market_scan.py'
+      - 'scripts/watermelon_research.py'
+      - 'tests/test_watermelon_research.py'
+      - 'tools/turso/watermelon-overlay-import.mjs'
+      - 'tools/turso/watermelon-research-import.mjs'
       - 'scripts/market_scan_r06.py'
       - 'scripts/market_scan_r08_diagnostics.py'
       - 'scripts/market_scan_r11.py'
@@ -71,6 +75,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_chart_research_r159.py' -v
           python -m unittest discover -s tests -p 'test_chart_research_r10.py' -v
           python -m unittest discover -s tests -p 'test_market_scan.py' -v
+          python -m unittest discover -s tests -p 'test_watermelon_research.py' -v
           python -m unittest discover -s tests -p 'test_market_scan_r11.py' -v
           python -m unittest discover -s tests -p 'test_daily_global_history_scope.py' -v
           python -m unittest discover -s tests -p 'test_turso_history_replay_source.py' -v

@@ -6,7 +6,7 @@ from pathlib import Path
 
 VERSION='R1_G79_G75_FROZEN_V1'
 
-def scan(raw, calendar, asof=None):
+def scan(raw, calendar, asof=None, overlay_sink=None):
     cols=['code','date','open','high','low','close','volume']
     d=raw[cols].copy(); d['code']=d.code.astype(str).str.zfill(6); d['date']=pd.to_datetime(d.date).dt.strftime('%Y-%m-%d')
     if asof: d=d[d.date<=asof].copy()
@@ -31,6 +31,10 @@ def scan(raw, calendar, asof=None):
         short=(mb>0)&(bp<=.5*mb); narrow=(mr>0)&(rp<=.7*mr); doji=(H>L)&((C-O).abs()<=.1*(H-L)+1e-10)
         vr=V.rolling(3).mean()/V.shift(3).rolling(20).mean(); green=L>G; red=C>B
         quiet=(short.rolling(3).sum()>=2)&(narrow.rolling(3).sum()>=2)&(vr<=.7); combo=quiet&(green.rolling(3).sum()==3)
+        def bar(k):
+            return dict(t=g.date.iloc[k],o=float(O.iloc[k]),h=float(H.iloc[k]),l=float(L.iloc[k]),c=float(C.iloc[k]),v=float(V.iloc[k]),blue=float(B.iloc[k]),green=float(G.iloc[k]),legacy=float(legacy.iloc[k]),active=bool(green.iloc[k]),ripe=bool(red.iloc[k]),short=bool(short.iloc[k]),narrow=bool(narrow.iloc[k]),doji=bool(doji.iloc[k]),quiet=bool(quiet.iloc[k]))
+        if overlay_sink is not None and asof and g.date.iloc[-1]==asof:
+            overlay_sink.append(dict(code=code,day=asof,close=float(C.iloc[-1]),bars=[bar(k) for k in range(n-11,n)],history_start=g.date.iloc[0]))
         for i in np.flatnonzero(cross.to_numpy()&(np.arange(n)>=224)):
             t=int(g.cal.iloc[i])
             if t-last.get(code,-1000)<40: continue
@@ -40,7 +44,7 @@ def scan(raw, calendar, asof=None):
             j=i+1+int(jj[0])
             if asof and g.date.iloc[j]!=asof: continue
             if not combo.iloc[j]: continue
-            bars=[dict(t=g.date.iloc[k],o=float(O.iloc[k]),h=float(H.iloc[k]),l=float(L.iloc[k]),c=float(C.iloc[k]),v=float(V.iloc[k]),blue=float(B.iloc[k]),green=float(G.iloc[k]),legacy=float(legacy.iloc[k]),active=bool(green.iloc[k]),ripe=bool(red.iloc[k]),short=bool(short.iloc[k]),narrow=bool(narrow.iloc[k]),doji=bool(doji.iloc[k]),quiet=bool(quiet.iloc[k])) for k in range(max(55,j-29),j+1)]
+            bars=[bar(k) for k in range(max(55,j-29),j+1)]
             results.append(dict(code=code,day=g.date.iloc[j],anchor=g.date.iloc[i],close=float(C.iloc[j]),blue=float(B.iloc[j]),green=float(G.iloc[j]),volume_ratio=float(vr.iloc[j]),bars=bars,concrete=None,version=VERSION,history_start=g.date.iloc[0]))
     return results,dict(version=VERSION,observed=int(d.loc[d.date==asof,'code'].nunique()) if asof else int(d.code.nunique()),eligible=eligible,invalid_rows=int((~valid).sum()),history_start=str(d.date.min()),history_end=str(d.date.max()))
 
@@ -56,8 +60,16 @@ def export_research(raw, verified, day, hashes, manifest, out):
     if str(d.date.min().date())!='2024-01-02': raise ValueError('G79_FIXED_HISTORY_START_REQUIRED')
     days=[x for x in manifest['days'] if x['day']==day]
     if len(days)!=1: raise ValueError('G79_AUDIT_DAY_MISSING')
-    rows,audit=scan(d,d.date.unique(),day)
+    overlays=[]
+    rows,audit=scan(d,d.date.unique(),day,overlay_sink=overlays)
     audit.update(day=day,source_sha256_by_year=hashes,source_day_sha256=days[0]['sha256'],source=days[0]['source'],calendar_basis='SOURCE_UNION_NOT_INDEPENDENT_EXCHANGE_CALENDAR',price_basis='UNADJUSTED_RESEARCH',count=len(rows))
     p=Path(out);p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps(dict(day=day,audit=audit,items=rows),ensure_ascii=False,allow_nan=False,separators=(',',':')),encoding='utf-8')
+    candidate_codes={r['code'] for r in rows}
+    overlays.sort(key=lambda x:x['code'])
+    if len(overlays)!=audit['eligible'] or len({x['code'] for x in overlays})!=len(overlays) or not candidate_codes.issubset({x['code'] for x in overlays}):
+        raise ValueError('G80_OVERLAY_SCOPE_MISMATCH')
+    for x in overlays: x['candidate']=x['code'] in candidate_codes
+    p.with_name('overlay.json').write_text(json.dumps(dict(version='G80_OVERLAY_V1',day=day,audit=audit,rows=overlays),ensure_ascii=False,allow_nan=False,separators=(',',':')),encoding='utf-8')
+    print('G80_OVERLAY_READY',day,len(overlays),len(candidate_codes))
     print('G79_RESEARCH_READY',day,len(rows),audit['eligible'],audit['observed'])

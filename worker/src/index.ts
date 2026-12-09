@@ -1,3 +1,4 @@
+import {G80Missing} from './g80-overlay.ts';
 import {watermelonResearch,InvalidWatermelonQuery} from './watermelon-research';
 import { handleAi, getCachedAi } from './ai';
 import { liveQuotes } from './live';
@@ -222,6 +223,7 @@ export default {
       if(p==='/api/research/search'&&request.method==='GET'){
         try{return respond(await tursoResearchSearch(env,u.searchParams,undefined,true));}
         catch(e){if(e instanceof InvalidResearchQuery)return respond({error:e.message},400);
+          if(e instanceof G80Missing)return respond({error:e.message},409);
           return respond({error:'TURSO_RESEARCH_UNAVAILABLE',fallback:'D1'},503);}
       }
       if(p==='/api/research/chart'&&request.method==='GET'){
