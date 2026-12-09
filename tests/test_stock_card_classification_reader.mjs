@@ -48,8 +48,11 @@ test('reported theme is separate from KRX, identity-checked and not backdated',(
 });
 
 import {currentBusinessReference,BUSINESS_REFERENCES} from '../web/src/business-theme-reference.ts';
+// Fixed audited totals after E01 batches 8 and 9; batch-specific identity and evidence tests remain independent.
+const EXPECTED_BUSINESS_REFERENCE_COUNT=455;
+const EXPECTED_BUSINESS_LABEL_COUNT=1129;
 test('reviewed business references are identity checked, bounded and separate from historical themes',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,355);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,EXPECTED_BUSINESS_REFERENCE_COUNT);
  assert.deepEqual(currentBusinessReference('195870','해성디에스','2026-12-04').labels,['반도체 패키징','리드프레임','패키지 기판']);
  assert.equal(currentBusinessReference('195870','다른 회사','2026-12-04'),null);
  assert.equal(currentBusinessReference('195870','해성디에스','2026-12-03'),null);
@@ -57,7 +60,7 @@ test('reviewed business references are identity checked, bounded and separate fr
  assert.equal(currentBusinessReference('195870','해성디에스','2027-07-04').reviewDue,true);
  assert.equal(currentBusinessReference('195870','해성디에스','2026-02-30'),null);
  assert.deepEqual(stockCardClassification('195870','해성디에스','2026-12-03',{}).labels,[]);
- for(const [code,r] of Object.entries(BUSINESS_REFERENCES)){assert.match(code,/^[0-9]{6}$/);assert.match(r.url,/^https:\/\//);assert.equal(new Set(r.labels).size,r.labels.length);}
+ for(const [code,r] of Object.entries(BUSINESS_REFERENCES)){assert.match(code,/^[0-9A-Z]{6}$/);assert.match(r.url,/^https:\/\//);assert.equal(new Set(r.labels).size,r.labels.length);}
 });
 
 test('ETF references are separate, audited, fresh, hashed and identity checked',async()=>{
@@ -79,15 +82,15 @@ test('ETF references are separate, audited, fresh, hashed and identity checked',
 });
 
  test('business dictionary batch preserves known identities and cited evidence',()=>{
- const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),813);
+ const a=BUSINESS_REFERENCES;assert.equal(Object.values(a).reduce((n,x)=>n+x.labels.length,0),EXPECTED_BUSINESS_LABEL_COUNT);
  assert.deepEqual(currentBusinessReference('079550','LIG디펜스앤에어로스페이스','2026-12-04').labels,['방산','유도무기','감시정찰']);
  assert.equal(currentBusinessReference('079550','LIG넥스원','2026-12-04'),null);
  assert.ok(a['034020'].relatedUrls.length>=2);assert.equal(currentBusinessReference('034020','다른 회사','2026-12-04'),null);
- for(const [c,r] of Object.entries(a)){assert.ok(r.basis&&r.name&&r.source&&r.labels.length);assert.ok(!r.sourceDay||r.sourceDay<='2026-12-04');assert.equal(new Set(r.labels).size,r.labels.length);}
+ for(const [c,r] of Object.entries(a)){assert.ok(r.basis&&r.name&&r.source&&r.labels.length);assert.ok(!r.sourceDay||r.sourceDay<=(r.reviewedOn??'2026-12-04'));assert.equal(new Set(r.labels).size,r.labels.length);}
  });
 
 test('reviewed external import extends without replacing legacy evidence; potential stays separate',()=>{
- assert.equal(Object.keys(BUSINESS_REFERENCES).length,355);
+ assert.equal(Object.keys(BUSINESS_REFERENCES).length,EXPECTED_BUSINESS_REFERENCE_COUNT);
  assert.deepEqual(currentBusinessReference('402340','SK스퀘어','2026-12-04').labels,['반도체 투자','ICT 투자']);
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('HBM'));
  assert.ok(currentBusinessReference('005930','삼성전자','2026-12-04').labels.includes('파운드리'));
@@ -294,3 +297,12 @@ for(const [batch,digest,display,held,labels] of [[8,'0695b699a74c1cc6913f0ec0c6a
  }
  });
 }
+
+
+test('frozen alphanumeric listing identity retains its exact code and review date',()=>{
+ const r=currentBusinessReference('0015G0','그린광학','2026-12-09');
+ assert.ok(r);assert.ok(r.labels.includes('정밀광학'));
+ assert.equal(currentBusinessReference('0015g0','그린광학','2026-12-09'),null);
+ assert.equal(currentBusinessReference('0015G0','그린광학','2026-12-08'),null);
+ assert.equal(currentBusinessReference('0015G0','다른 회사','2026-12-09'),null);
+});
