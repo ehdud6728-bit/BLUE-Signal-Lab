@@ -83,6 +83,7 @@ jobs:
           name: BLUE_G79_RESEARCH_${{ github.run_id }}
           path: |
             output/g79/snapshot.json
+            output/g79/overlay.json
             output/g79/eod/manifest.json
           if-no-files-found: ignore
           retention-days: 30

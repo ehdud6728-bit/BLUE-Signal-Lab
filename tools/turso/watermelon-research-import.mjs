@@ -1,3 +1,5 @@
+import {saveOverlay,validateOverlay} from './watermelon-overlay-import.mjs';
+import {dirname,join} from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createClient} from '@libsql/client';
@@ -44,6 +46,6 @@ if(process.argv[1]&&process.argv[1].endsWith('/watermelon-research-import.mjs'))
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
  ok(file&&url&&authToken,'G79_CONFIGURATION_MISSING');
  const client=createClient({url,authToken,intMode:'string'});
- try{console.log(JSON.stringify(await saveSnapshot(client,JSON.parse(await readFile(file,'utf8')),mode)));}
+ try{const snapshot=validateSnapshot(JSON.parse(await readFile(file,'utf8'))),overlay=JSON.parse(await readFile(join(dirname(file),'overlay.json'),'utf8'));validateOverlay(overlay,snapshot);console.log(JSON.stringify(await saveSnapshot(client,snapshot,mode)));console.log(JSON.stringify(await saveOverlay(client,overlay,snapshot,mode)));}
  finally{client.close();}
 }

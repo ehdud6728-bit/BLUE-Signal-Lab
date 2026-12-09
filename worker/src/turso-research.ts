@@ -1,3 +1,4 @@
+import {attachG80,requireG80Scope,G80_FILTER_SQL} from './g80-overlay.ts';
 import {makeMiniLineSeed} from '../../web/src/mini-line-role.mjs';
 import {priorObservedCloses} from '../../web/src/observed-extremes.ts';
 import {archivedDiscoveryCandles} from '../../web/src/observed-candles.ts';
@@ -281,6 +282,8 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   // Explicit allowlist; unknown filters fail closed rather than broaden results.
   const researchTip=p.get('research_tip')??'off';
   if(p.getAll('research_tip').length>1||!['off','stoch12_5_5_gc'].includes(researchTip))bad();
+  const watermelon=p.get('watermelon')??'0',g79Overlay=p.get('g79_overlay')??'0';
+  if(['watermelon','g79_overlay'].some(k=>p.getAll(k).length>1||!['0','1'].includes(p.get(k)??'0')))bad();
   const amount=intParam(p.get('min_amount_eok')||'0',0,50000);
   const onlyPattern=p.get('only_pattern')||'0';if(!['0','1'].includes(onlyPattern))bad();
   const threshold=intParam(p.get('min_pattern_up')||'70',60,90);
@@ -315,6 +318,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       AND (${kind}='true' OR (${kind} IN ('integer','real') AND ${flag}=1)
         OR (${kind}='text' AND ${flag} IN ('1','true','True'))))`);
   }
+  if(watermelon==='1')filters.push(G80_FILTER_SQL);
   if(amount>0){filters.push(`CAST(json_extract(extras_json,'$.traded_amount_krw') AS REAL)>=?`);
     args.push(amount*100000000);}
   const setupRows=`json_each(CASE WHEN json_valid(stats_json) THEN stats_json
@@ -370,6 +374,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const daily_counts=audit.rows.map(r=>({day:String(r.trade_day),
       observed_stocks:Number(r.observed_stocks),signal_events:Number(r.signal_events),
       matched_stocks:Number(r.row_count)}));
+    if(watermelon==='1')await requireG80Scope(client,daily_counts.map(x=>x.day));
     // Compact basic requests need neither the count to decide ranking nor a second
     // ledger read. A window count accompanies the page; an empty/out-of-range
     // page still queries the exact count (never assume zero).
@@ -446,6 +451,8 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       delete extras.observed_prior_closes_v1;
       delete extras.observed_discovery_candles_v1;
       delete extras.observed_line_seed_v1;
+      delete extras.g80_overlay_v1;
+      delete extras.g80_overlay_status;
       delete extras.recent_candle_match;
       delete extras.audited_candle_features;
       if(basic)delete extras.stock_card_classification;
@@ -508,9 +515,10 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const classificationMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs;
     const capturedAt=new Date().toISOString();
     if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY',!noStructure.has(row.day+':'+row.code));if(rhythm)row.extras.rhythm_observation_v1=rhythm;const prior=priorObservedCloses(bars,row.day,row.close_price);if(prior.length===3)row.extras.observed_prior_closes_v1=prior;const candles=archivedDiscoveryCandles(bars,row.day,row.close_price);if(candles.length)row.extras.observed_discovery_candles_v1=candles;if(rhythm?.structure?.lineRoles){const seed=makeMiniLineSeed(bars,row.day,row.close_price,row.signals,row.extras);if(seed)row.extras.observed_line_seed_v1=seed;}}
+    if(!basic&&g79Overlay==='1')try{await attachG80(client,ordered)}catch{for(const row of ordered){delete row.extras.g80_overlay_v1;row.extras.g80_overlay_status='UNAVAILABLE'}}
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
-      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,page,limit,items:ordered,daily_counts,
+      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
       ...(compact?{search_source:'VERIFIED_COMPACT_V1'}:{}),
       note:'Turso 감사 완료 연구 신호만 조회합니다. 이후 최고·최저가는 현재 저장된 후속 KRX 일봉의 부분 관측이며, 장중 시세가 아닙니다.'};

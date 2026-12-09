@@ -1,3 +1,4 @@
+import {g80MatchingBars} from './g80-mini-overlay.ts';
 import {useState} from 'react';
 import {miniLineOverlays,type MiniLinePoint,type MiniLineOverlay} from './mini-line-role.mjs';
 import {observedCandleWindow} from './observed-candles';
@@ -6,17 +7,21 @@ const label=(id:string)=>id.startsWith('MA')?id.slice(2)+'일선':id.replace(/^B
 const color=(phase:MiniLinePoint['phase'])=>({BEFORE:'#ad8044',AFTER:'#3c70bb',SUPPORT_FLIP:'#258568',SUPPORT_REACTION:'#258568',FAILED:'#9b5060'}[phase]);
 const shape=(s:MiniLinePoint['shape'])=>({CLEAN_BULL:'깔끔한 양봉',DOJI:'십자캔들',OTHER:'기타 캔들'}[s]);
 const openPosition=(s:NonNullable<MiniLineOverlay['firstOpen']>['position'])=>({FULL:'완전 안착',BODY_TOUCH:'몸통 안착·선 접촉',CLOSE_AT:'선 위 시가·종가 접촉',CLOSE_BELOW:'선 위 시가·종가 이탈'}[s]);
-export default function ObservedPriceMiniChart({data,baseline,today,day,prior,lineSeed}:{data?:PriceCompare;baseline?:number|null;today:string;day:string;prior?:unknown;lineSeed?:unknown}){
+export default function ObservedPriceMiniChart({data,baseline,today,day,prior,lineSeed,g80,g80Status}:{data?:PriceCompare;baseline?:number|null;today:string;day:string;prior?:unknown;lineSeed?:unknown;g80?:unknown;g80Status?:unknown}){
  const [choice,setChoice]=useState<string|null>(null);
  const path=data?.day===day?data.mini_path:undefined,repeat=data?.day===day?data.repeat_mini_path:undefined;
  const initial=observedCandleWindow(day,baseline,today,prior,path,data,repeat);
  const options=initial?miniLineOverlays(lineSeed,initial.candles,day,baseline):[];
  const active=options.find(x=>x.id===choice)||options[0];
- const plot=active?observedCandleWindow(day,baseline,today,prior,path,data,repeat,active.points):initial;
+ const g80Bars=initial?g80MatchingBars(g80,day,baseline,initial.candles):[];
+ const g80Lines=g80Bars.flatMap(b=>[{day:b.t,price:b.blue},{day:b.t,price:b.green},{day:b.t,price:b.legacy}]);
+ const plot=active||g80Lines.length?observedCandleWindow(day,baseline,today,prior,path,data,repeat,[...(active?.points||[]),...g80Lines]):initial;
  if(!plot)return <small className="observed-candle-empty">발견 전후 확정 일봉 미확보</small>;
  const marker=plot.marker;
  const coords=new Map(plot.candles.map(b=>[b.t,b]));
  const linePoints=(active?.points||[]).flatMap(p=>{const b=coords.get(p.day);return b?[{...p,x:b.x,offset:b.offset,y:17+83*(plot.scaleMax-p.price)/(plot.scaleMax-plot.scaleMin)}]:[]});
+ const g80Points=g80Bars.flatMap(b=>{const c=coords.get(b.t);return c?[{...b,x:c.x,offset:c.offset,wickTop:c.wickTop,wickBottom:c.wickBottom}]:[]});
+ const gy=(v:number)=>17+83*(plot.scaleMax-v)/(plot.scaleMax-plot.scaleMin);
  const status=active?.lastState==='FAILED'?'종가 재이탈':active?.lastState==='SUPPORT_FLIP'?'저항 → 지지 반응':active?.lastState==='SUPPORT_REACTION'?'지지 반응':active?.fullStreak?'완전 안착 '+active.fullStreak+'봉':active?.lastPosition==='BODY_TOUCH'?'몸통 안착':'지지 확인 대기';
  const title=plot.candles.map(b=>b.t+' 시가 '+b.o+' 고가 '+b.h+' 저가 '+b.l+' 종가 '+b.c).join(' · ');
  return <figure className="observed-price-mini">
@@ -25,16 +30,18 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    <label><span>기준선</span><select aria-label="미니차트 기준선 선택" value={active.id} onChange={e=>setChoice(e.target.value)}>{options.map(x=><option key={x.id} value={x.id}>{label(x.id)}{x.role==='RESISTANCE_BREAK'?' · 저항 돌파':''}</option>)}</select></label>
    <strong style={{color:color(active.lastState)}}>{status}</strong>
   </div>}
-  <svg viewBox={`0 0 ${plot.viewWidth} 144`} role="img" aria-label={title+' · 발견일 '+day+' · 저장 일봉과 별도 최신 관측'} className="observed-price-plot">
+  <svg viewBox={`0 0 ${plot.viewWidth} ${g80Points.length?172:144}`} role="img" aria-label={title+' · 발견일 '+day+' · 저장 일봉과 별도 최신 관측'} className="observed-price-plot">
    <line x1="5" x2={plot.viewWidth-5} y1={plot.zeroY} y2={plot.zeroY} stroke="#a4b1c1" strokeDasharray="3 4"/>
    <rect x={plot.discoveryX-plot.bodyWidth} y="13" width={plot.bodyWidth*2} height="92" rx="3" fill="#dce8ff" opacity=".65"/>
    {plot.repeatHits.filter(h=>!h.selected).map(h=><g key={h.day}><title>{h.day} · 검색 {h.index}회차 · {h.price.toLocaleString('ko-KR')}원 · {h.signals.join(', ')}</title><line x1={h.x} x2={h.x} y1="13" y2="105" stroke="#bb8619" strokeDasharray="2 3" opacity=".8"/><circle cx={h.x} cy="8" r="3" fill="#bb8619"/></g>)}
    {linePoints.map((p,i)=>{const prev=linePoints[i-1];return prev&&p.offset===prev.offset+1?<line key={'line-'+p.day} x1={prev.x} x2={p.x} y1={prev.y} y2={p.y} stroke={active?.id.startsWith('BB')?'#e99132':color(p.phase)} strokeWidth="2" strokeDasharray={active?.id.startsWith('BB')||p.phase==='AFTER'?'4 2':undefined}/>:null})}
+   {(['legacy','blue','green'] as const).flatMap((k,i)=>g80Points.map((p,j)=>{const q=g80Points[j-1];return q&&q.offset+1===p.offset?<line key={'g80-'+k+p.t} x1={q.x} x2={p.x} y1={gy(q[k])} y2={gy(p[k])} stroke={['#e99132','#3265d8','#26864b'][i]} strokeWidth="1.8" strokeDasharray={i===2?undefined:'3 3'}/>:null}))}
    {plot.candles.map(b=>{const color=b.c>=b.o?'#e34055':'#2671e8';return <g key={b.t}>
     <title>{b.t} · 시 {b.o.toLocaleString('ko-KR')} · 고 {b.h.toLocaleString('ko-KR')} · 저 {b.l.toLocaleString('ko-KR')} · 종 {b.c.toLocaleString('ko-KR')}</title>
     <line x1={b.x} x2={b.x} y1={b.wickTop} y2={b.wickBottom} stroke={color} strokeWidth="1.3"/>
     <rect x={b.x-plot.bodyWidth/2} y={b.top} width={plot.bodyWidth} height={Math.max(1.3,b.bottom-b.top)} fill={color} rx=".5"/>
    </g>})}
+   {g80Points.map(p=><g key={'g80-marker-'+p.t}><title>{p.t} · {p.doji?'도지 · ':''}{p.short?'짧은 몸통 · ':''}{p.narrow?'좁은 변동폭 · ':''}{p.quiet?'압축·거래량 감소':''}</title>{(p.short||p.narrow||p.doji)&&<path d={`M${p.x} ${Math.max(2,p.wickTop-7)} l3 3 -3 3 -3 -3 Z`} fill="#c79526"/>}{p.quiet&&<circle cx={p.x} cy={Math.min(108,p.wickBottom+4)} r="2.7" fill="#26864b"/>}<rect x={p.x-3} y="146" width="6" height="7" fill={p.active?'#35996b':'#cbd5e1'}/><rect x={p.x-3} y="156" width="6" height="7" fill={p.ripe?'#dc4545':'#cbd5e1'}/></g>)}
    {linePoints.filter(p=>p.event||linePoints.length===1).map(p=><g key={'event-'+p.day}><title>{p.day} · {active?label(active.id):''} {p.price.toLocaleString('ko-KR',{maximumFractionDigits:2})}원 · {p.event==='SUPPORT'?'지지 반응':p.event==='FAIL'?'종가 재이탈':p.event==='OPEN'?'최초 시가 위':p.event==='RESISTANCE'?'과거 저항 반응':'발견일 기준선'}</title><circle cx={p.x} cy={p.y} r={p.event==='SUPPORT'||p.event==='FAIL'?4:3} fill={color(p.phase)} stroke="#fff" strokeWidth="1"/></g>)}
    {marker&&<g>
     <title>{marker.day} · {marker.quote?'KIS 저장 시세 (잠정)':'확정 종가'} · {marker.price.toLocaleString('ko-KR')}원{marker.at?' · '+marker.at:''}</title>
@@ -54,6 +61,8 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    </g>)}
   </svg>
   <div className="observed-price-legend"><span>발견가 기준선</span><span><i className="observed-candle-up"/>양봉</span><span><i className="observed-candle-down"/>음봉</span><span>저장봉 기준</span>{plot.repeatHits.length>0&&<span>● 골드: 다른 검색일 · 파랑: 선택일</span>}{marker&&<span>● 최근 확인가{marker.provisional?' · 점선 잠정봉':''}</span>}</div>
+  {g80Points.length>0&&<div className="observed-price-legend"><span style={{color:'#e99132'}}>┄ 기존 B30</span><span style={{color:'#3265d8'}}>┄ 신규 파란점선</span><span style={{color:'#26864b'}}>━ EMA112</span><span style={{color:'#c79526'}}>◆ 도지·짧은 봉</span><span style={{color:'#26864b'}}>● 압축+거래량 감소</span><span>하단 녹색·빨강 수박 후보 · 발견일까지 검증된 값만 · 공구리 미확인</span></div>}
+  {!g80Points.length&&g80Status!=null&&<small className="price-summary-same-day">수박·파란점선: {g80Status==='READY'?'차트 가격 기준 불일치':g80Status==='PRICE_BASIS_MISMATCH'?'가격 기준 불일치':'검증 자료 미확보'}</small>}
   {active&&<div className="observed-line-status">
    <div><span>발견일 역할</span><b>{active.role==='RESISTANCE_BREAK'?'기존 저항 돌파':active.role==='SUPPORT_RECLAIM'?'지지선 회복':active.role==='SUPPORT_REACTION'?'지지 반응':'기준선 관찰'}</b></div>
    {active.firstOpen&&<div><span>{active.firstOpen.day.slice(5)} 최초 올라타기</span><b>{openPosition(active.firstOpen.position)} · {shape(active.firstOpen.shape)}</b></div>}

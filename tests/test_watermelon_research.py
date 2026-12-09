@@ -13,6 +13,14 @@ class WatermelonTests(unittest.TestCase):
         d=pd.DataFrame(dict(code=['000001']*250,date=pd.bdate_range('2024-01-02',periods=250),open=100.,high=101.,low=99.,close=100.,volume=1000.))
         day=d.date.iloc[239].strftime('%Y-%m-%d')
         a,b=scan(d,d.date,day);c,e=scan(d.iloc[:240],d.date,day);self.assertEqual((a,b),(c,e))
+    def test_overlay_for_non_candidate_without_changing_frozen_results(self):
+        d=pd.DataFrame(dict(code=['000001']*250,date=pd.bdate_range('2024-01-02',periods=250),open=100.,high=101.,low=99.,close=100.,volume=1000.))
+        day=d.date.iloc[-1].strftime('%Y-%m-%d');sink=[]
+        before=scan(d,d.date,day);after=scan(d,d.date,day,overlay_sink=sink)
+        self.assertEqual(before,after);self.assertEqual(len(sink),1);self.assertEqual(len(sink[0]['bars']),11)
+        self.assertEqual(sink[0]['bars'][-1]['t'],day);self.assertAlmostEqual(sink[0]['bars'][-1]['blue'],100.);self.assertAlmostEqual(sink[0]['bars'][-1]['green'],100.)
+        alt=d.copy();alt.loc[alt.index[-1],'close']=101.;s2=[];scan(alt,alt.date,day,overlay_sink=s2)
+        self.assertEqual(sink[0]['bars'][:-1],s2[0]['bars'][:-1])
     def test_missing_bar_splits_history(self):
         d=pd.DataFrame(dict(code=['000001']*250,date=pd.bdate_range('2024-01-02',periods=250),open=100.,high=101.,low=99.,close=100.,volume=1000.))
         r,a=scan(d.drop(index=125),d.date,d.date.iloc[-1].strftime('%Y-%m-%d'));self.assertEqual(a['eligible'],0);self.assertEqual(r,[])
