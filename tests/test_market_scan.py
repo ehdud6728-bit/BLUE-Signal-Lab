@@ -84,4 +84,43 @@ class MarketScanTest(unittest.TestCase):
   later=enrich(extended.rename(columns=str.lower))
   self.assertFalse(bool(later.iloc[-1].ENV20_LOWER_TOUCH_SIGNAL))
 
+
+class MarcapRecoveryTest(unittest.TestCase):
+ def setUp(self):
+  from unittest.mock import Mock
+  import hashlib
+  self.mock=Mock
+  self.blob=b'PAR1fixturePAR1'
+  self.identity=(len(self.blob),hashlib.sha1(('blob '+str(len(self.blob))+'\0').encode('ascii')+self.blob).hexdigest(),hashlib.sha256(self.blob).hexdigest())
+ def response(self,status,blob=b''):
+  import requests
+  r=self.mock(status_code=status,content=blob)
+  if status>=400:r.raise_for_status.side_effect=requests.HTTPError(str(status))
+  return r
+ def test_primary_unchanged(self):
+  from marcap_history_recovery import read_year
+  s=self.mock();s.get.return_value=self.response(200,self.blob)
+  self.assertEqual(read_year(2026,'primary/{}',s),self.blob)
+  s.get.assert_called_once_with('primary/2026',timeout=90)
+ def test_exact_pinned_recovery(self):
+  from marcap_history_recovery import read_year,ARCHIVE_URL,ARCHIVE
+  from unittest.mock import patch
+  s=self.mock();s.get.side_effect=[self.response(404),self.response(200,self.blob)]
+  with patch.dict(ARCHIVE,{2026:self.identity}):
+   self.assertEqual(read_year(2026,'primary/{}',s),self.blob)
+  self.assertEqual(s.get.call_args_list[1].args[0],ARCHIVE_URL.format(2026))
+ def test_corrupt_bytes_rejected(self):
+  from marcap_history_recovery import read_year,ARCHIVE
+  from unittest.mock import patch
+  s=self.mock();s.get.side_effect=[self.response(404),self.response(200,b'X'+self.blob[1:])]
+  with patch.dict(ARCHIVE,{2026:self.identity}):
+   with self.assertRaisesRegex(ValueError,'MARCAP_PINNED_RECOVERY_HASH_MISMATCH'):read_year(2026,'primary/{}',s)
+ def test_no_recovery_on_unknown_year_or_auth_failure(self):
+  from marcap_history_recovery import read_year
+  import requests
+  for year,status in [(2023,404),(2026,403),(2026,500)]:
+   s=self.mock();s.get.return_value=self.response(status)
+   with self.assertRaises(requests.HTTPError):read_year(year,'primary/{}',s)
+   self.assertEqual(s.get.call_count,1)
+
 if __name__=='__main__':unittest.main()
