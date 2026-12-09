@@ -200,6 +200,19 @@ jobs:
         run: |
           node tools/turso/indicator-snapshot-import.mjs \
             --mode=apply --input-dir=output/turso_daily_research/indicators
+      - name: Compute and save G79 G80 with same audited EOD (independent from legacy signals)
+        if: ${{ steps.krx_fetch.outcome == 'success' && env.MODE == 'apply' }}
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python -m pip install 'exchange-calendars>=4.5,<5'
+          python scripts/g82_watermelon_batch.py --scope single --end "$TRADE_DAY" --mode apply --verified-eod-dir output/turso_daily_eod --out output/g82
       - name: Retain EOD and research provenance (even on errors)
         if: always()
         uses: actions/upload-artifact@v4
@@ -210,5 +223,7 @@ jobs:
             output/turso_daily_research/source/AUDIT.json
             output/turso_daily_research/snapshot/manifest.json
             output/turso_daily_research/indicators/manifest.json
+            output/g82/SUMMARY.json
+            output/g82/*/snapshot.json
           if-no-files-found: ignore
           retention-days: 14

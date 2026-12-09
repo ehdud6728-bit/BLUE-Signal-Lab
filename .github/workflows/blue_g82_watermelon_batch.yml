@@ -1,0 +1,87 @@
+name: BLUE G82 Watermelon batch (month or 60 sessions)
+run-name: BLUE G82 ${{ inputs.scope }} through ${{ inputs.end_day }} · ${{ inputs.mode }}
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        type: choice
+        options: [month, last60, single]
+        default: month
+        required: true
+      end_day:
+        description: Last confirmed KRX trading day (YYYY-MM-DD)
+        type: string
+        required: true
+      mode:
+        type: choice
+        options: [dry_run, apply]
+        default: dry_run
+        required: true
+      confirm_write:
+        description: For apply enter blue-g82-research
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: blue-turso-eod-research-writer
+  cancel-in-progress: false
+jobs:
+  batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify explicit scope and write authorization
+        env:
+          SCOPE: ${{ inputs.scope }}
+          END_DAY: ${{ inputs.end_day }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM: ${{ inputs.confirm_write }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from datetime import date
+          d=date.fromisoformat(os.environ['END_DAY'])
+          assert d.year>=2026
+          assert os.environ['MODE'] in ('dry_run','apply')
+          assert os.environ['SCOPE'] in ('month','last60','single')
+          assert os.environ['MODE']!='apply' or os.environ['CONFIRM']=='blue-g82-research'
+          PY
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install pandas numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9' 'exchange-calendars>=4.5,<5'
+      - run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+        working-directory: tools/turso
+      - name: Test frozen scanner and batch boundaries
+        run: |
+          python -m unittest discover -s tests -p 'test_watermelon_research.py' -v
+          python -m unittest discover -s tests -p 'test_g82_batch.py' -v
+          node --test tools/turso/g82-stored-eod.test.mjs
+      - name: Reuse audited EOD, repair missing confirmed days and replay frozen G79
+        env:
+          SCOPE: ${{ inputs.scope }}
+          END_DAY: ${{ inputs.end_day }}
+          MODE: ${{ inputs.mode }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/g82_watermelon_batch.py --scope "$SCOPE" --end "$END_DAY" --mode "$MODE" --out output/g82
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_G82_BATCH_${{ github.run_id }}
+          path: |
+            output/g82/SUMMARY.json
+            output/g82/*/snapshot.json
+            output/g82/*/eod/manifest.json
+          if-no-files-found: ignore
+          retention-days: 30
