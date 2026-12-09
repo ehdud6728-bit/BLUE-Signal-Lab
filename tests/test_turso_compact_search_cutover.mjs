@@ -79,3 +79,32 @@ test('compact basic range reuses proof ledger and returns exact paginated counts
   }
  }finally{x.db.close();}
 });
+
+// An actual SQLite first-page integration check, including exact archived
+// fallback for the noneligible symbol and noncandidate G80 bars.
+test('G81 basic search returns mini candles and G80 indicators before optional detail response',async()=>{
+ const x=setup();try{
+  const day=days[0][0];
+  x.db.exec(`ALTER TABLE blue_eod_ingest_audit_v1 ADD COLUMN day_sha256 TEXT;
+  CREATE TABLE blue_g80_overlay_v1(trade_day TEXT,code TEXT,close_price INTEGER,candidate INTEGER,payload_json TEXT,row_sha256 TEXT,PRIMARY KEY(trade_day,code));
+  CREATE TABLE blue_g80_overlay_audit_v1(trade_day TEXT PRIMARY KEY,row_count INTEGER,candidate_count INTEGER,observed INTEGER,source_day_sha256 TEXT,overlay_sha256 TEXT,version TEXT)`);
+  x.db.prepare('UPDATE blue_eod_ingest_audit_v1 SET day_sha256=? WHERE trade_day=?').run('source',day);
+  x.db.prepare('INSERT INTO blue_g80_overlay_audit_v1 VALUES (?,?,?,?,?,?,?)').run(day,1,0,2656,'source','fixture','G80_OVERLAY_V1');
+  const old=JSON.parse(x.db.prepare('SELECT record_json FROM blue_research_signals_v1 WHERE trade_day=? AND code=?').get(day,'100000').record_json).chart.bars.slice(-11);
+  const bars=old.map(b=>({...b,blue:b.c+100,green:b.l-1,legacy:b.c+200,active:true,ripe:false,short:false,narrow:false,doji:false,quiet:false}));
+  const payload=JSON.stringify({day,code:'100000',close:10000,candidate:false,bars});
+  x.db.prepare('INSERT INTO blue_g80_overlay_v1 VALUES (?,?,?,?,?,?)').run(day,'100000',10000,0,payload,createHash('sha256').update(payload).digest('hex'));
+  const q=new URLSearchParams({date:day,basic:'1',g79_overlay:'1',limit:'2'});
+  for(const compact of [false,true]){
+   const r=await tursoResearchSearch(env,q,x.factory,compact);
+   assert.equal(r.total,days[0][1]);assert.equal(r.items.length,2);
+   assert.equal(r.items[0].extras.g80_overlay_status,'READY');
+   assert.equal(r.items[0].extras.g80_overlay_v1.bars.length,11);
+   assert.equal(r.items[0].extras.observed_discovery_candles_v1.length,11);
+   assert.equal(r.items[1].extras.g80_overlay_status,'NOT_COLLECTED');
+   assert.equal(r.items[1].extras.observed_discovery_candles_v1.length,11);
+  }
+  const filtered=await tursoResearchSearch(env,new URLSearchParams({date:day,basic:'1',g79_overlay:'1',watermelon:'1'}),x.factory,true);
+  assert.equal(filtered.total,0);
+ }finally{x.db.close();}
+});
