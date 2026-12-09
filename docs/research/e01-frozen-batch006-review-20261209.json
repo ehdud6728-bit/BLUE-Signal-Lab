@@ -1,0 +1,1648 @@
+{
+  "schema": "BLUE_E01_FROZEN_BATCH_REVIEW_V1",
+  "batch": 6,
+  "reviewedOn": "2026-12-09",
+  "batchIdentitySha256": "270e31f991b0b23149b5b009415a393c4e66c87bf565b6cccb0e1a3d5b4b7b8e",
+  "sourceRun": 47378909523,
+  "counts": {
+    "reviewed": 50,
+    "display": 49,
+    "dated": 45,
+    "official": 4,
+    "held": 1,
+    "labels": 122,
+    "new_reviewed": 25,
+    "prior_reviewed": 25
+  },
+  "limitations": [
+    "직접 열람한 KIND 공시 또는 기업 공식 홈페이지에 한정. 최근 정정·사업 지속 및 시장 테마 소속 전수 검증 미완료.",
+    "고정 원본 코드/명칭/시장 기준이며 각 공시 발행사명 대조, 종목코드·시장 최신 독립 조회는 미완료.",
+    "연구 중간 원장, 운영 반영/주도 테마/매매 검증 아님.",
+    "서진시스템·바이오포트는 2025년 공시 근거로 한정(기업 공식 사이트 직접 열람 실패), 최신 공시 재확인 필요.",
+    "2026-12-08 후속 15개 추가, 기존 10개 원본 보존. 제이에스코퍼레이션·스튜디오쏠쏠·잇츠한불은 공식 사이트(게시일 미확인), 신라젠은 2025년 직접 확인 공시와 2026년 공식 공시 목록만 사용. TGV 유리기판 등 별도 판매 확인 전 제외. 전체 최신 정정 및 독립 코드·시장 확인 미완료.",
+    "기존 25개 판정 보존. 신규 25개 중 24개 공시 본문 확인, 1개 현 사명 사업 근거 부족 보류. 공시 기준 이후의 최신 정정·사업 지속 및 독립 코드/시장 전수 대조 미완료.",
+    "원장 판정 마감; 코드 PR 및 운영 배포 전."
+  ],
+  "records": [
+    {
+      "code": "137940",
+      "name": "넥스트아이",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "머신비전 검사장비",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "외관 검사장비 제조·판매",
+          "source": "KIND 정정 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/07/03/000708/20260703001653/11011.htm",
+          "sourceDay": "2026-07-03"
+        },
+        {
+          "label": "산업용 스마트카메라",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "실로닉스의 영상처리 하드웨어 및 스마트카메라 제조·판매",
+          "source": "KIND 정정 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/07/03/000708/20260703001653/11011.htm",
+          "sourceDay": "2026-07-03"
+        },
+        {
+          "label": "화장품 유통",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 사업부문 내 화장품 도소매 및 유통",
+          "source": "KIND 정정 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/07/03/000708/20260703001653/11011.htm",
+          "sourceDay": "2026-07-03"
+        }
+      ]
+    },
+    {
+      "code": "143240",
+      "name": "사람인",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "채용 플랫폼",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "구인구직 매칭 기반 커리어 플랫폼",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/13/002157/20260313005253/11011.htm",
+          "sourceDay": "2026-03-13"
+        },
+        {
+          "label": "채용 컨설팅",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "기업·공공기관 채용 절차 지원",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/13/002157/20260313005253/11011.htm",
+          "sourceDay": "2026-03-13"
+        },
+        {
+          "label": "인력 아웃소싱",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "기업 인력 파견 서비스",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/13/002157/20260313005253/11011.htm",
+          "sourceDay": "2026-03-13"
+        }
+      ]
+    },
+    {
+      "code": "168360",
+      "name": "펨트론",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "SMT 검사장비",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "PCB 납 도포 및 실장부품 3D 검사장비",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/20/000553/20260320002147/11011.htm",
+          "sourceDay": "2026-03-20"
+        },
+        {
+          "label": "반도체 검사장비",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "반도체 및 FC-BGA 기판 검사장비 제조·판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/20/000553/20260320002147/11011.htm",
+          "sourceDay": "2026-03-20"
+        },
+        {
+          "label": "이차전지 검사장비",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "주요 제품군에 이차전지 공정 검사장비 포함",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/20/000553/20260320002147/11011.htm",
+          "sourceDay": "2026-03-20"
+        }
+      ]
+    },
+    {
+      "code": "170900",
+      "name": "동아에스티",
+      "market": "KOSPI",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "전문의약품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "자체 개발 및 기타 전문의약품 생산·판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/18/001881/20260318008606/11011.htm",
+          "sourceDay": "2026-03-18"
+        },
+        {
+          "label": "당뇨병 치료제",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "상용 전문의약품 슈가논 제조·판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/18/001881/20260318008606/11011.htm",
+          "sourceDay": "2026-03-18"
+        }
+      ]
+    },
+    {
+      "code": "170920",
+      "name": "엘티씨",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "디스플레이 공정 소재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "TFT 공정용 PR 박리액 및 세정액 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000838/20260514001848/11013.htm",
+          "sourceDay": "2026-05-14"
+        },
+        {
+          "label": "반도체 습식 화학재료",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "범프 박리액 및 종속회사 메모리 반도체 세정액·식각액 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000838/20260514001848/11013.htm",
+          "sourceDay": "2026-05-14"
+        },
+        {
+          "label": "반도체 케미컬 공급장치",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "엘티씨에이엠의 CCSS 국내외 납품",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000838/20260514001848/11013.htm",
+          "sourceDay": "2026-05-14"
+        }
+      ]
+    },
+    {
+      "code": "178320",
+      "name": "서진시스템",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "ESS 장비",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "에너지저장장치 장비 제조·공급",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2025/03/19/001327/20250319005745/11011.htm",
+          "sourceDay": "2025-03-19"
+        },
+        {
+          "label": "반도체 장비 부품",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "반도체 장비 사업부문 제품 제조",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2025/03/19/001327/20250319005745/11011.htm",
+          "sourceDay": "2025-03-19"
+        },
+        {
+          "label": "전기차·배터리 부품",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "전기차 및 배터리 부품 사업",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2025/03/19/001327/20250319005745/11011.htm",
+          "sourceDay": "2025-03-19"
+        },
+        {
+          "label": "통신 장비",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "통신 장비 제품 제조·공급",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2025/03/19/001327/20250319005745/11011.htm",
+          "sourceDay": "2025-03-19"
+        }
+      ]
+    },
+    {
+      "code": "185750",
+      "name": "종근당",
+      "market": "KOSPI",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": false,
+      "themes": [
+        {
+          "label": "전문의약품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "고혈압·고지혈증·당뇨 치료제 판매",
+          "source": "공식 기업 홈페이지",
+          "url": "https://www.ckdpharm.com/company/summary_biz.do",
+          "sourceDay": null
+        },
+        {
+          "label": "일반의약품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "진통제·소화제 등 일반의약품 판매",
+          "source": "공식 기업 홈페이지",
+          "url": "https://www.ckdpharm.com/company/summary_biz.do",
+          "sourceDay": null
+        },
+        {
+          "label": "항암제",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "캄토벨 등 전문 항암제 제품 보유",
+          "source": "공식 기업 홈페이지",
+          "url": "https://www.ckdpharm.com/company/summary_biz.do",
+          "sourceDay": null
+        }
+      ]
+    },
+    {
+      "code": "188040",
+      "name": "바이오포트",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "가공식품·스낵",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "상장 공시 주요 제품에 오징어튀김 등 스낵 명시",
+          "source": "KIND 합병상장 공시",
+          "url": "https://kind.krx.co.kr/external/2025/05/14/000534/20250514001166/70980.htm",
+          "sourceDay": "2025-05-14"
+        },
+        {
+          "label": "음료",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "상장 공시 주요 제품에 유자생강차 등 음료 명시",
+          "source": "KIND 합병상장 공시",
+          "url": "https://kind.krx.co.kr/external/2025/05/14/000534/20250514001166/70980.htm",
+          "sourceDay": "2025-05-14"
+        }
+      ]
+    },
+    {
+      "code": "189330",
+      "name": "씨이랩",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "GPU 인프라 운영",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "AstraGo GPU 관리 솔루션 및 GPU 공급 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000888/20260513001970/11013.htm",
+          "sourceDay": "2026-05-13"
+        },
+        {
+          "label": "AI 영상분석",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "XAIVA·VidiGo 제품 및 영상분석 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000888/20260513001970/11013.htm",
+          "sourceDay": "2026-05-13"
+        },
+        {
+          "label": "디지털 트윈",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "X-GEN 합성데이터 및 디지털트윈 구축 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000888/20260513001970/11013.htm",
+          "sourceDay": "2026-05-13"
+        }
+      ]
+    },
+    {
+      "code": "191420",
+      "name": "테고사이언스",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "세포치료제",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "허가된 세포치료제 제조 및 판매",
+          "source": "KIND 정정 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/06/25/000261/20260625000584/11011.htm",
+          "sourceDay": "2026-06-25"
+        },
+        {
+          "label": "3차원 배양피부",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "배양피부 판매 및 동물대체시험 위탁연구",
+          "source": "KIND 정정 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/06/25/000261/20260625000584/11011.htm",
+          "sourceDay": "2026-06-25"
+        },
+        {
+          "label": "세포치료제 위탁생산",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "세포치료제 개발 컨설팅·위탁생산·품질관리 서비스",
+          "source": "KIND 정정 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/06/25/000261/20260625000584/11011.htm",
+          "sourceDay": "2026-06-25"
+        }
+      ]
+    },
+    {
+      "code": "192410",
+      "name": "오늘이엔엠",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "이동통신 안테나",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "기지국·인빌딩 안테나 제조 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002774/20260515006316/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "물류로봇·AMR",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "실내 자율주행 물류로봇 제조 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002774/20260515006316/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "로봇 액추에이터",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "스마트 액추에이터 제조 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002774/20260515006316/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "원자력·엔터테인먼트 등 정관 추가 목적은 실제 사업 확인 전 제외."
+    },
+    {
+      "code": "194370",
+      "name": "제이에스코퍼레이션",
+      "market": "KOSPI",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": false,
+      "themes": [
+        {
+          "label": "핸드백 제조",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "해외 고객사 대상 패션 핸드백 제조 공급",
+          "source": "공식 기업 홈페이지",
+          "url": "https://www.jskor.com/business/outline",
+          "sourceDay": null
+        }
+      ],
+      "limitations": "의류 부문은 공식 원문 직접 확인 전 미등록."
+    },
+    {
+      "code": "198440",
+      "name": "강동씨앤엘",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "시멘트",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "건축·토목용 시멘트 생산 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000730/20260515001560/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "골프장·콘도",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "레저 보고부문에서 골프장과 콘도 운영 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000730/20260515001560/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "198940",
+      "name": "한주라이트메탈",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "전기차 경량 부품",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "알루미늄 모터하우징·배터리케이스 및 경량 부품 생산 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003242/20260515007426/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "자동차 알루미늄 주조",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "너클·서브프레임·엔진 등 알루미늄 부품 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003242/20260515007426/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "선박 부품",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "알루미늄 선박 부품 생산 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003242/20260515007426/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "200350",
+      "name": "스튜디오쏠쏠",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": false,
+      "themes": [
+        {
+          "label": "드라마 제작",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "공식 작품 목록에서 방송사 드라마 제작 실적 확인",
+          "source": "공식 기업 홈페이지",
+          "url": "https://www.artiststudio.co.kr/",
+          "sourceDay": null
+        }
+      ],
+      "limitations": "공식 사이트 구 사명 표기; KIND 상장법인 목록에서 현 사명·코스닥·동일 홈페이지 확인: https://kind.krx.co.kr/corpgeneral/corpList.do?currentPageSize=3000&fiscalYearEnd=all&location=all&method=searchCorpList&orderMode=3&orderStat=D&pageIndex=1&searchType=13"
+    },
+    {
+      "code": "200710",
+      "name": "에이디테크놀로지",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "시스템반도체 설계",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "고객 맞춤형 SoC 설계 솔루션",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003342/20260515007664/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "파운드리 디자인하우스",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "삼성 파운드리 설계 협력 파트너 사업",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003342/20260515007664/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "반도체 설계 IP",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "파운데이션 IP 및 SRAM 라이브러리 개발 솔루션",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003342/20260515007664/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "204270",
+      "name": "제이앤티씨",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "스마트폰 커버글라스",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "강화유리 부문 커버글라스 제조 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003277/20260515007513/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "전자기기 커넥터",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "방수형 C타입 등 커넥터 생산 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003277/20260515007513/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "자동차 강화유리",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "차량용 강화글라스 생산제품 및 판매경로 명시",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003277/20260515007513/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "TGV 유리기판·HDD 유리플래터 개발 및 양산체계 언급은 있으나 별도 매출 확인 전 표시 제외."
+    },
+    {
+      "code": "212560",
+      "name": "네오오토",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "자동차 변속기 부품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "변속기용 피니언 기어와 정밀 기어류 생산 납품",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002319/20260515005198/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "자동차 동력전달 부품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "디퍼런셜 어셈블리 및 감속기 등 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002319/20260515005198/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "214270",
+      "name": "FSN",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "디지털 광고·마케팅",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "광고 대행·매체 운영·애드네트워크 서비스",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000383/20260514000837/11013.htm",
+          "sourceDay": "2026-05-14"
+        },
+        {
+          "label": "D2C 커머스",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "연결 브랜드 및 플랫폼 부문 직접판매 커머스 운영",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000383/20260514000837/11013.htm",
+          "sourceDay": "2026-05-14"
+        },
+        {
+          "label": "광고 AI 자동화",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "레코벨의 검색광고 자동화 솔루션 사업",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000383/20260514000837/11013.htm",
+          "sourceDay": "2026-05-14"
+        }
+      ]
+    },
+    {
+      "code": "215090",
+      "name": "솔디펜스",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "방산 전자부품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "방산 전자장치 부품 제조 사업",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002786/20260515006343/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "항공전자",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "항공전자 장비 부품 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002786/20260515006343/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "발전소 제어부품",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "민수 발전소 제어부품 양산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002786/20260515006343/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "215600",
+      "name": "신라젠",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "면역항암제 연구개발",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "유전자 재조합 항암바이러스 기반 치료제 연구개발",
+          "source": "KIND 반기보고서",
+          "url": "https://kind.krx.co.kr/external/2025/08/14/002299/20250814007011/11012.htm",
+          "sourceDay": "2025-08-14"
+        },
+        {
+          "label": "항암 신약 임상연구",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "항암 후보물질 임상시험 연구개발",
+          "source": "KIND 반기보고서",
+          "url": "https://kind.krx.co.kr/external/2025/08/14/002299/20250814007011/11012.htm",
+          "sourceDay": "2025-08-14"
+        }
+      ],
+      "limitations": "상용 허가/매출 증거 아님. 2025년 공시를 근거로 제한; 2026년 회사 공시 목록에서 임상 계획 변경 신청 확인: https://www.sillajen.com/kor/sub/public_notice.html"
+    },
+    {
+      "code": "219420",
+      "name": "링크제니시스",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "반도체 생산 자동화 SW",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "반도체·디스플레이 생산설비 통신 표준 소프트웨어 개발 판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/13/000251/20260313000756/11011.htm",
+          "sourceDay": "2026-03-13"
+        },
+        {
+          "label": "시스템 검증 자동화",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "소프트웨어 기능 검증 자동화 사업",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/13/000251/20260313000756/11011.htm",
+          "sourceDay": "2026-03-13"
+        }
+      ]
+    },
+    {
+      "code": "223250",
+      "name": "드림씨아이에스",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "임상시험수탁 CRO",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "제약·바이오 임상시험 대행 용역 매출",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/23/002505/20260323010515/11011.htm",
+          "sourceDay": "2026-03-23"
+        },
+        {
+          "label": "의료 인허가 컨설팅",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 의료·인허가 컨설팅 용역 매출과 수주",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/23/002505/20260323010515/11011.htm",
+          "sourceDay": "2026-03-23"
+        }
+      ]
+    },
+    {
+      "code": "226320",
+      "name": "잇츠한불",
+      "market": "KOSPI",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": false,
+      "themes": [
+        {
+          "label": "화장품",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "잇츠스킨 및 ICS 등 피부관리 화장품 브랜드 운영",
+          "source": "공식 기업 홈페이지",
+          "url": "https://itshanbul.com/",
+          "sourceDay": null
+        },
+        {
+          "label": "더마코스메틱",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "아토팜과 딕셔니스트 등 피부관리 브랜드 공식 소개",
+          "source": "공식 기업 홈페이지",
+          "url": "https://itshanbul.com/",
+          "sourceDay": null
+        }
+      ]
+    },
+    {
+      "code": "228340",
+      "name": "동양파일",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-08",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "PHC 콘크리트파일",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "건설 기초자재 PHC파일 제조 판매 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000989/20260515002126/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "234690",
+      "name": "녹십자웰빙",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "영양 주사제",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "라이넥·아르기닌·비타민 주사제 매출 확인",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002619/20260515005940/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "건강기능식품",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "건강기능식품 제품 매출 및 분할법인 사업 확인",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002619/20260515005940/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "236810",
+      "name": "엔비티",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "리워드 광고",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "애디슨 오퍼월 보상형 모바일 광고 서비스 운영",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001812/20260515004032/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "앱테크",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "캐시슬라이드 등 이용자 포인트 서비스 운영",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001812/20260515004032/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "포인트 쇼핑",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "칩스 경유쇼핑 포인트 적립 서비스 운영",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001812/20260515004032/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "241840",
+      "name": "에이스토리",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "콘텐츠 제작·유통",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "방송사·OTT 대상 콘텐츠 제작 및 공급",
+          "source": "KIND 반기보고서",
+          "url": "https://kind.krx.co.kr/external/2025/08/14/002283/20250814006959/11012.htm",
+          "sourceDay": "2025-08-14"
+        },
+        {
+          "label": "콘텐츠 IP",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "해외판권 및 방영·전송권 등 지적재산권 판매 수익",
+          "source": "KIND 반기보고서",
+          "url": "https://kind.krx.co.kr/external/2025/08/14/002283/20250814006959/11012.htm",
+          "sourceDay": "2025-08-14"
+        },
+        {
+          "label": "배우 매니지먼트",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "종속회사 매니지먼트 사업 영위",
+          "source": "KIND 반기보고서",
+          "url": "https://kind.krx.co.kr/external/2025/08/14/002283/20250814006959/11012.htm",
+          "sourceDay": "2025-08-14"
+        }
+      ],
+      "limitations": "2025년 반기보고서 근거; 최신 사업 지속·정정 미확인"
+    },
+    {
+      "code": "244920",
+      "name": "에이플러스에셋",
+      "market": "KOSPI",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "보험대리점",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "생명·손해보험 대리 및 중개 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001587/20260515003503/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "바이오 의료기기",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "연결 나노엔텍 생명과학 및 의료기기 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001587/20260515003503/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "상조 서비스",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "연결 에이플러스라이프 의전행사 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001587/20260515003503/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "부동산 중개",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "연결 부동산 중개 사업 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001587/20260515003503/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "대출 중개",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "연결 에이플러스모기지 대출판매 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001587/20260515003503/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "248070",
+      "name": "솔루엠",
+      "market": "KOSPI",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "전자 가격표시기 ESL",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "ICT 사업 ESL 제품 생산 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/001430/20260514003109/11013.htm",
+          "sourceDay": "2026-05-14"
+        },
+        {
+          "label": "전원공급 모듈",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "전자부품 사업 SMPS·어댑터 등 파워모듈 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/001430/20260514003109/11013.htm",
+          "sourceDay": "2026-05-14"
+        },
+        {
+          "label": "IoT 기기",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "ICT 부문의 IoT 제품 생산 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/001430/20260514003109/11013.htm",
+          "sourceDay": "2026-05-14"
+        }
+      ]
+    },
+    {
+      "code": "251370",
+      "name": "와이엠티",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "PCB 화학소재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "PCB 제조사에 전자 화학소재 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003441/20260515007870/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "반도체 기판용 신규 도금소재 확대 계획은 제외"
+    },
+    {
+      "code": "252990",
+      "name": "샘씨엔에스",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "반도체 테스트 부품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "프로브카드용 세라믹 STF 제조 납품",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000756/20260515001608/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "세라믹 기판",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "웨이퍼 테스트 전기신호 전달용 세라믹 STF 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000756/20260515001608/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "258610",
+      "name": "케일럼",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "플랜트 기자재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "열수기화기·응축기·배관 등 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000508/20260515001046/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "항공기 부품",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "항공 부품 제조 사업 매출 확인",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000508/20260515001046/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "스마트 키즈폰",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "키위플러스 스마트커넥티비티 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000508/20260515001046/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "260930",
+      "name": "씨티케이",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "화장품 턴키 플랫폼",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "기획부터 생산 파트너 연계·패키징·물류 지원",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003184/20260515007273/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "화장품 용기",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "해외 브랜드 대상 화장품 용기 공급 사업",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/003184/20260515007273/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "자체 공장 제조사로 분류하지 않음"
+    },
+    {
+      "code": "260970",
+      "name": "에스앤디",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "조미식품 소재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "혼합조미료 및 식품첨가물 매출",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/16/001591/20260316004830/11011.htm",
+          "sourceDay": "2026-03-16"
+        },
+        {
+          "label": "건강기능식품 소재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "감태·미강 추출물 등 기능성 소재 매출",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/16/001591/20260316004830/11011.htm",
+          "sourceDay": "2026-03-16"
+        }
+      ]
+    },
+    {
+      "code": "263690",
+      "name": "디알젬",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "디지털 X선 장비",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "디지털 및 이동형 진단 엑스선 촬영장치 제조 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000198/20260514000344/11013.htm",
+          "sourceDay": "2026-05-14"
+        },
+        {
+          "label": "의료영상 부품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "엑스선 제너레이터 등 핵심 부품 제조 판매",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/14/000198/20260514000344/11013.htm",
+          "sourceDay": "2026-05-14"
+        }
+      ]
+    },
+    {
+      "code": "264660",
+      "name": "씨앤지하이테크",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "반도체 화학약품 공급장치",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "정밀 화학약품 혼합·공급 장치와 CCSS 사업",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002722/20260515006191/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "현상액 처리 장치",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "현상액 혼합 및 TMAH 재생 장치 OEM 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002722/20260515006191/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "방열기판·FCCL 등 준비 단계 신사업 제외"
+    },
+    {
+      "code": "265560",
+      "name": "영화테크",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "자동차 정션박스",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "자동차 OEM 스마트정션박스 양산 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000854/20260515001819/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "전기차 전력변환 부품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "컨버터·PDU·OBC 등 전력변환 부품 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000854/20260515001819/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "수소차 전장부품",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "연료전지용 DC-DC 컨버터 등 제품 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/000854/20260515001819/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "SDV 존 제어기 선행 개발은 제외"
+    },
+    {
+      "code": "265740",
+      "name": "엔에프씨",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "화장품 원료",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "소재 및 원료 상품 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000483/20260513001063/11013.htm",
+          "sourceDay": "2026-05-13"
+        },
+        {
+          "label": "화장품 ODM·OEM",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "화장품 완제품 생산 공급 및 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000483/20260513001063/11013.htm",
+          "sourceDay": "2026-05-13"
+        }
+      ]
+    },
+    {
+      "code": "270660",
+      "name": "에브리봇",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "로봇청소기",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "물걸레·흡입·창문·침구 청소 로봇 출시 및 제품군 확인",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002538/20260515005749/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "AI 자율주행 신규 플랫폼 및 별도 서비스로봇 매출 미확인"
+    },
+    {
+      "code": "281740",
+      "name": "레이크머티리얼즈",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "반도체 전구체 소재",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "반도체용 초고순도 유기금속 소재 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002927/20260515006689/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "태양광 소재",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "Solar용 유기금속 소재 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002927/20260515006689/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "LED 소재",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "LED용 유기금속 소재 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002927/20260515006689/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "석유화학 촉매",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "메탈로센 촉매 소재 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002927/20260515006689/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "전고체 배터리 신규 사업은 별도 매출 근거 미확인으로 제외"
+    },
+    {
+      "code": "285490",
+      "name": "노바텍",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "희토류 영구자석",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "네오디뮴 자석 기반 제품 사업",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001569/20260515003445/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "스마트기기 자석부품",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "스마트폰·태블릿용 자석 설계 및 솔루션",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001569/20260515003445/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ]
+    },
+    {
+      "code": "290270",
+      "name": "휴네시온",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "망연계 보안",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "i-oneNet 망연계·파일 전송 보안 솔루션 공급",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002375/20260515005345/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "네트워크 접근제어",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "i-oneNAC 등 네트워크 인증 및 접근 통제 솔루션",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002375/20260515005345/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "클라우드 보안",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "클라우드 망연계 및 계정관리 제품 제공",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/002375/20260515005345/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "2026년 11월 공시 원문 열람 실패로 5월 공시 기준"
+    },
+    {
+      "code": "295310",
+      "name": "에이치브이엠",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "첨단 특수금속",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "Fe·Ni·Cu계 첨단 합금 제품 개발·생산·판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/20/001681/20260320005875/11011.htm",
+          "sourceDay": "2026-03-20"
+        },
+        {
+          "label": "우주항공 금속소재",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "우주·항공·방위 산업 적용 합금 제품 판매",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/20/001681/20260320005875/11011.htm",
+          "sourceDay": "2026-03-20"
+        },
+        {
+          "label": "반도체 고순도 금속",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "반도체 및 전기전자 산업 적용 금속 제품 공급",
+          "source": "KIND 사업보고서",
+          "url": "https://kind.krx.co.kr/external/2026/03/20/001681/20260320005875/11011.htm",
+          "sourceDay": "2026-03-20"
+        }
+      ]
+    },
+    {
+      "code": "297890",
+      "name": "HB솔루션",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "디스플레이 제조장비",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "디스플레이 도포·검사·조립 장비 사업",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001674/20260515003704/11013.htm",
+          "sourceDay": "2026-05-15"
+        },
+        {
+          "label": "반도체 웨이퍼 검사장비",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "Nano-Meis 웨이퍼 검사 장비 납품 실적 확인",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/15/001674/20260515003704/11013.htm",
+          "sourceDay": "2026-05-15"
+        }
+      ],
+      "limitations": "차세대 개발 및 예상 수요를 확정 매출로 분류하지 않음"
+    },
+    {
+      "code": "298050",
+      "name": "HS효성첨단소재",
+      "market": "KOSPI",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "타이어코드",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "타이어코드지·스틸코드 등 산업자재 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/18/000937/20260518002050/11013.htm",
+          "sourceDay": "2026-05-18"
+        },
+        {
+          "label": "자동차 에어백 소재",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "에어백 원단 및 쿠션 제품 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/18/000937/20260518002050/11013.htm",
+          "sourceDay": "2026-05-18"
+        },
+        {
+          "label": "탄소섬유",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "산업자재 사업 탄소섬유 제품 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/18/000937/20260518002050/11013.htm",
+          "sourceDay": "2026-05-18"
+        },
+        {
+          "label": "스판덱스 원사",
+          "relation": "RELATED",
+          "scope": "SUBSIDIARY",
+          "basis": "종속기업 스판덱스 및 폴리에스터 원사 생산",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/18/000937/20260518002050/11013.htm",
+          "sourceDay": "2026-05-18"
+        }
+      ],
+      "limitations": "실리콘음극재 진출 보도는 확정 사업으로 분류하지 않음"
+    },
+    {
+      "code": "301300",
+      "name": "바이브컴퍼니",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "기업용 AI 솔루션",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "VAIV Agent·Search·KMS 등 AI 솔루션 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000295/20260513000534/11013.htm",
+          "sourceDay": "2026-05-13"
+        },
+        {
+          "label": "소셜 빅데이터 분석",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "Sometrend 데이터 분석 및 모니터링 서비스 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000295/20260513000534/11013.htm",
+          "sourceDay": "2026-05-13"
+        },
+        {
+          "label": "AI 데이터 플랫폼",
+          "relation": "RELATED",
+          "scope": "PARENT",
+          "basis": "AI 기반 플랫폼 SI 및 운영 서비스 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/13/000295/20260513000534/11013.htm",
+          "sourceDay": "2026-05-13"
+        }
+      ]
+    },
+    {
+      "code": "307280",
+      "name": "원바이오젠",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "창상피복재",
+          "relation": "CORE",
+          "scope": "GROUP",
+          "basis": "폴리우레탄 폼 및 하이드로콜로이드 드레싱 매출",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/12/000307/20260512000666/11013.htm",
+          "sourceDay": "2026-05-12"
+        },
+        {
+          "label": "화장품",
+          "relation": "RELATED",
+          "scope": "GROUP",
+          "basis": "연결 화장품 사업 매출 확인",
+          "source": "KIND 분기보고서",
+          "url": "https://kind.krx.co.kr/external/2026/05/12/000307/20260512000666/11013.htm",
+          "sourceDay": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "code": "308430",
+      "name": "셀비온",
+      "market": "KOSDAQ",
+      "status": "DISPLAY",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": true,
+      "themes": [
+        {
+          "label": "방사성의약품 연구개발",
+          "relation": "CORE",
+          "scope": "PARENT",
+          "basis": "PSMA 표적 치료용 방사성의약품 임상 연구 수행",
+          "source": "KIND 주주총회소집공고",
+          "url": "https://kind.krx.co.kr/external/2026/02/27/001357/20260227002977/00591.htm",
+          "sourceDay": "2026-02-27"
+        }
+      ],
+      "limitations": "임상 연구 사업 자체만 분류. 상용 허가·매출 확정 아님; 최신 임상·허가 상태 미확인"
+    },
+    {
+      "code": "309930",
+      "name": "온길 넥스트",
+      "market": "KOSDAQ",
+      "status": "HOLD",
+      "reviewedOn": "2026-12-09",
+      "datedEvidence": false,
+      "themes": [],
+      "limitations": "온길 넥스트 현 사명 KIND 목록 확인. 현 사명 공식 사이트 및 브랜드 쇼핑몰 직접 열람 실패; 구 사명 공식 사이트의 과거 기사 목록만 직접 열람. 현 사명 사업 공시 본문 및 사업 지속 근거 부족으로 보류.",
+      "attemptedUrls": [
+        "https://www.ongil-next.com/Home",
+        "https://forthehome.co.kr/",
+        "https://oheimint.imweb.me/",
+        "https://kind.krx.co.kr/disclosure/searchdisclosurebycorp.do?method=searchDisclosureByCorpMain"
+      ]
+    }
+  ]
+}
