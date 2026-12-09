@@ -49,8 +49,8 @@ test('reported theme is separate from KRX, identity-checked and not backdated',(
 
 import {currentBusinessReference,BUSINESS_REFERENCES} from '../web/src/business-theme-reference.ts';
 // Fixed audited totals after E01 batches 8 and 9; batch-specific identity and evidence tests remain independent.
-const EXPECTED_BUSINESS_REFERENCE_COUNT=455;
-const EXPECTED_BUSINESS_LABEL_COUNT=1129;
+const EXPECTED_BUSINESS_REFERENCE_COUNT=505;
+const EXPECTED_BUSINESS_LABEL_COUNT=1253;
 test('reviewed business references are identity checked, bounded and separate from historical themes',()=>{
  assert.equal(Object.keys(BUSINESS_REFERENCES).length,EXPECTED_BUSINESS_REFERENCE_COUNT);
  assert.deepEqual(currentBusinessReference('195870','해성디에스','2026-12-04').labels,['반도체 패키징','리드프레임','패키지 기판']);
@@ -305,4 +305,17 @@ test('frozen alphanumeric listing identity retains its exact code and review dat
  assert.equal(currentBusinessReference('0015g0','그린광학','2026-12-09'),null);
  assert.equal(currentBusinessReference('0015G0','그린광학','2026-12-08'),null);
  assert.equal(currentBusinessReference('0015G0','다른 회사','2026-12-09'),null);
+});
+
+
+test('frozen batch 10 final identity, evidence and date boundaries',()=>{
+ const d=JSON.parse(readFileSync(new URL('../docs/research/e01-frozen-batch010-review-20261209.json',import.meta.url),'utf8'));
+ const ids=d.records.map(({code,name,market})=>({code,name,market}));
+ assert.equal(ids.length,50);assert.equal(new Set(ids.map(r=>r.code)).size,50);assert.equal(createHash('sha256').update(JSON.stringify(ids)).digest('hex'),'4a11fa1aae69b7f36881e3526c65cb5b54266213e207348a9bb333ded77df1a8');
+ assert.equal(d.records.filter(r=>r.status==='DISPLAY').length,50);assert.equal(d.records.filter(r=>r.status==='HOLD').length,0);assert.equal(d.records.reduce((n,r)=>n+r.themes.length,0),124);
+ for(const r of d.records){
+ const a=currentBusinessReference(r.code,r.name,'2026-12-09');assert.ok(a);assert.equal(a.reviewedOn,r.reviewedOn);assert.deepEqual(a.labels,r.themes.filter(t=>t.relation!=='POTENTIAL').map(t=>t.label));assert.deepEqual(a.reviewedThemes,r.themes);assert.equal(!!a.datedEvidence,r.datedEvidence);
+ assert.equal(currentBusinessReference(r.code,'다른 회사','2026-12-09'),null);assert.equal(currentBusinessReference(r.code,r.name,'2026-12-08'),null);assert.deepEqual(stockCardClassification(r.code,r.name,'2026-12-03',{}).labels,[]);
+ for(const t of r.themes){assert.match(t.url,/^https:\/\//);assert.ok(t.basis&&t.source);assert.ok(!t.sourceDay||t.sourceDay<=r.reviewedOn);}
+ }
 });
