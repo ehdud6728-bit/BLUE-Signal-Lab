@@ -260,7 +260,7 @@ test('today transition bypasses stale date gate, keeps Turso source and refreshe
  assert.ok(web.includes("if(live.data_status==='VERIFIED_EOD_AVAILABLE')confirmedTodayReady=true"));
  assert.ok(web.includes("if(!confirmedTodayReady&&queryMode==='single'"));
  // Optional research filter must additionally prohibit fallback to D1.
- assert.ok(web.includes("if(!selectedResearchTip&&!todaySearch&&!confirmedReadOnly&&source==='turso'&&r.status>=500&&querySort!=='recommended'&&!effectiveAiOnly)"));
+ assert.ok(web.includes("if(!selectedResearchTip&&!selectedWatermelon&&!todaySearch&&!confirmedReadOnly&&source==='turso'&&r.status>=500&&querySort!=='recommended'&&!effectiveAiOnly)"));
  assert.ok(web.includes("if(!busy&&mode==='single'&&date===todayKST())void search(1,false)"));
 });
 
