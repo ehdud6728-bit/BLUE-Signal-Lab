@@ -24,9 +24,8 @@ def load_marcap(years, local_dir=None):
             blob = source.read_bytes()
         else:
             import requests
-            response = requests.get(URL.format(year), timeout=90)
-            response.raise_for_status()
-            blob = response.content
+            from marcap_history_recovery import read_year
+            blob = read_year(year, URL, requests)
         hashes[str(year)] = hashlib.sha256(blob).hexdigest()
         from io import BytesIO
         frames.append(pd.read_parquet(BytesIO(blob)))
