@@ -947,3 +947,9 @@ R8 동일 공급원 대조: 구성원 종가 5812 일치/88 R8 행 미보유/0 �
 - 10차 최종 원장 Library file_000000007db08211bc1cc32827f66b24, identity 4a11fa1aae69b7f36881e3526c65cb5b54266213e207348a9bb333ded77df1a8. 50 DISPLAY/0 HOLD/124 연결(날짜 공시48, 공식 홈페이지2), 마지막036120 서울평가정보. 기업은행 KIND 색인 근거 원문 재열람 실패, 동화기업 이전 공시, KCC건설/LG디스플레이 게시일 미확인.
 - 10개 원장 재집계: 고정 500개 고유코드, 1차 코드/명칭 일치 및 2~10차 코드/명칭/시장/순서 일치, 465 DISPLAY/35 HOLD/1140 연결. 초기 기존 별도40/113 포함 병합 후 예상505/1253. 보류35 제외, 최신 정정·사업 지속/독립 상장 신원 전수 검증 미완. 과거 편입/주도 테마/매매 근거 아님.
 - 10차 마지막 PR: 원장 및 종합검산 보고서, 표시 사전50/124, 고정 기대값505/1253 및 회귀 테스트 추가. CI/병합/운영 배포는 별도 확인. DB/검색·추천/매매/A·B·FVG 변경 없음. E01 고정 명단 조사 종료, 후속 연구는 공식 대기열과 사용자 합의 기준 유지.
+
+
+### 2026-12-10 — E01 최종 병합 및 E02/E03 자료 준비 실측
+- PR474 병합 9c8e9f4be53af2589d89c4645383ff03c3bba6be, CI48264695933/48264695977 성공. 운영 배포·실제 UI 미확인. E01 고정500 조사 종료(465 표시/35 보류), 사전505/1253.
+- 실제 main 정적 사전 4개 원본을 별도 JS 파싱·기존 combineReviewed 순서 재현, 505/1253 일치. 정확 문자열 라벨 946개, 구성1개 800개, 2개 93개, 3~4개 34개, 5~9개 16개, 10개 이상 3개. 범위 {"PARENT":797,"GROUP":204,"UNSPECIFIED":113,"SUBSIDIARY":139}. 보고서 docs/research/e02-e03-reference-readiness-20261210.json (commit 53c4ddfd8de055c49b4bf49335fa1a451100dd3e). 라벨 통합·표본 기준/검색 조건 신설하지 않음. E01 정적 참고를 과거 구성 또는 현재 시장 테마 순위로 소급 사용 금지; 중복 테마 거래대금 합산시 중복 계상 주의.
+- 기존 E02 EXPANSION_WATCH 및 E03 archive/outcomes 정의 유지. 현재 커넥터 workflow 목록 조회 거부, live Turso 조회/수동 dispatch 권한 없음. 기존 blue_rotation_outcomes.yml main inspect로 실제 archived_receipts/observed/missing D1/3/5/10/20 확인 우선; 필요 시 blue_forward_observation.yml mode inspect, settlement_mode inspect, publish_ui false. 기존 14일 자료 RRG26 부족, 신규 시세/실제 receipt 미확보로 수익률·주도 순위 신규 계산 없음. 최신 정정/독립 상장신원 검증 미완. DB/운영 코드/배포/A/B/FVG/중단 전략 변경 없음.
