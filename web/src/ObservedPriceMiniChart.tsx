@@ -29,7 +29,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    <line x1="5" x2={plot.viewWidth-5} y1={plot.zeroY} y2={plot.zeroY} stroke="#a4b1c1" strokeDasharray="3 4"/>
    <rect x={plot.discoveryX-plot.bodyWidth} y="13" width={plot.bodyWidth*2} height="92" rx="3" fill="#dce8ff" opacity=".65"/>
    {plot.repeatHits.filter(h=>!h.selected).map(h=><g key={h.day}><title>{h.day} · 검색 {h.index}회차 · {h.price.toLocaleString('ko-KR')}원 · {h.signals.join(', ')}</title><line x1={h.x} x2={h.x} y1="13" y2="105" stroke="#bb8619" strokeDasharray="2 3" opacity=".8"/><circle cx={h.x} cy="8" r="3" fill="#bb8619"/></g>)}
-   {linePoints.map((p,i)=>{const prev=linePoints[i-1];return prev&&p.offset===prev.offset+1?<line key={'line-'+p.day} x1={prev.x} x2={p.x} y1={prev.y} y2={p.y} stroke={color(p.phase)} strokeWidth="2" strokeDasharray={p.phase==='AFTER'?'4 2':undefined}/>:null})}
+   {linePoints.map((p,i)=>{const prev=linePoints[i-1];return prev&&p.offset===prev.offset+1?<line key={'line-'+p.day} x1={prev.x} x2={p.x} y1={prev.y} y2={p.y} stroke={active?.id.startsWith('BB')?'#e99132':color(p.phase)} strokeWidth="2" strokeDasharray={active?.id.startsWith('BB')||p.phase==='AFTER'?'4 2':undefined}/>:null})}
    {plot.candles.map(b=>{const color=b.c>=b.o?'#e34055':'#2671e8';return <g key={b.t}>
     <title>{b.t} · 시 {b.o.toLocaleString('ko-KR')} · 고 {b.h.toLocaleString('ko-KR')} · 저 {b.l.toLocaleString('ko-KR')} · 종 {b.c.toLocaleString('ko-KR')}</title>
     <line x1={b.x} x2={b.x} y1={b.wickTop} y2={b.wickBottom} stroke={color} strokeWidth="1.3"/>
@@ -59,7 +59,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    {active.firstOpen&&<div><span>{active.firstOpen.day.slice(5)} 최초 올라타기</span><b>{openPosition(active.firstOpen.position)} · {shape(active.firstOpen.shape)}</b></div>}
    {active.supportDay&&<div><span>{active.supportDay.slice(5)} 지지 반응</span><b>{active.role==='RESISTANCE_BREAK'?'저항 → 지지':'지지 반응 확인'}</b></div>}
    {active.failedDay&&<div><span>{active.failedDay.slice(5)} 재이탈</span><b>종가 기준 이탈 · 전환 관찰 종료</b></div>}
-   <small>기준선 {active.asof} 확정 저장봉까지{active.partial?' · 이후 연속 자료 미확인':''}. 주황 발견 전 · 파랑 돌파 후 · 녹색 지지 반응 · 자주 재이탈. 안착과 지지는 별개이며 예측력 미검증.</small>
+   <small>기준선 {active.asof} 확정 저장봉까지{active.partial?' · 이후 연속 자료 미확인':''}. 기존 BB 점선은 주황 고정 · 이벤트 표식은 주황 발견 전 / 파랑 돌파 후 / 녹색 지지 / 자주 재이탈. 안착과 지지는 별개이며 예측력 미검증.</small>
    <small>시가 위치는 당일 확정 기준선과 비교(이평·ENV는 당일 종가 포함). 거래일 연속성·기업행위 독립 검증 전.</small>
   </div>}
   {!active&&lineSeed!=null&&<small className="price-summary-same-day">기준선 계산 이력 또는 일치 근거 부족</small>}

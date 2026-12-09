@@ -1,3 +1,5 @@
+import WatermelonResearch from './WatermelonResearch';
+import './watermelon-research.css';
 import LineRoleSummary from './LineRoleSummary';
 import {responseMatchesSearchScope,provisionalMatchesDay,showConfirmedFallback,provisionalSearchSummary} from './search-date-scope';
 import QuickSearchDate from './QuickSearchDate';
@@ -1234,6 +1236,7 @@ function App(){
           </section>}
         </div>
         <div className={'r151-research-content '+(activeView==='research'?'':'r151-hidden')}>
+        {storageMode==='turso'&&activeView==='research'&&mode==='single'&&<WatermelonResearch api={API} day={date}/>}
 
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
