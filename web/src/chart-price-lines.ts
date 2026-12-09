@@ -4,10 +4,10 @@
  */
 export type ExtraPriceLine='bb20'|'bb20Lower'|'bb30'|'bb30Lower'|'bb40Lower'|'ma50'|'ma60';
 export const EXTRA_PRICE_LINES=[
- {field:'bb20',color:'#65a4e8',label:'BLUE20 상단',description:'20일 평균 + 2σ · 26봉 이동',n:20,side:1},
- {field:'bb20Lower',color:'#65a4e8',label:'BLUE20 하단',description:'20일 평균 − 2σ · 26봉 이동',n:20,side:-1},
- {field:'bb30',color:'#245fe2',label:'BLUE30 상단',description:'30일 평균 + 2σ · 26봉 이동',n:30,side:1},
- {field:'bb30Lower',color:'#245fe2',label:'BLUE30 하단',description:'30일 평균 − 2σ · 26봉 이동',n:30,side:-1},
+ {field:'bb20',color:'#e99132',label:'BLUE20 상단',description:'20일 평균 + 2σ · 26봉 이동',n:20,side:1},
+ {field:'bb20Lower',color:'#e99132',label:'BLUE20 하단',description:'20일 평균 − 2σ · 26봉 이동',n:20,side:-1},
+ {field:'bb30',color:'#e99132',label:'BLUE30 상단',description:'30일 평균 + 2σ · 26봉 이동',n:30,side:1},
+ {field:'bb30Lower',color:'#e99132',label:'BLUE30 하단',description:'30일 평균 − 2σ · 26봉 이동',n:30,side:-1},
  {field:'bb40Lower',color:'#f28d2f',label:'BLUE40 하단',description:'40일 평균 − 2σ · 26봉 이동',n:40,side:-1},
  {field:'ma50',color:'#b39b27',label:'50일선',description:'50거래일 종가 평균',n:50,side:0},
  {field:'ma60',color:'#64748b',label:'60일선',description:'60거래일 종가 평균',n:60,side:0},

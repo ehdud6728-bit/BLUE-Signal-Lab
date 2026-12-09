@@ -1,0 +1,84 @@
+name: BLUE G79 Watermelon Research (isolated EOD)
+on:
+  workflow_dispatch:
+    inputs:
+      trade_day:
+        description: Exact audited KRX day YYYY-MM-DD
+        required: true
+        type: string
+      mode:
+        description: Dry run verifies without writes; apply saves isolated research only
+        type: choice
+        options: [dry_run, apply]
+        default: dry_run
+  workflow_run:
+    workflows: ["BLUE Turso Daily EOD + Research (NO D1)"]
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: blue-g79-watermelon-research
+  cancel-in-progress: false
+jobs:
+  research:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'schedule' && github.event.workflow_run.head_branch == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve exact date
+        env:
+          INPUT_DAY: ${{ inputs.trade_day }}
+          INPUT_MODE: ${{ inputs.mode }}
+          EVENT_KIND: ${{ github.event_name }}
+          SOURCE_CREATED: ${{ github.event.workflow_run.created_at }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import date,datetime,timedelta,timezone
+          auto=os.environ['EVENT_KIND']=='workflow_run'
+          day=(datetime.fromisoformat(os.environ['SOURCE_CREATED'].replace('Z','+00:00')).astimezone(timezone(timedelta(hours=9))).date() if auto else date.fromisoformat(os.environ['INPUT_DAY']))
+          if day<date(2026,1,1) or day>datetime.now(timezone(timedelta(hours=9))).date(): raise ValueError('G79_INVALID_DAY')
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('TRADE_DAY='+day.isoformat()+'\nYEARS='+','.join(str(y) for y in range(2024,day.year+1))+'\nMODE='+('apply' if auto else os.environ['INPUT_MODE'])+'\n')
+          PY
+      - run: python -m pip install pandas numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9'
+      - name: Test frozen scanner
+        run: python -m unittest discover -s tests -p 'test_watermelon_research.py' -v
+      - name: Verify exact KRX target EOD
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/turso_verified_eod_range.py --start "$TRADE_DAY" --end "$TRADE_DAY" --provider auto --out output/g79/eod
+      - name: Compute G75 frozen candidates without legacy scan or write
+        env:
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python scripts/market_scan_r11.py --date "$TRADE_DAY" --years "$YEARS" --reuse-target-eod-dir output/g79/eod --daily-provider auto --watermelon-only-out output/g79/snapshot.json
+      - run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+        working-directory: tools/turso
+      - name: Audit against already stored EOD and optionally persist separate table
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/watermelon-research-import.mjs --mode="$MODE" --file=output/g79/snapshot.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_G79_RESEARCH_${{ github.run_id }}
+          path: output/g79/snapshot.json
+          if-no-files-found: ignore
+          retention-days: 30

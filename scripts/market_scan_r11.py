@@ -509,6 +509,7 @@ def main():
                    help="Active KRX symbols per parallel research partition (1..1000)")
     p.add_argument("--diagnose-code", default="", help="optional six-character ticker; research-only as-of signal audit")
     p.add_argument("--research-history-export", action="store_true", help="Read-only chosen-symbol history with existing technical predicates; not scanner history")
+    p.add_argument("--watermelon-only-out", default="", help="G79 isolated frozen research snapshot; no legacy scan or DB writes")
     args = p.parse_args()
     if args.research_history_export and (not re.fullmatch(r"[0-9A-Z]{6}", args.diagnose_code.upper()) or args.date == "latest"):
         raise ValueError("RESEARCH_HISTORY_REQUIRES_CODE_AND_EXACT_DATE")
@@ -572,6 +573,14 @@ def main():
         upgraded, market_scope = prepare_verified_daily_scope(upgraded, daily_verified, target)
         verified_count = len(daily_verified)
         print("BLUE_DAILY_GLOBAL_SCOPE", json.dumps(market_scope), flush=True)
+    if args.watermelon_only_out:
+        if not args.reuse_target_eod_dir or args.date == "latest":
+            raise ValueError("G79_EXACT_EOD_REQUIRED")
+        from watermelon_research import export_research
+        verified, _ = load_verified_day(args.reuse_target_eod_dir, target)
+        manifest = json.loads((Path(args.reuse_target_eod_dir) / "manifest.json").read_text())
+        export_research(upgraded, verified, target.isoformat(), hashes, manifest, args.watermelon_only_out)
+        return
     # Keep the independently date-verified raw candles intact. Adjust only
     # the analysis working copy, with a traceable company-IR event registry.
     analysis_raw, corporate_actions_audit = adjust_verified_actions(upgraded, target)

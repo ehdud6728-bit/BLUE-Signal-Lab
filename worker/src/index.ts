@@ -1,3 +1,4 @@
+import {watermelonResearch,InvalidWatermelonQuery} from './watermelon-research';
 import { handleAi, getCachedAi } from './ai';
 import { liveQuotes } from './live';
 import { handleBasketAi } from './basket';
@@ -132,6 +133,11 @@ export default {
     try {
       // Independently audited research snapshots: no D1 queries, KIS requests,
       // or API-side writes. The existing /api/search remains the D1 fallback.
+      if(p==='/api/research/watermelon'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await watermelonResearch(env,u.searchParams));}
+        catch(e){return e instanceof InvalidWatermelonQuery?respond({error:e.message},400):respond({error:'G79_RESEARCH_UNAVAILABLE'},503);}
+      }
       if(p==='/api/research/dates'&&request.method==='GET'){
         try{return respond(await tursoResearchDates(env));}
         catch{return respond({error:'TURSO_RESEARCH_UNAVAILABLE',fallback:'D1'},503);}
