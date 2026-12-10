@@ -58,3 +58,25 @@ test('Turso mounts the basket while the search tab is visible, without idle watc
  assert.match(basket,/if\(!active\)return;\s*let mounted=true;/);
  assert.match(basket,/onItemsChange\?\.\(items\.map\(x=>x\.id\),items\.filter\(x=>!x\.protected\)\.length\)/);
 });
+
+
+test('mobile search signal chips precede and wrap to the left of the unchanged basket action',()=>{
+ const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../web/src/search-card-hierarchy.css',import.meta.url),'utf8');
+ const mobile=main.slice(main.indexOf('<div className="mobile-results">'));
+ const row=mobile.slice(mobile.indexOf('<div className="stock-card-basket-action">'),mobile.indexOf('{weeklyEligible(r)&&<WeeklyPatternCard'));
+ assert.ok(row.indexOf('className="stock-tags"')>=0);
+ assert.ok(row.indexOf('className="stock-tags"')<row.indexOf('className={\'r151-mobile-add '));
+ assert.match(row,/mobileSignalTags\(r\)\.map\(s=>weeklySignalTag\(r,s\)\)/);
+ assert.match(row,/r\.signals\.length>4/);
+ assert.match(row,/supplyTag\(r\)/);
+ assert.match(row,/techBadges\(r\)\.map/);
+ assert.match(row,/disabled=\{inBasket\(r\)\|\|!canBasket\(r\)\|\|basketAtLimit\(r\.code\)\}/);
+ assert.match(row,/e\.stopPropagation\(\);quickBasket\(r\);/);
+ assert.match(row,/onKeyDown=\{e=>e\.stopPropagation\(\)\}/);
+ assert.equal((mobile.match(/techBadges\(r\)\.map/g)||[]).length,1);
+ assert.match(css,/stock-card-basket-action\{display:grid;grid-template-columns:minmax\(0,1fr\) auto/);
+ assert.match(css,/stock-card-basket-action>\.stock-tags\{display:flex;flex-wrap:wrap;justify-content:flex-start/);
+ assert.match(css,/stock-card-basket-action>\.stock-tags>\*\{[^}]*overflow-wrap:anywhere/);
+ assert.match(css,/stock-card-basket-action>\.r151-mobile-add\{justify-self:end/);
+});
