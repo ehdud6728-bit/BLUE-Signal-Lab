@@ -13,7 +13,10 @@
 .desktop-results .weekly-pattern-metrics strong{font-size:15px;font-weight:650;color:#536682}
 .mobile-results .stock-card .weekly-pattern-card:not(.weekly-watch) .weekly-pattern-metrics strong,
 .desktop-results .weekly-pattern-card:not(.weekly-watch) .weekly-pattern-metrics strong{color:#79540c}
-.mobile-results .stock-card .stock-card-basket-action{display:flex;justify-content:flex-end;margin:6px 0 8px;min-width:0}
+.mobile-results .stock-card .stock-card-basket-action{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin:6px 0 8px;min-width:0}
+.mobile-results .stock-card .stock-card-basket-action>.stock-tags{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:4px;margin:0;min-width:0}
+.mobile-results .stock-card .stock-card-basket-action>.stock-tags>*{max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;margin:0}
+.mobile-results .stock-card .stock-card-basket-action>.r151-mobile-add{justify-self:end;white-space:nowrap;align-self:center}
 .mobile-results .stock-card .stock-card-basket-action>.r151-mobile-add{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;min-height:40px;padding:7px 12px;gap:7px;max-width:100%;font-size:12px;font-weight:750;border-radius:8px}
 .mobile-results .stock-card .stock-card-basket-action>.r151-mobile-add svg{flex-shrink:0}
 .mobile-results .stock-card .stock-price b{font-size:17px;font-weight:750}
