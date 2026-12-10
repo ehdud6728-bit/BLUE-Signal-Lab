@@ -1479,7 +1479,9 @@ function App(){
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
                 requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
-              <div className="stock-card-basket-action"><button type="button" className={'r151-mobile-add '+(inBasket(r)?'saved':'')}
+              <div className="stock-card-basket-action">
+                <div className="stock-tags">{mobileSignalTags(r).map(s=>weeklySignalTag(r,s))}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>
+                <button type="button" className={'r151-mobile-add '+(inBasket(r)?'saved':'')}
                 title={inBasket(r)?'장바구니에 담김':basketBlocked(r)}
                 aria-label={`${displayName(r)} ${inBasket(r)?'장바구니에 담김':basketBlocked(r)}`}
                 disabled={inBasket(r)||!canBasket(r)||basketAtLimit(r.code)}
@@ -1489,7 +1491,6 @@ function App(){
                 <span>{basketLabel(r)}</span>
               </button></div>
               {weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}
-              <div className="stock-tags">{mobileSignalTags(r).map(s=>weeklySignalTag(r,s))}{r.signals.length>4&&<span className="tag tag-more">+{r.signals.length-4}</span>}{supplyTag(r)}</div>
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
               <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} signals={r.signals} provisional={r.provisional}/>
@@ -1500,7 +1501,6 @@ function App(){
               {patternEvidenceBlock(r)}
               {patternDays(r).length>0&&<div className="r1599-pattern-dates" title={patternDays(r).join(' · ')}>과거 신호일 {patternDays(r).slice(-3).join(' · ')}{patternDays(r).length>3?' 외':''}</div>}
                <div className="stock-quick"><div><small>RSI</small><strong>{fmt(r,'rsi',1)}</strong></div><div><small>Slow GC</small><strong className={flag(r,'slow_14_3_3_gc')?'positive':''}>{crossed(r,'slow_14_3_3_gc')}</strong></div><div><small>MACD GC</small><strong className={flag(r,'macd_gc')?'positive':''}>{crossed(r,'macd_gc')}</strong></div><div><small>매물대 기준가</small><strong>{supplyGrade(r)==='미확인'?'미확인':money(num(r,'supply_reference_price'))+'원'}</strong></div></div>
-              {techBadges(r).length>0&&<div className="r1591-mobile-tech">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
               <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
             </div>
               {/* Quote refresh is now visible directly beside the saved quote above. */}
