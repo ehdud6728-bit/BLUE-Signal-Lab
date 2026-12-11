@@ -118,3 +118,17 @@ test('G140 validates receipt and missing-vs-empty technical response',()=>{
  const v={storage:'TURSO',page:1,limit:BATCH,total:0,items:[],mode:'single',start:uday,end:uday,data_status:'AVAILABLE',basic:true,q:'',sort:'recent',union_source_sha256:'a'.repeat(64),daily_counts:[{day:uday,observed_stocks:1700,matched_stocks:0}]};
  assert.equal(decodeUnionPage(v,uopt,'technical',1).total,0);assert.throws(()=>decodeUnionPage({...v,data_status:'NOT_IMPORTED',daily_counts:[]},uopt,'technical',1));assert.throws(()=>decodeUnionPage({...v,union_source_sha256:null},uopt,'technical',1));
 });
+
+import {unionCardExtras} from '../web/src/search-union.ts';
+test('G141 shared stock renderer used for both result modes, no second simple card',()=>{
+ const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(main.includes('renderStockResults(visibleRows)'));assert.ok(main.includes('renderStockResults(items.map(unionCardRow),true)'));
+ assert.ok(main.includes('const priceRows=multiSearch&&independentMode?unionVisible:rows'));
+ assert.equal((main.match(/className="stock-card" role="button"/g)||[]).length,1);
+ assert.ok(union.includes('renderRows(visible)'));assert.ok(!union.includes('className="g140-union-card"'));
+});
+test('G141 union card extras retain original signals evidence and amount, no invented indicators',()=>{
+ const r={...urow(1,'blue'),amount:123456789,extras:{}};const x=unionCardExtras(r);
+ assert.equal(x.traded_amount_krw,123456789);assert.equal(x.rsi,undefined);assert.equal(x.g80_overlay_v1,undefined);
+ const t={...urow(1,'technical'),extras:{rsi:55}};assert.equal(unionCardExtras(t).rsi,55);
+});
