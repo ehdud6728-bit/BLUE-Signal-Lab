@@ -2,13 +2,31 @@ import {stockCardClassification,etfThemeReference} from './stock-card-classifica
 import './stock-card-classification.css';
 import {currentBusinessReference} from './business-theme-reference';
 import {matchingStrength,reportedTheme,type MarketStrength} from './search-market-strength';
-export default function StockCardClassification({code,name,day,extras,strength=null}:{code:string;name:string;day:string;extras?:Record<string,unknown>;strength?:MarketStrength|null}){
+export default function StockCardClassification({code,name,day,extras,strength=null,compact=false}:{code:string;name:string;day:string;extras?:Record<string,unknown>;strength?:MarketStrength|null;compact?:boolean}){
  const c=stockCardClassification(code,name,day,extras);
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
  const today=`${parts.year}-${parts.month}-${parts.day}`;
  const matches=matchingStrength(strength,today,c),news=reportedTheme(code,name,today,Date.now());
  const business=currentBusinessReference(code,name,today),etf=etfThemeReference(code,name,today,extras);
  const tags=[...c.labels.map(label=>({label,key:'index:'+label,event:false})),...(c.event?[{label:c.event.label,key:'event:'+c.event.label,event:true}]:[])];
+ if(compact){
+   // Keep current business references distinct from dated membership.
+   const businessLabels=tags.length===0?(business?.labels??[]):[];
+   const visible=tags.length?tags.slice(0,2):businessLabels.slice(0,2).map(label=>({label,key:'business:'+label,event:false}));
+   const count=tags.length||businessLabels.length;
+   const strong=matches[0];
+   return <div className="stock-classification search-card-context" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+     <div className="stock-classification-line">
+      <span className="stock-classification-industry">{c.industry??'업종 미확인'}{c.asof&&c.asof!==day?' · 이전':''}</span>
+      {visible.map(t=><span className={'stock-classification-tag'+(t.event?' stock-classification-event':'')} key={t.key}>{t.label}{t.event?' · 보도':t.key.startsWith('business:')?' · 사업 참고':''}</span>)}
+      {count>2&&<small>+{count-2}</small>}
+     </div>
+     {(news||strong)&&<div className="stock-classification-line stock-current-strength">
+       {news?<a className="stock-classification-tag stock-strength-tag" href={news.url} target="_blank" rel="noreferrer">{news.label} · 당일 보도</a>:strong&&<span className="stock-classification-tag stock-strength-tag" title="현재 수신 자료 · 실제 거래일 미확인">현재 동일명 지수 {strong.label} +{strong.change.toFixed(2)}%</span>}
+       {matches.length>1&&<small>+{matches.length-1}개</small>}
+     </div>}
+   </div>;
+ }
  return <div className="stock-classification" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
    <div className="stock-classification-line"><span className="stock-classification-industry">{c.industry?c.industry:'업종 미확인'}</span>
    {tags.length===0?<small>시장 테마 미확인</small>:tags.slice(0,3).map(t=><span className={'stock-classification-tag'+(t.event?' stock-classification-event':'')} key={t.key}>{t.label}{t.event?' · 보도':''}</span>)}

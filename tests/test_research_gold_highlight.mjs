@@ -74,3 +74,24 @@ test('desktop search renders readable cards with independent highlights and expa
  assert.match(css,/\.panel\.result>\.blue-desktop-results\{display:none\}/);
  assert.match(gold,/\.blue-desktop-results>article\.r-research-gold\.r159-tomato-stock/);
 });
+
+test('G125 compact search card keeps pricing, basket and evidence reachable, with one collapsed detail area',()=>{
+ const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const desk=main.slice(main.indexOf('className="desktop-results blue-desktop-results"'),main.indexOf('className="mobile-results"'));
+ const mobile=main.slice(main.indexOf('className="mobile-results"'),main.indexOf('className="pager"'));
+ for(const [body,marker] of [[desk,'<details className="blue-pc-stock-research"'],[mobile,'<details className="search-card-more"']]){
+  const i=body.indexOf(marker);assert.ok(i>0);
+  const basic=body.slice(0,i),more=body.slice(i);
+  for(const component of ['PriceCompareMini','StockCardClassification','RotationSearchCard'])assert.ok(basic.includes('<'+component));
+  assert.match(basic,/<StockCardClassification[^>]+ compact\/>/);
+  assert.match(basic,/<RotationSearchCard[^>]+ compact\/>/);
+  assert.match(basic,/quickBasket\(r\)/);
+  assert.match(basic,/patternEvidenceBlock\(r\)/);
+  for(const component of ['RhythmCardSummary','MovingAverageSummary','WeeklyPatternCard','StockResearchReference','ExploratorySearchTip']){
+    assert.ok(!basic.includes('<'+component));assert.ok(more.includes('<'+component));
+  }
+  assert.ok(more.includes('기술·연구 상세 보기'));
+  assert.doesNotMatch(more.slice(0,more.indexOf('<summary>')),/\bopen\s*(=|>)/);
+ }
+ assert.match(mobile,/<details className="search-card-more" onClick=\{e=>e.stopPropagation\(\)\} onKeyDown=\{e=>e.stopPropagation\(\)\}/);
+});

@@ -11,6 +11,8 @@ import {WEEKLY_PATTERN_DATA} from './weekly-pattern-data';
 import {weeklyStrongSignals} from './weekly-pattern-match';
 import ExploratorySearchTip from './ExploratorySearchTip';
 import StockCardClassification from './StockCardClassification';
+import RotationSearchCard from './RotationSearchCard';
+import {ROTATION_FILTERS,ROTATION_LABELS,type RotationFilter,type RotationMeta} from './rotation-search';
 import SearchMarketStrength, {useSearchMarketStrength} from './SearchMarketStrength';
 import MovingAverageSummary from './MovingAverageSummary';
 import RecentPatternRanking from './RecentPatternRanking';
@@ -223,6 +225,9 @@ function App(){
   // R152_FOUR_TABS: separate search, live tracking, AI briefing and basket.
   const [activeView,setActiveView]=useState<'research'|'analysis'|'tracking'|'ai'|'basket'>('research');
   const marketStrengthView=useSearchMarketStrength(API,storageMode==='turso'&&activeView==='research',busy);
+  const [rotationMeta,setRotationMeta]=useState<RotationMeta|null>(null);
+  const [rotationFilter,setRotationFilter]=useState<RotationFilter>('off');
+  const rotationSelectionRef=useRef<{filter:RotationFilter;at:string;day:string}|null>(null);
   const [analysisRefresh,setAnalysisRefresh]=useState(0);
   const [basketIds,setBasketIds]=useState<string[]>(()=>{
     try{const x=JSON.parse(localStorage.getItem('blue_r15_basket_v1')||'[]');
@@ -269,6 +274,7 @@ function App(){
   // Initialize dates once; refreshing metadata must not override a user selection.
   const dateSelectionLocked=useRef(false);
   const invalidateDateResults=()=>{
+    rotationSelectionRef.current=null;setRotationFilter('off');setRotationMeta(null);
     dateSelectionLocked.current=true;
     ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();
     setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setSelected(null);
@@ -565,6 +571,7 @@ function App(){
     const source=todaySearch||confirmedReadOnly?'turso':patternBackend;
     const selectedResearchTip=researchTipOnlyRef.current;
     const selectedWatermelon=watermelonOnlyRef.current;
+    const selectedRotation=rotationSelectionRef.current;
     const researchTip=selectedResearchTip?'stoch12_5_5_gc':'off';
     let confirmedTodayReady=confirmedReadOnly;
     dateSelectionLocked.current=true;
@@ -582,7 +589,7 @@ function App(){
     const started=Date.now();
     const readTimer=window.setTimeout(()=>readController.abort(),30000);
     setBusy(true);setError('');setStatus('');setSearchReadStatus('검색 결과 조회 중');setProvisionalResult(null);
-    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setSelected(null);
+    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setSelected(null);setRotationMeta(null);
     const queryMode=requestedDay?'single':mode,queryDate=requestedDay||date;
     const dateScope={mode:queryMode,start:queryMode==='single'?queryDate:start,end:queryMode==='single'?queryDate:end} as const;
     if(requestedDay){setMode('single');setDate(requestedDay);}
@@ -590,11 +597,16 @@ function App(){
     try{
       if((selectedResearchTip||selectedWatermelon)&&(source!=='turso'||storageMode!=='turso'||searchSource!=='patterns'))
         throw Error('연구 중 패턴 필터는 Turso 확정 기술 패턴 검색에서만 지원됩니다. 필터를 해제하거나 확정 자료를 선택해 주세요.');
+      const rotationScope=source==='turso'&&storageMode==='turso'&&searchSource==='patterns'&&queryMode==='single';
+      if(selectedRotation&&(!rotationScope||selectedRotation.day!==queryDate||(todaySearch&&!confirmedReadOnly)))
+        throw Error('순환매 필터는 동일 기준일의 Turso 확정 일봉 검색에서만 지원됩니다. 전체로 해제하거나 확정 자료를 선택해 주세요.');
       const u=new URL(API+(source==='turso'?'/api/research/search':'/api/search'));
+      if(selectedRotation){u.searchParams.set('rotation_filter',selectedRotation.filter);u.searchParams.set('rotation_at',selectedRotation.at);}
       if(selectedResearchTip)u.searchParams.set('research_tip',researchTip);
       if(selectedWatermelon)u.searchParams.set('watermelon','1');
       if(source==='turso')u.searchParams.set('g79_overlay','1');
       const fastPage=source==='turso'&&querySort!=='recommended'&&!effectiveAiOnly;
+      if(rotationScope&&!fastPage)u.searchParams.set('rotation_observe','1');
       if(source==='turso'){
         if(fastPage)u.searchParams.set('basic','1');else u.searchParams.set('include_classification','1');
       }
@@ -693,17 +705,17 @@ function App(){
       let r=await fetch(u.toString(),{credentials:'include',cache:'no-store',signal:readController.signal});
       // D1 is only a secondary path. An HTTP 400 means the query was invalid
       // and must not silently turn into a different source/result.
-      if(!selectedResearchTip&&!selectedWatermelon&&!todaySearch&&!confirmedReadOnly&&source==='turso'&&r.status>=500&&querySort!=='recommended'&&!effectiveAiOnly){
+      if(!selectedResearchTip&&!selectedWatermelon&&!selectedRotation&&!todaySearch&&!confirmedReadOnly&&source==='turso'&&r.status>=500&&querySort!=='recommended'&&!effectiveAiOnly){
         u.pathname='/api/search';
         searchStage='D1 보조 검색 요청';
-        u.searchParams.delete('basic');
+        u.searchParams.delete('basic');u.searchParams.delete('rotation_observe');
         r=await fetch(u.toString(),{credentials:'include',cache:'no-store',signal:readController.signal});
         if(r.ok){setPatternBackend('d1');setPatternSourceError('Turso 패턴 검색 불가 · D1 보조 DB로 전환됨');}
       }
       searchStage='검색 응답 읽기 (HTTP '+r.status+')';
       const d=await r.json();
       searchStage='검색 응답 검증';
-      if(!r.ok)throw new Error(d.error==='G80_OVERLAY_NOT_COLLECTED'?'선택한 날짜 중 수박 연구 자료 미수집 또는 검증 불완전 · 조건 미충족 0건과 다릅니다. G79를 해당 날짜에 실행해 주세요.':d.error||`검색 오류: ${r.status}`);
+      if(!r.ok)throw new Error(selectedRotation&&d.error==='ROTATION_SEARCH_RECEIPT_UNAVAILABLE'?'순환매 관측 자료가 갱신되었거나 미확인입니다. 필터를 전체로 해제한 뒤 재조회해 주세요.':d.error==='G80_OVERLAY_NOT_COLLECTED'?'선택한 날짜 중 수박 연구 자료 미수집 또는 검증 불완전 · 조건 미충족 0건과 다릅니다. G79를 해당 날짜에 실행해 주세요.':d.error||`검색 오류: ${r.status}`);
       // An older API silently ignores q/sort and would show an incorrect
       // page-local-looking result; require the new server to echo both values.
       if(d.q!==queryName||d.sort!==querySort)
@@ -716,6 +728,9 @@ function App(){
       if(selectedResearchTip&&(d.storage!=='TURSO'||d.research_tip!==researchTip))
         throw Error('연구 중 패턴 필터 API 배포가 필요합니다. 기존 검색 결과로 대체하지 않습니다.');
       if(selectedWatermelon&&(d.storage!=='TURSO'||d.watermelon!=='1'))throw Error('수박 연구 필터 API 배포가 필요합니다. 기존 검색 결과로 대체하지 않습니다.');
+      if(selectedRotation&&(d.storage!=='TURSO'||d.rotation_filter!==selectedRotation.filter||d.rotation_meta?.status!=='READY'||d.rotation_meta?.observed_at_utc!==selectedRotation.at||d.rotation_meta?.day!==selectedRotation.day))
+        throw Error('순환매 검색 API 또는 관측 기준일 불일치 · 기존 검색 결과로 대체하지 않습니다.');
+      setRotationMeta(rotationScope&&d.storage==='TURSO'?d.rotation_meta??null:null);
       setAppliedResearchTip(selectedResearchTip);setAppliedWatermelon(selectedWatermelon);
       setAiCount(d.ai_asof===RECENT_ASOF&&typeof d.ai_count==='number'?d.ai_count:null);setAllCount(d.unfiltered_total??d.total);setAiOnly(d.ai_only===true);
       if(source==='turso'&&d.storage==='TURSO'&&queryMode==='single'&&d.data_status==='AVAILABLE'){
@@ -743,6 +758,7 @@ function App(){
       if(fastPage&&d.storage==='TURSO'&&d.data_status==='AVAILABLE'&&Array.isArray(d.items)&&d.items.length){
         const evidenceUrl=new URL(u);evidenceUrl.searchParams.delete('basic');
         evidenceUrl.searchParams.set('page_evidence','1');evidenceUrl.searchParams.set('include_classification','1');
+        if(rotationScope)evidenceUrl.searchParams.set('rotation_observe','1');
         const ctrl=new AbortController();evidenceAbort.current=ctrl;
         const timer=window.setTimeout(()=>ctrl.abort(),30000);
         const basis=(items:Signal[])=>JSON.stringify(items.map(x=>[x.day,x.code,x.close_price,x.signals]));
@@ -755,7 +771,9 @@ function App(){
             const e=await response.json();
             if((selectedWatermelon&&e.watermelon!=='1')||e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
             if(ctrl.signal.aborted||serial!==searchVersion.current)return;
+            if(selectedRotation&&(e.rotation_filter!==selectedRotation.filter||e.rotation_meta?.status!=='READY'||e.rotation_meta?.observed_at_utc!==selectedRotation.at||e.rotation_meta?.day!==selectedRotation.day))throw Error('ROTATION_EVIDENCE_CHANGED');
             setRows(previous=>basis(previous)===key?e.items:previous);
+            setRotationMeta(rotationScope?e.rotation_meta??null:null);
             setSearchReadStatus(baseStatus+' · 상세 정보 반영'+(e.timing_ms?.total!=null?' (서버 '+(Number(e.timing_ms.total)/1000).toFixed(1)+'초)':''));
           }catch{
             if(serial===searchVersion.current)setSearchReadStatus(baseStatus+' · 상세 정보 조회 지연/실패 · 검색 결과 유지');
@@ -983,6 +1001,12 @@ function App(){
     void search(1,false);
   };
   const changeWatermelon=(next:boolean)=>{watermelonOnlyRef.current=next;setWatermelonOnly(next);void search(1,false);};
+  const rotationReady=storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&mode==='single'&&!activeProvisional&&rotationMeta?.status==='READY'&&rotationMeta.day===date&&!!rotationMeta.observed_at_utc;
+  const changeRotation=(next:RotationFilter)=>{
+    if(next!=='off'&&(!rotationReady||!rotationMeta?.observed_at_utc||!rotationMeta.day))return;
+    rotationSelectionRef.current=next==='off'?null:{filter:next,at:rotationMeta!.observed_at_utc!,day:rotationMeta!.day!};
+    setRotationFilter(next);void search(1,false);
+  };
   const flip=(t:string)=>setSignals(a=>a.includes(t)?a.filter(s=>s!==t):[...a,t]);
   const basketAtLimit=(code:string)=>basketRegularCount>=100||(!basketIds.some(id=>id.split(':')[1]===code)&&new Set(basketIds.map(id=>id.split(':')[1])).size>=50);
   const inBasket=(r:Signal)=>basketIds.includes(`MANUAL:${r.code}:${r.day}`);
@@ -1338,7 +1362,12 @@ function App(){
                 </div>
                 <small className="r15116-tech-note">기존 조건과 AND 결합 · 수박 후보 G79 고정 조건 · 독립 검증 전 · 장중 잠정/D1 미지원 · 미수집일은 0건과 구분</small>
               </div>}
-            {(!activeProvisional||activeProvisional.history_ready)&&<div className="r15102-tomato-inline" role="group" aria-label="토마토색 과거 패턴 기준">
+            {(storageMode==='turso'&&searchSource==='patterns'||rotationFilter!=='off')&&<div className="r15116-technical-filter" role="group" aria-label="순환매 관찰 필터">
+                <div className="r15116-tech-heading"><strong>순환매 관찰 필터</strong><small>동일 기준일 확정 일봉 · 전체 검색 결과에 적용</small></div>
+                <div className="gc-filter-options">{ROTATION_FILTERS.map(v=><button type="button" key={v} className={rotationFilter===v?'active':''} disabled={busy||(v!=='off'&&!rotationReady)} aria-pressed={rotationFilter===v} onClick={()=>changeRotation(v)}>{ROTATION_LABELS[v]}</button>)}</div>
+                <small className="r15116-tech-note">{rotationReady?'기준일 '+rotationMeta?.day+' · 수신일 '+rotationMeta?.receipt_day+(rotationMeta?.partial?' · 부분 매핑':''):'동일 기준일 순환매 후보 자료 미확인 또는 잠정/기간 검색'} · 기존 후보 목록과 교집합 · 미등록은 조건 불충족 아님 · 추천 신호 아님</small>
+              </div>}
+             {(!activeProvisional||activeProvisional.history_ready)&&<div className="r15102-tomato-inline" role="group" aria-label="토마토색 과거 패턴 기준">
               <label htmlFor="r1599-pattern">토마토 기준</label>
               <select id="r1599-pattern" value={patternThreshold} onChange={e=>{
                 const v=e.target.value as typeof patternThreshold;
@@ -1419,7 +1448,7 @@ function App(){
                 <section className="blue-pc-stock-id">
                   <div className="blue-pc-stock-heading">
                     <div><button type="button" className="blue-pc-stock-name" onClick={()=>openDetail(r)}>{displayName(r)} <ChevronRight size={16}/></button>
-                      <div className="blue-pc-stock-date">{r.code} · {r.day}</div><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot}/></div>
+                      <div className="blue-pc-stock-date">{r.code} · {r.day}</div><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot} compact/>{storageMode==='turso'&&<RotationSearchCard day={r.day} code={r.code} close={r.close_price} extras={r.extras} meta={rotationMeta} provisional={r.provisional} compact/>}</div>
                     <button type="button" className={'r151-quick-add '+(inBasket(r)?'saved':'')}
                    title={inBasket(r)?'이미 담긴 종목':basketBlocked(r)}
                    aria-label={`${displayName(r)} ${inBasket(r)?'장바구니에 담김':basketBlocked(r)}`}
@@ -1429,13 +1458,10 @@ function App(){
                    {inBasket(r)?<CheckCircle2 size={16}/>:<ShoppingBasket size={16}/>}
                  </button>
                   </div>
-                  {weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}
                   <div className="blue-pc-stock-amount">{amountLabel(r)}</div>
                   <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
                   <div className="blue-pc-stock-signals">{r.signals.map(s=>weeklySignalTag(r,s))}{supplyTag(r)}</div>
-                  <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} signals={r.signals} provisional={r.provisional}/>
                   {goldEvidenceBlock(r)}
-                  {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
                 </section>
                 <section className="blue-pc-stock-price r1593-price-cell" aria-label="가격 정보">
                   <strong>{money(r.close_price)}원</strong><small> · {r.provisional?'KIS 관측가':'검색일 종가'}</small>
@@ -1448,23 +1474,25 @@ function App(){
                   <h3>과거 연구 성과</h3>
                   {(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
                   {patternEvidenceBlock(r)}
-                  {patternDays(r).length>0&&<div className="r1599-pattern-dates" title={patternDays(r).join(' · ')}>과거 신호일 {patternDays(r).slice(-3).join(' · ')}{patternDays(r).length>3?' 외':''}</div>}
                 </section>
               </div>
-              <div className="blue-pc-stock-indicators" aria-label="기술 지표">
+              
+              {techBadges(r).length>0&&<div className="r1591-mobile-tech blue-pc-tech-tags">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
+              <div className="blue-pc-stock-actions">
+                <button type="button" onClick={()=>openDetail(r)}>종목 상세 분석 <ChevronRight size={15}/></button>
+                <details className="blue-pc-stock-research"><summary>기술·연구 상세 보기</summary>
+                  <div className="search-card-expanded">
+                    <h4>업종·테마·순환매 근거</h4><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot}/>{storageMode==='turso'&&<RotationSearchCard day={r.day} code={r.code} close={r.close_price} extras={r.extras} meta={rotationMeta} provisional={r.provisional}/>}
+                    <h4>기술 지표 및 지지구조</h4><div className="blue-pc-stock-indicators" aria-label="기술 지표">
                 <div><span>RSI / GC</span><b>{fmt(r,'rsi')}</b><small>{crossed(r,'rsi_gc')}</small></div>
                 <div><span>Slow (14·3·3) / GC</span><b>{fmt(r,'slow_14_3_3_k')} / {fmt(r,'slow_14_3_3_d')}</b><small>{crossed(r,'slow_14_3_3_gc')}</small></div>
                 <div><span>MACD / GC</span><b>{fmt(r,'macd_12_26_9')}</b><small>{crossed(r,'macd_gc')}</small></div>
                 <div><span>돌파선 후보</span><b>{present(r,'valid_line_candidates_json')?`${validLines(r).length}개`:'미계산'}</b></div>
                 <div className="blue-pc-stock-supply"><span>상단 매물대 추정</span><b>{supplyGrade(r)==='미확인'?'미확인':`상단물량 ${supplyGrade(r)} · ${money(num(r,'supply_reference_price'))}원`}</b><small>{supplyGrade(r)==='미확인'?'매물대 추정 재분석 필요':`약 ${money(num(r,'supply_volume_est_shares'))}주 · 비중 ${fmt(r,'supply_bin_share_pct',2)}%`}</small></div>
-              </div>
-              {techBadges(r).length>0&&<div className="r1591-mobile-tech blue-pc-tech-tags">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
-              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
-              <div className="blue-pc-stock-actions">
-                <button type="button" onClick={()=>openDetail(r)}>종목 상세 분석 <ChevronRight size={15}/></button>
-                <details className="blue-pc-stock-research"><summary>신호일 관찰 및 연구 종합 해석</summary>
+              </div><MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/><RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} signals={r.signals} provisional={r.provisional}/>
+                    <h4>과거 성과 및 연구 근거</h4>{weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}{storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}{patternDays(r).length>0&&<div className="r1599-pattern-dates" title={patternDays(r).join(' · ')}>과거 신호일 {patternDays(r).slice(-3).join(' · ')}{patternDays(r).length>3?' 외':''}</div>}
                   {storageMode==="turso"&&searchSource==="patterns"&&(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF:patternBackend==="turso")&&<StockResearchReference key={r.code+":"+r.day} code={r.code} day={r.day} signals={r.signals} features={researchFeatures(r)} provisional={r.provisional} tomato={tomatoResearch(r)} recent={recentMatch(r)?matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional)[0]??null:null} validated={goldSignal(r)} extras={r.extras} referencePrice={r.close_price} onCombined={()=>{setAiResearchTab("combined");nav("ai");}} onProfit={()=>{setAiResearchTab("profit");nav("ai");}} onHigh={()=>{setAiResearchTab("highreturn");nav("ai");}}/>}
-                  <small className="blue-pc-research-note">표시되는 연구는 일치 조건과 검증 범위가 확보된 경우에 한합니다.</small>
+                  <small className="blue-pc-research-note">표시되는 연구는 일치 조건과 검증 범위가 확보된 경우에 한합니다.</small></div>
                 </details>
               </div>
             </article>):<p className="empty">{total!==null?'조건에 맞는 종목이 없습니다.':'날짜와 조건을 선택해 검색하세요.'}</p>}
@@ -1474,7 +1502,7 @@ function App(){
               <div className="stock-card" role="button" tabIndex={0} onClick={()=>openDetail(r)}
                 onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(r);}}}
                 aria-label={`${displayName(r)} 상세 분석 보기`}>
-              <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot}/></div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'발견일 종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
+              <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot} compact/>{storageMode==='turso'&&<RotationSearchCard day={r.day} code={r.code} close={r.close_price} extras={r.extras} meta={rotationMeta} provisional={r.provisional} compact/>}</div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'발견일 종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
               {r.provisional?<div className="r1599-mobile-meta">{observedKst(r.observed_at_utc)} 수신 · 미확정</div>:<PriceCompareMini compact data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
@@ -1490,18 +1518,19 @@ function App(){
                 {inBasket(r)?<CheckCircle2 size={19}/>:<ShoppingBasket size={19}/>}
                 <span>{basketLabel(r)}</span>
               </button></div>
-              {weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}
               <div className="r1599-mobile-meta">{amountLabel(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
-              <RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} signals={r.signals} provisional={r.provisional}/>
               {goldEvidenceBlock(r)}
-              {storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}
               {(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
-              {storageMode==="turso"&&searchSource==="patterns"&&(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF:patternBackend==="turso")&&<StockResearchReference compact key={r.code+":"+r.day} code={r.code} day={r.day} signals={r.signals} features={researchFeatures(r)} provisional={r.provisional} tomato={tomatoResearch(r)} recent={recentMatch(r)?matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional)[0]??null:null} validated={goldSignal(r)} extras={r.extras} referencePrice={r.close_price} onCombined={()=>{setAiResearchTab("combined");nav("ai");}} onProfit={()=>{setAiResearchTab("profit");nav("ai");}} onHigh={()=>{setAiResearchTab("highreturn");nav("ai");}}/>}
               {patternEvidenceBlock(r)}
-              {patternDays(r).length>0&&<div className="r1599-pattern-dates" title={patternDays(r).join(' · ')}>과거 신호일 {patternDays(r).slice(-3).join(' · ')}{patternDays(r).length>3?' 외':''}</div>}
-               <div className="stock-quick"><div><small>RSI</small><strong>{fmt(r,'rsi',1)}</strong></div><div><small>Slow GC</small><strong className={flag(r,'slow_14_3_3_gc')?'positive':''}>{crossed(r,'slow_14_3_3_gc')}</strong></div><div><small>MACD GC</small><strong className={flag(r,'macd_gc')?'positive':''}>{crossed(r,'macd_gc')}</strong></div><div><small>매물대 기준가</small><strong>{supplyGrade(r)==='미확인'?'미확인':money(num(r,'supply_reference_price'))+'원'}</strong></div></div>
-              <MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/>
+              <details className="search-card-more" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+                <summary>기술·연구 상세 보기</summary>
+                <div className="search-card-expanded">
+                  <h4>업종·테마·순환매 근거</h4><StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot}/>{storageMode==='turso'&&<RotationSearchCard day={r.day} code={r.code} close={r.close_price} extras={r.extras} meta={rotationMeta} provisional={r.provisional}/>}
+                  <h4>기술 지표 및 지지구조</h4><div className="stock-quick"><div><small>RSI</small><strong>{fmt(r,'rsi',1)}</strong></div><div><small>Slow GC</small><strong className={flag(r,'slow_14_3_3_gc')?'positive':''}>{crossed(r,'slow_14_3_3_gc')}</strong></div><div><small>MACD GC</small><strong className={flag(r,'macd_gc')?'positive':''}>{crossed(r,'macd_gc')}</strong></div><div><small>매물대 기준가</small><strong>{supplyGrade(r)==='미확인'?'미확인':money(num(r,'supply_reference_price'))+'원'}</strong></div></div><MovingAverageSummary price={r.close_price} extras={r.extras} provisional={r.provisional}/><RhythmCardSummary day={r.day} baseline={r.close_price} extras={r.extras} signals={r.signals} provisional={r.provisional}/>
+                  <h4>과거 성과 및 연구 근거</h4>{weeklyEligible(r)&&<WeeklyPatternCard day={r.day} signals={r.signals} features={r.provisional?undefined:researchFeatures(r)} provisional={r.provisional}/>}{storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<ExploratorySearchTip day={r.day} extras={r.extras} provisional={r.provisional}/>}{patternDays(r).length>0&&<div className="r1599-pattern-dates" title={patternDays(r).join(' · ')}>과거 신호일 {patternDays(r).slice(-3).join(' · ')}{patternDays(r).length>3?' 외':''}</div>}{storageMode==="turso"&&searchSource==="patterns"&&(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF:patternBackend==="turso")&&<StockResearchReference compact key={r.code+":"+r.day} code={r.code} day={r.day} signals={r.signals} features={researchFeatures(r)} provisional={r.provisional} tomato={tomatoResearch(r)} recent={recentMatch(r)?matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional)[0]??null:null} validated={goldSignal(r)} extras={r.extras} referencePrice={r.close_price} onCombined={()=>{setAiResearchTab("combined");nav("ai");}} onProfit={()=>{setAiResearchTab("profit");nav("ai");}} onHigh={()=>{setAiResearchTab("highreturn");nav("ai");}}/>}
+                </div>
+              </details>
             </div>
               {/* Quote refresh is now visible directly beside the saved quote above. */}
               </div>):<div className="mobile-empty"><Search size={30}/><strong>{appliedNameQuery?'전체 검색 결과에서 일치하는 종목이 없습니다.':total===0?'해당 조건의 종목이 없습니다.':'검색 조건을 선택해 주세요.'}</strong><p>{onlyPattern?'토마토 조건은 10거래일 패턴·최소 표본 수에 더해 선택한 골든크로스와 거래대금 조건도 모두 충족해야 합니다. GC 전체 종목 및 거래대금 전체로 비교해 보세요.':gcFields.length?'선택한 골든크로스 조건을 만족하는 종목이 없습니다.':'과거 거래일을 선택한 다음 검색 버튼을 누르세요.'}</p><button onClick={()=>nav('search')}>검색 조건 열기</button></div>}

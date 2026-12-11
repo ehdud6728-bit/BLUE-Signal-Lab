@@ -23,3 +23,18 @@
 .mobile-results .stock-card .stock-quick+.r1591-mobile-tech{margin:6px 0 0}
 .desktop-results .blue-pc-tech-tags{display:flex;gap:5px;flex-wrap:wrap;margin:5px 0}
 .desktop-results article>.ma-compact{margin:6px 0 10px}
+
+/* G125: compact list first; one expandable evidence section per card. */
+.mobile-results .stock-card .search-card-context,
+.desktop-results .search-card-context{margin:3px 0 0;max-width:100%;min-width:0}
+.search-card-context .stock-classification-line{gap:4px;min-width:0}
+.search-card-context .stock-classification-tag{font-size:11px;line-height:1.35;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.mobile-results .stock-card .search-card-more{margin-top:9px;border-top:1px solid #dce5ef;padding-top:7px;min-width:0}
+.search-card-more>summary,.blue-pc-stock-research>summary{cursor:pointer;color:#2057ad;font-size:13px;font-weight:750;padding:5px 0;min-height:28px;box-sizing:border-box}
+.search-card-expanded{display:grid;gap:8px;min-width:0;margin-top:8px}
+.search-card-expanded>h4{margin:8px 0 0;color:inherit;font-size:13px;line-height:1.45;border-top:1px solid #dce5ef;padding-top:9px}
+.search-card-expanded>h4:first-child{border-top:0;margin-top:0;padding-top:0}
+.search-card-expanded>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.search-card-expanded .stock-classification{font-size:12px}
+.search-card-expanded .stock-classification small,.search-card-expanded .stock-classification summary{font-size:11px}
+.search-card-expanded .blue-pc-stock-indicators{margin:0}

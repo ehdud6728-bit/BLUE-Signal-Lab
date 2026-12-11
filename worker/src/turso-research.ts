@@ -13,6 +13,8 @@ import {matchedRecent} from '../../web/src/recent-match.ts';
 import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
 import {technicalFilterWhere} from './technical-filters.ts';
 import {attachStockCardClassification} from './stock-card-classification.ts';
+import {tursoRotationLeaders} from './turso-rotation-leaders.ts';
+import {ROTATION_FILTERS,rotationSnapshot,rotationMatches,rotationSql,type RotationFilter,type RotationSnapshot} from '../../web/src/rotation-search.ts';
 
 type ResearchEnv={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type Client=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
@@ -27,6 +29,7 @@ const GC:Record<string,string>={rsi:'rsi_gc',slow14:'slow_14_3_3_gc',
   slow12:'slow_12_5_5_gc',slow20:'slow_20_12_12_gc',macd:'macd_gc'};
 const SORT=new Set(['recommended','recent','highest_gain','lowest_return','amount_surge','amount_decline']);
 const FLOOR=new Set([3,4,5,6,7,8,10,15,20,30]);
+export class RotationSearchUnavailable extends Error{constructor(){super('ROTATION_SEARCH_RECEIPT_UNAVAILABLE');}}
 export class InvalidResearchQuery extends Error{constructor(){super('INVALID_TURSO_RESEARCH_QUERY');}}
 function dayValid(x:string){if(!DATE.test(x))return false;
   const d=new Date(`${x}T00:00:00Z`);return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===x;}
@@ -285,6 +288,11 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   if(p.getAll('research_tip').length>1||!['off','stoch12_5_5_gc'].includes(researchTip))bad();
   const watermelon=p.get('watermelon')??'0',g79Overlay=p.get('g79_overlay')??'0';
   if(['watermelon','g79_overlay'].some(k=>p.getAll(k).length>1||!['0','1'].includes(p.get(k)??'0')))bad();
+  const rotationFilter=(p.get('rotation_filter')??'off') as RotationFilter;
+  const rotationObserve=p.get('rotation_observe')??'0',rotationAt=p.get('rotation_at');
+  if(['rotation_filter','rotation_observe','rotation_at'].some(k=>p.getAll(k).length>1)||!ROTATION_FILTERS.includes(rotationFilter)||!['0','1'].includes(rotationObserve)||
+    (rotationFilter!=='off'&&(mode!=='single'||!rotationAt||rotationAt.length>40||!Number.isFinite(Date.parse(rotationAt))))||
+    (rotationFilter==='off'&&rotationAt!==null))bad();
   const amount=intParam(p.get('min_amount_eok')||'0',0,50000);
   const onlyPattern=p.get('only_pattern')||'0';if(!['0','1'].includes(onlyPattern))bad();
   const threshold=intParam(p.get('min_pattern_up')||'70',60,90);
@@ -339,6 +347,22 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     json_extract(s.record_json,'$.supply_distance_pct') AS supply_distance_pct
     FROM ${rowsTable} s INNER JOIN blue_research_signal_audit_v1 a
     ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256)`;
+  // Exact-date, non-stale observation only. Keep ordinary searches usable if
+  // optional metadata is unavailable; a selected filter must fail closed.
+  let rotation:RotationSnapshot|undefined;
+  if(rotationObserve==='1'||rotationFilter!=='off'){
+    rotation={meta:{status:'UNAVAILABLE'},rows:[]};
+    if(mode==='single')try{
+      const now=new Date();
+      rotation=rotationSnapshot(await tursoRotationLeaders(env,factory,now),start,now);
+    }catch{/* Optional read-only evidence. Never turn failure into a zero match. */}
+    if(rotationFilter!=='off'){
+      if(rotation.meta.status!=='READY'||rotation.meta.observed_at_utc!==rotationAt)
+        throw new RotationSearchUnavailable();
+      const constraint=rotationSql(rotation,rotationFilter);
+      filters.push(constraint.clause);args.push(...constraint.args);
+    }
+  }
   const where=filters.join(' AND ');
   // Only later, independently audited EOD candles count as observed highs and
   // lows. Turso currently has a short date range, never full-period coverage.
@@ -448,6 +472,8 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       if(record.chart.price_adjusted===true||record.chart.corporate_action_status==='CORPORATE_ACTION_REVIEW_REQUIRED')noStructure.add(key);
       if(splitCharts||g79Overlay==='1')hashes.set(key,String(r.row_sha256));if(!splitCharts)rawCharts.set(key,record.chart.bars);
       const extras={...record.extras};
+      delete extras.rotation_search_v1;
+      delete extras.rotation_search_status;
       delete extras.rhythm_observation_v1;
       delete extras.observed_prior_closes_v1;
       delete extras.observed_discovery_candles_v1;
@@ -511,6 +537,11 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
         if(chunk.some(r=>!rawCharts.has(r.day+':'+r.code)))throw Error('TURSO_RESEARCH_CHART_CHANGED');
       }
     }
+    if(rotation?.meta.status==='READY')for(const row of ordered){
+      const matches=rotationMatches(rotation,row.day,row.code,row.close_price);
+      row.extras.rotation_search_v1=matches;
+      row.extras.rotation_search_status=matches.length?'MATCHED':rotation.rows.some(x=>x.code===row.code)?'PRICE_MISMATCH':'NOT_LISTED';
+    }
     const chartMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs;
     if(!basic&&p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
     const classificationMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs;
@@ -526,6 +557,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
+      ...(rotation?{rotation_meta:rotation.meta,rotation_filter:rotationFilter}:{}),
       ...(compact?{search_source:'VERIFIED_COMPACT_V1'}:{}),
       note:'Turso 감사 완료 연구 신호만 조회합니다. 이후 최고·최저가는 현재 저장된 후속 KRX 일봉의 부분 관측이며, 장중 시세가 아닙니다.'};
   },factory);

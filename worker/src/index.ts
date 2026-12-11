@@ -21,7 +21,7 @@ import {trackingRegistry} from './turso-tracking-registry';
 import {paperTracking} from './turso-paper-tracking';
 import {handleTursoMarketAi,readMarketEodBreadth} from './turso-market-ai';
 import {InvalidPrivateCaseQuery,PrivateCaseSnapshotChanged,tursoPrivateCombinedCases} from './turso-private-combined-cases';
-import {InvalidResearchQuery,tursoResearchDates,tursoResearchSearch,tursoResearchChart,tursoResearchCoverage,tursoPatternPulse,tursoExitStudyReport} from './turso-research';
+import {InvalidResearchQuery,RotationSearchUnavailable,tursoResearchDates,tursoResearchSearch,tursoResearchChart,tursoResearchCoverage,tursoPatternPulse,tursoExitStudyReport} from './turso-research';
 import {InvalidTursoResearchRequest,requestTursoResearch,tursoResearchRequestStatus} from './turso-research-request';
 import {InvalidProvisionalQuery,tursoProvisionalSearch} from './turso-provisional-search';
 import {tursoPublishedProvisional,tursoProvisionalDetail} from './turso-published-provisional';
@@ -224,6 +224,7 @@ export default {
         try{return respond(await tursoResearchSearch(env,u.searchParams,undefined,true));}
         catch(e){if(e instanceof InvalidResearchQuery)return respond({error:e.message},400);
           if(e instanceof G80Missing)return respond({error:e.message},409);
+          if(e instanceof RotationSearchUnavailable)return respond({error:e.message},409);
           return respond({error:'TURSO_RESEARCH_UNAVAILABLE',fallback:'D1'},503);}
       }
       if(p==='/api/research/chart'&&request.method==='GET'){

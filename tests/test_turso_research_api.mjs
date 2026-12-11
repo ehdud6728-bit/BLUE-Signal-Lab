@@ -441,3 +441,77 @@ test('browser first page and enrichment are separated and bounded',async()=>{
  assert.ok(s.includes('setTimeout(()=>readController.abort(),30000)'));
  assert.ok(s.includes('상세 정보 조회 지연/실패 · 검색 결과 유지'));
 });
+
+/** G125: real SQLite search path + receipt validation + bound SQL. */
+import {createHash} from 'node:crypto';
+import {rotationSnapshot,rotationMatches,rotationPairs,rotationSql} from '../web/src/rotation-search.ts';
+const rotNow=new Date('2026-11-19T00:30:00Z'),rotAt='2026-11-19T00:20:00Z',rotReceipt='2026-11-19';
+function rotationFixture(){
+ const hash='a'.repeat(64);
+ const stock=(code,close,r5,r10)=>({code,name:code,close,r5,r10,amount:600000000,amount_ratio:2,signals:null});
+ const g={code:'0002',name:'시험 업종',rs10:-2,momentum:1,previous_quadrant:'LAGGING',entry:'NEW_ENTRY',
+   members:3,matched:3,eligible:3,membership_source:'KIS_MASTER_CODE',membership_reason:null,
+   leaders:[stock('000660',20000,3,10)],followers:[stock('005930',10000,2,1),stock('000001',1000,1,0)]};
+ return {schema:'BLUE_ROTATION_LEADERS_V1',receipt_day:rotReceipt,observed_at_utc:rotAt,
+   master_receipt_day:rotReceipt,master_observed_at_utc:'2026-11-19T00:19:00Z',master_hashes:{KOSPI:hash,KOSDAQ:hash},
+   trend_receipt_day:rotReceipt,trend_sha256:hash,day,reference5:'2026-11-11',reference10:'2026-11-04',
+   signal_status:'MISSING',sector_limit:12,mapping_status:'COMPLETE',latest_trend_day:day,reference_basis:'EXACT_BENCHMARK_DATES',
+   thresholds:{minimum_turnover_krw:500000000,leader_min_return10_pct:3,follower_return10_min_pct:-3,follower_return10_max_pct:3,follower_return5_max_pct:3,follower_min_turnover_ratio:1.2},
+   markets:[{market:'KOSPI',improving:1,analyzed:1,master_members:3,matched_members:3,groups:[g]},
+      {market:'KOSDAQ',improving:0,analyzed:0,master_members:0,matched_members:0,groups:[]} ]};
+}
+test('G125 exact day and close matching, stale receipt and superseded trend fail closed',()=>{
+ const p={...rotationFixture(),status:'READY',stale_receipt:false,trend_superseded:false};
+ const snap=rotationSnapshot(p,day,rotNow);
+ assert.equal(snap.meta.status,'READY');
+ assert.equal(rotationMatches(snap,day,'005930',10000)[0].role,'follower');
+ assert.equal(rotationMatches(snap,day,'005930',10001).length,0);
+ assert.equal(rotationMatches(snap,'2026-11-17','005930',10000).length,0);
+ assert.equal(rotationPairs(snap,'leader').length,1);
+ assert.equal(rotationPairs(snap,'follower').length,2);
+ assert.equal(rotationPairs(snap,'new_entry').length,3);
+ assert.equal(rotationSnapshot(p,'2026-11-17',rotNow).meta.status,'DATE_MISMATCH');
+ for(const patch of [{stale_receipt:true},{trend_superseded:true},{latest_trend_day:'2026-11-19'},{mapping_status:'UNAVAILABLE'}])
+  assert.equal(rotationSnapshot({...p,...patch},day,rotNow).meta.status,'UNAVAILABLE');
+ assert.equal(rotationSql({meta:{status:'READY'},rows:[]},'follower').clause,'0=1');
+});
+function rotationDbFactory(regular,p=rotationFixture()){
+ let first=true;
+ return opts=>{
+  if(!first)return regular(opts);
+  first=false;
+  const db=new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE blue_rotation_leaders_v1 (receipt_day TEXT,observed_at_utc TEXT,payload_json TEXT,payload_sha256 TEXT); CREATE TABLE blue_market_trends_v1 (receipt_day TEXT,payload_sha256 TEXT)');
+  const raw=JSON.stringify(p);
+  db.prepare('INSERT INTO blue_rotation_leaders_v1 VALUES(?,?,?,?)').run(p.receipt_day,p.observed_at_utc,raw,createHash('sha256').update(raw).digest('hex'));
+  db.prepare('INSERT INTO blue_market_trends_v1 VALUES(?,?)').run(p.receipt_day,p.trend_sha256);
+  return {async execute(cmd){assert.match(cmd.sql,/^SELECT\b/);return {rows:db.prepare(cmd.sql).all(...cmd.args)};},close(){db.close();}};
+ };
+}
+test('G125 optional card evidence leaves ordinary results intact; full-result role filter precedes paging',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now:rotNow});
+ const run=async(params,p=rotationFixture())=>{const base=setup();return tursoResearchSearch(env,new URLSearchParams({date:day,...params}),rotationDbFactory(base.factory,p));};
+ const all=await run({rotation_observe:'1'});
+ assert.equal(all.total,2);assert.equal(all.rotation_meta.status,'READY');
+ assert.equal(all.items.find(x=>x.code==='005930').extras.rotation_search_v1[0].role,'follower');
+ assert.equal(all.items.find(x=>x.code==='000660').extras.rotation_search_v1[0].role,'leader');
+ const a=await run({rotation_filter:'follower',rotation_at:rotAt,limit:'1',basic:'1'});
+ assert.equal(a.total,1);assert.equal(a.items[0].code,'005930');assert.equal(a.rotation_filter,'follower');
+ const b=await run({rotation_filter:'follower',rotation_at:rotAt,limit:'1',page:'2'});
+ assert.equal(b.total,1);assert.equal(b.items.length,0);
+ const none=await run({rotation_filter:'follower',rotation_at:rotAt,signals:'BB30'});
+ assert.equal(none.total,0);
+ const wrong=rotationFixture();wrong.markets[0].groups[0].followers[0].close=10001;
+ const mismatched=await run({rotation_filter:'follower',rotation_at:rotAt},wrong);
+ assert.equal(mismatched.total,0);
+ const old=await run({rotation_observe:'1'}, {...rotationFixture(),day:'2026-11-17',latest_trend_day:'2026-11-17'});
+ assert.equal(old.total,2);assert.equal(old.rotation_meta.status,'DATE_MISMATCH');
+});
+test('G125 missing or changed receipt cannot silently broaden a selected filter',async(t)=>{
+ t.mock.timers.enable({apis:['Date'],now:rotNow});
+ const factory=rotationDbFactory(()=>{throw Error('unexpected search connection')});
+ await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:day,rotation_filter:'follower',rotation_at:'2026-11-19T00:00:00Z'}),factory),/ROTATION_SEARCH_RECEIPT_UNAVAILABLE/);
+ for(const params of [{rotation_filter:'bad'},{rotation_filter:'follower'},{mode:'range',start:day,end:day,rotation_filter:'follower',rotation_at:rotAt}]){
+  await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:day,...params}),()=>{throw Error('unexpected connection')}),InvalidResearchQuery);
+ }
+});
