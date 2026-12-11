@@ -60,6 +60,7 @@ import './r154-clarity.css';
 import './r155-ai-repair.css';
 // R157_UI_FILTERS
 import './r157-ui.css';
+import './g139-compact-search.css';
 // R159_MA_EVIDENCE
 import './r159-ma-evidence.css';
 import './r1591-evidence-basket.css';
@@ -162,6 +163,11 @@ function App(){
   const patternSearchActive=(storageMode==='d1'||(storageMode==='turso'&&searchSource==='patterns'))&&patternBackend==='d1';
   const [mode,setMode]=useState<'single'|'range'>('single');
   const [date,setDate]=useState(todayKST());
+  const [searchKind,setSearchKind]=useState<'technical'|'ema112'|'watermelon'|'blue'>('technical');
+  const searchKindRef=useRef(searchKind);
+  const [researchRun,setResearchRun]=useState(0);
+  const independentAvailable=storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso';
+  const independentMode=independentAvailable&&searchKind!=='technical';
   const [start,setStart]=useState(todayKST());
   const [end,setEnd]=useState(todayKST());
   const [latest,setLatest]=useState<string|null>(null);
@@ -290,6 +296,8 @@ function App(){
   const chooseStart=(value:string)=>{invalidateDateResults();setStart(value);};
   const chooseEnd=(value:string)=>{invalidateDateResults();setEnd(value);};
   const chooseMode=(value:'single'|'range')=>{if(value!==mode){invalidateDateResults();setMode(value);}};
+  const chooseSearchKind=(value:typeof searchKind)=>{if(value===searchKind)return;invalidateDateResults();searchKindRef.current=value;setSearchKind(value);if(value!=='technical')setMode('single');};
+  useEffect(()=>{if(!independentAvailable&&searchKind!=='technical'){searchKindRef.current='technical';setSearchKind('technical')}},[independentAvailable,searchKind]);
   // READY is terminal for automatic requests in this browser session. A read
   // failure is surfaced separately; it must not restart an already stored scan.
   const tursoReadyDays=useRef(new Set<string>());
@@ -568,6 +576,7 @@ function App(){
   async function search(p=1,scroll=true,selectedGc:GcKey[]=gcFields,selectedGcLogic:'any'|'all'=gcLogic,requestedDay?:string,patternOverride?:{enabled?:boolean;threshold?:number|null;minSamples?:number;amountEok?:number},selectedTech:TechKey[]=techFields,selectedTechLogic:'any'|'all'=techLogic,queryOverride?:{q?:string;sort?:ResultSort;aiOnly?:boolean},readOnlyAfterReady=false){
     const selectedDay=requestedDay||date;
     const confirmedReadOnly=readOnlyAfterReady||((!!requestedDay||mode==='single')&&tursoReadyDays.current.has(selectedDay));
+    if(searchKindRef.current!=='technical')return;
     const todaySearch=storageMode==='turso'&&searchSource==='patterns'&&(requestedDay||date)===todayKST()&&(!!requestedDay||mode==='single');
     if(storageMode==='turso'&&patternStatus!=='ready'&&!todaySearch&&!confirmedReadOnly){
       setError('기술 패턴 검색에 사용할 감사 완료 분석 데이터 연결을 먼저 확인해 주세요.');
@@ -1055,6 +1064,7 @@ function App(){
   const refreshCurrentView=()=>{
     if(activeView==='research'){
       setR1594Refresh(v=>v+1);
+      if(independentMode){setResearchRun(v=>v+1);return;}
       if(storageMode==='turso'&&searchSource==='patterns'){
         if(!busy&&mode==='single'&&date===todayKST())void search(1,false);
         else if(!busy&&total!==null)void search(page,false);
@@ -1172,6 +1182,9 @@ function App(){
             <span>{activeProvisional?`검색 결과: ${activeProvisional.day} · KIS 잠정`:`${patternBackend==='turso'?'Turso 확정 분석 최신일':'D1 보조 분석 최신일'} · ${patternStatus==='checking'?'확인 중':patternStatus==='unavailable'?'연결 오류':latest||'날짜 미확인'}`}</span>
             <button type="button" onClick={()=>setSearchSource('daily')}>전체 종목 보기</button>
           </div>}
+        {activeView==='research'&&independentAvailable&&<div className="g139-search-kinds" role="group" aria-label="검색 유형">
+          {([['technical','기존 기술 검색'],['blue','파란점선'],['watermelon','수박지표'],['ema112','EMA112 근접']] as const).map(([k,label])=><button key={k} type="button" className={searchKind===k?'active':''} aria-pressed={searchKind===k} disabled={busy||requestBusy} onClick={()=>chooseSearchKind(k)}>{label}</button>)}
+        </div>}
         <div className="filter-body" id="filter-body">
           {activeView==='research'&&storageMode==='turso'&&searchSource==='patterns'&&
             <details className="blue-source-details"><summary>분석 데이터 안내</summary>
@@ -1185,12 +1198,12 @@ function App(){
               </button>
             </details>}
           <p className="latest-label"><Database size={14}/> 저장된 최신 거래일 <strong>{latest||'확인 중'}</strong></p>
-          <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>chooseMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" onClick={()=>chooseMode('range')}>기간 검색</button></div>
+          <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>chooseMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" disabled={independentMode} onClick={()=>chooseMode('range')}>기간 검색</button></div>
           {mode==='single'?<><label htmlFor="scan-date">검색 날짜</label><input id="scan-date" type="date" value={date} onChange={e=>chooseDate(e.target.value)}/></>:
           <><label htmlFor="scan-start">시작일</label><input id="scan-start" type="date" value={start} onChange={e=>chooseStart(e.target.value)}/><label htmlFor="scan-end">종료일</label><input id="scan-end" type="date" value={end} onChange={e=>chooseEnd(e.target.value)}/></>}
-          <label>기술 신호</label><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
+          {!independentMode&&<><label>기술 신호</label><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
           <p className="small">하단 돌파도 기본 검색에 포함됩니다. B30 하단 반등은 기존 B30 하락선 돌파와 구분한 별도 탐색 신호이며, 과거 날짜는 재분석 후 표시될 수 있습니다.</p>
-          <label htmlFor="scan-logic">신호 조합</label><select id="scan-logic" value={logic} onChange={e=>setLogic(e.target.value)}><option value="any">하나라도 충족 (OR)</option><option value="all">모두 충족 (AND)</option></select>
+          <label htmlFor="scan-logic">신호 조합</label><select id="scan-logic" value={logic} onChange={e=>setLogic(e.target.value)}><option value="any">하나라도 충족 (OR)</option><option value="all">모두 충족 (AND)</option></select></>}
           <div className="r1599-filters" role="group" aria-label="거래대금 검색 조건">
             <label htmlFor="r1599-amount">검색일 거래대금 최소 (억원)</label>
             <select id="r1599-amount" value={amountChoice} onChange={e=>{
@@ -1207,8 +1220,8 @@ function App(){
               value={customAmount} onChange={e=>setCustomAmount(e.target.value)}/>}
             <small>거래대금은 검색일 확정 일봉의 실제 원화 금액입니다. 금액이 저장되지 않은 과거 기록은 기준 검색에서 제외됩니다.</small>
           </div>
-          <button className="primary search-submit" disabled={busy||requestBusy||(storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{void search(1);}}><Search size={18}/>{busy?'검색 중…':'종목 검색·미분석일 분석 시작'}</button>
-          {storageMode==='turso'&&patternStatus!=='ready'&&
+          <button className="primary search-submit" disabled={busy||requestBusy||(!independentMode&&storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{if(independentMode)setResearchRun(v=>v+1);else void search(1);}}><Search size={18}/>{independentMode?'검색':busy?'검색 중…':'종목 검색·미분석일 분석 시작'}</button>
+          {!independentMode&&storageMode==='turso'&&patternStatus!=='ready'&&
             <p className="small" role="status">{patternStatus==='checking'?
               'Turso 패턴 분석 연결을 확인하고 있습니다. 잠시 후 검색할 수 있습니다.':
               '패턴 분석 연결이 필요합니다. 위의 ‘분석 데이터 안내’에서 다시 확인해 주세요.'}</p>}
@@ -1233,7 +1246,7 @@ function App(){
                 aria-label="빠른 검색 거래대금 직접 입력 (억원)" onChange={e=>setCustomAmount(e.target.value)}/>
             </label>}
           </div>
-          <button type="button" className="compact-run" disabled={busy||requestBusy} onClick={()=>{void search(1);}}>
+          <button type="button" className="compact-run" disabled={busy||requestBusy} onClick={()=>{if(independentMode)setResearchRun(v=>v+1);else void search(1);}}>
             <Search size={16}/>{busy?'검색 중':'검색'}
           </button>
         </div>
@@ -1275,8 +1288,12 @@ function App(){
         <div className={'r151-research-content '+(activeView==='research'?'':'r151-hidden')}>
 
 
-        {activeView==='research'&&storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<Ema112Research key={date} api={API} day={date}/>}
-        {activeView==='research'&&storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<WatermelonStateResearch key={'watermelon-'+date} api={API} day={date}/>}
+        {independentMode?<section className="panel result g139-result" ref={resultRef} id="results-panel">
+          <div className="result-heading"><h2><BarChart3 size={18}/> {searchKind==='ema112'?'EMA112 근접':searchKind==='blue'?'파란점선':'수박지표'} 검색</h2><span className="eod-pill">EOD</span></div>
+          <p className="r1599-active-filters">{date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
+          <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 현재 기존 기술 검색의 GC·추세·순환매·토마토 필터와 합집합은 적용되지 않습니다. 기존 G79 첫 지지·복합 눌림은 기존 기술 검색에서 사용할 수 있습니다.</p></details>
+          {activeView==='research'&&(searchKind==='ema112'?<Ema112Research key={searchKind+date+amountChoice+customAmount} api={API} day={date} sharedAmount={amountChoice==='custom'?customAmount:amountChoice} searchTrigger={researchRun}/>:<WatermelonStateResearch key={searchKind+date+amountChoice+customAmount} api={API} day={date} sharedAmount={amountChoice==='custom'?customAmount:amountChoice} searchTrigger={researchRun} blueOnly={searchKind==='blue'}/>)}
+        </section>:<>
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
           <button type="button" className={'metric ai-summary-all '+(!aiOnly?'active':'')} disabled={busy||total===null} aria-pressed={!aiOnly} onClick={()=>{if(aiOnly)void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:false});}}><span>검색 결과</span><strong>{total==null?'—':(allCount??total).toLocaleString()}</strong><small>{activeProvisional?'잠정 패턴':total!==null&&appliedResearchTip?'연구 조건 일치':'전체 종목'}</small></button>
@@ -1325,7 +1342,7 @@ function App(){
           {r1595RequestNote&&<p className="r1595-request-status" role="status">{r1595RequestNote}</p>}
           {rows.length>0&&!activeProvisional&&<details className="ai-search-help"><summary>시세 안내 ⓘ</summary><p>확정 일봉을 기본으로 표시합니다. KIS 최신가 조회 시 시세를 갱신하며 수신 시각과 체결 시각은 다를 수 있습니다.</p></details>}
           <div className="gc-filter-panel r15102-unified-filter" aria-label="골든크로스 및 다중 조건 과거 패턴 필터">
-              <div className="gc-filter-heading"><strong><ListFilter size={15}/> 골든크로스 필터</strong><span>검색 전체 결과에 적용 · 당일 발생만</span></div>
+              <details className="g139-filter-group"><summary>골든크로스 <span>{gcFields.length?gcFields.length+'개 적용':'전체'}</span></summary><div className="g139-filter-body"><small>검색 전체 결과 · 당일 발생</small>
               <div className="gc-quick-actions">
                 <button type="button" className={!gcFields.length?'active':''} disabled={busy} onClick={()=>changeGc([])}>전체 종목</button>
                 <button type="button" className={gcFields.length===ALL_GC_KEYS.length&&gcLogic==='any'?'active':''} disabled={busy} onClick={()=>changeGc([...ALL_GC_KEYS],'any')}>GC 하나라도</button>
@@ -1341,8 +1358,8 @@ function App(){
                 <button type="button" className={gcLogic==='any'?'active':''} disabled={busy} onClick={()=>changeGc(gcFields,'any')}>하나라도 (OR)</button>
                 <button type="button" className={gcLogic==='all'?'active':''} disabled={busy} onClick={()=>changeGc(gcFields,'all')}>모두 (AND)</button>
               </div>}
-              <div className="r15116-technical-filter" role="group" aria-label="역배열 및 장기 이동평균선 돌파 검색 필터">
-                <div className="r15116-tech-heading"><strong>추세·돌파 필터</strong><small>검색일 기준 · 전체 검색 결과에 적용</small></div>
+              </div></details><details className="g139-filter-group"><summary>추세·돌파 <span>{techFields.length?techFields.length+'개 적용':'전체'}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="역배열 및 장기 이동평균선 돌파 검색 필터">
+
                 <div className="gc-filter-options">
                   {TECH_OPTIONS.map(item=><label key={item.key} className={'gc-filter-chip '+(techFields.includes(item.key)?'selected':'')}>
                     <input type="checkbox" checked={techFields.includes(item.key)} disabled={busy}
@@ -1355,30 +1372,29 @@ function App(){
                   <button type="button" className={techLogic==='all'?'active':''} disabled={busy} onClick={()=>changeTech(techFields,'all')}>모두 (AND)</button>
                 </div>}
                 <small className="r15116-tech-note">50·60일선 돌파는 신규 분석부터 저장합니다. 신호가 저장되지 않은 과거 종목은 해당 조건에 포함하지 않습니다. 기존 패턴 검색 결과에 GC·거래대금 조건과 함께 적용됩니다.</small>
-              </div>
+              </div></details>
             {(researchTipOnly||watermelonOnly||storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso')&&
-              <div className="r15116-technical-filter" role="group" aria-label="연구 중 패턴 필터">
-                <div className="r15116-tech-heading"><strong>연구 중 패턴 필터</strong><small>확정 일봉 · 전체 검색 결과에 적용</small></div>
+              <details className="g139-filter-group"><summary>연구 패턴 <span>{researchTipOnly||watermelonOnly?'적용 중':'전체'}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="연구 중 패턴 필터">
                 <div className="gc-filter-options">
                   <label className={'gc-filter-chip '+(researchTipOnly?'selected':'')}>
                     <input type="checkbox" checked={researchTipOnly} disabled={busy||(!researchTipOnly&&!!activeProvisional)} onChange={e=>changeResearchTip(e.target.checked)}/>
                     Stoch 12·5·5 GC · 연구 중
                   </label>
-                  <label className={'gc-filter-chip '+(watermelonOnly?'selected':'')}>
-                    <span>파란점선 관찰</span>
-                    <select aria-label="파란점선 관찰 조건" value={blueMode} disabled={busy} onChange={e=>changeWatermelon(e.target.value as BlueStateMode)}>
-                      {BLUE_STATE_MODES.map(v=><option key={v} value={v} disabled={v!=='0'&&!!activeProvisional}>{BLUE_STATE_LABELS[v]}</option>)}
-                    </select>
-                  </label>
+                  <div className="g139-blue-states" role="group" aria-label="파란점선 관찰 조건">
+                    <small>기존 검색에 추가 적용</small>
+                    {(['0','breakout','first_support','recross'] as const).map(v=><button type="button" key={v} className={blueMode===v?'active':''} aria-pressed={blueMode===v} disabled={busy||(v!=='0'&&!!activeProvisional)} onClick={()=>changeWatermelon(v)}>{v==='breakout'?'당일 상향 돌파':BLUE_STATE_LABELS[v]}</button>)}
+                    <details className="ai-search-help"><summary>기타 상태{!(['0','breakout','first_support','recross'] as BlueStateMode[]).includes(blueMode)?' · '+BLUE_STATE_LABELS[blueMode]:''}</summary>
+                      {BLUE_STATE_MODES.filter(v=>!(['0','breakout','first_support','recross'] as BlueStateMode[]).includes(v)).map(v=><button type="button" key={v} className={blueMode===v?'active':''} aria-pressed={blueMode===v} disabled={busy||!!activeProvisional} onClick={()=>changeWatermelon(v)}>{BLUE_STATE_LABELS[v]}</button>)}
+                    </details>
+                  </div>
                 </div>
                 <small className="r15116-tech-note">기존 검색과 AND 결합 · 상향 돌파는 전일 이하→당일 초과(재돌파 포함) · 첫 지지/재돌파는 저장된 최근 10봉 범위 · G79 그대로 유지 · 확정 일봉 연구용 · 미수집일은 0건과 구분</small>
-              </div>}
-            {(storageMode==='turso'&&searchSource==='patterns'||rotationFilter!=='off')&&<div className="r15116-technical-filter" role="group" aria-label="순환매 관찰 필터">
-                <div className="r15116-tech-heading"><strong>순환매 관찰 필터</strong><small>동일 기준일 확정 일봉 · 전체 검색 결과에 적용</small></div>
+              </div></details>}
+            {(storageMode==='turso'&&searchSource==='patterns'||rotationFilter!=='off')&&<details className="g139-filter-group"><summary>순환매 <span>{ROTATION_LABELS[rotationFilter]}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="순환매 관찰 필터">
                 <div className="gc-filter-options">{ROTATION_FILTERS.map(v=><button type="button" key={v} className={rotationFilter===v?'active':''} disabled={busy||(v!=='off'&&!rotationReady)} aria-pressed={rotationFilter===v} onClick={()=>changeRotation(v)}>{ROTATION_LABELS[v]}</button>)}</div>
                 <small className="r15116-tech-note">{rotationReady?'기준일 '+rotationMeta?.day+' · 수신일 '+rotationMeta?.receipt_day+(rotationMeta?.partial?' · 부분 매핑':''):'동일 기준일 순환매 후보 자료 미확인 또는 잠정/기간 검색'} · 기존 후보 목록과 교집합 · 미등록은 조건 불충족 아님 · 추천 신호 아님</small>
-              </div>}
-             {(!activeProvisional||activeProvisional.history_ready)&&<div className="r15102-tomato-inline" role="group" aria-label="토마토색 과거 패턴 기준">
+              </div></details>}
+             {(!activeProvisional||activeProvisional.history_ready)&&<details className="g139-filter-group"><summary>토마토 기준 <span>{patternThreshold==='off'?'꺼짐':patternThreshold+'% · '+patternSampleMin+'건'}</span></summary><div className="r15102-tomato-inline" role="group" aria-label="토마토색 과거 패턴 기준">
               <label htmlFor="r1599-pattern">토마토 기준</label>
               <select id="r1599-pattern" value={patternThreshold} onChange={e=>{
                 const v=e.target.value as typeof patternThreshold;
@@ -1406,8 +1422,8 @@ function App(){
                   const checked=e.target.checked;setOnlyPattern(checked);
                   if(total!==null)void search(1,false,gcFields,gcLogic,undefined,{enabled:checked});
                 }}/> 해당 종목만 보기</label>
-            </div>}
-            <p className="gc-filter-note">{activeProvisional?'GC는 당일 잠정 일봉 계산 기준이며 토마토는 직전 거래일까지 완료된 탐색적 사례입니다.':'GC는 당일 발생 기준 · 토마토는 과거 10거래일 상승 관측 비율과 선택한 최소 표본 수를 함께 충족해야 합니다. 표본 3~7건은 소표본으로 통계적 신뢰도가 낮으며 미래 수익을 보장하지 않습니다.'}</p>
+            </div></details>}
+            <details className="ai-search-help"><summary>필터 적용 안내 ⓘ</summary><p className="gc-filter-note">{activeProvisional?'GC는 당일 잠정 일봉 계산 기준이며 토마토는 직전 거래일까지 완료된 탐색적 사례입니다.':'GC는 당일 발생 기준 · 토마토는 과거 10거래일 상승 관측 비율과 선택한 최소 표본 수를 함께 충족해야 합니다. 표본 3~7건은 소표본으로 통계적 신뢰도가 낮으며 미래 수익을 보장하지 않습니다.'}</p></details>
           </div>
           <div className="r15125-result-tools" role="search" aria-label="전체 검색 결과 종목명 검색 및 정렬">
             <label className="result-quick-search"><Search size={16}/><span className="sr-only">전체 페이지에서 종목명 또는 코드 찾기</span>
@@ -1549,7 +1565,7 @@ function App(){
           {total!==null&&total>(activeProvisional?.limit??100)&&<div className="pager"><button disabled={busy||page===1} onClick={()=>{void search(page-1,false);}}>이전</button><span>{page} / {Math.ceil(total/(activeProvisional?.limit??100))}</span><button disabled={busy||page>=Math.ceil(total/(activeProvisional?.limit??100))} onClick={()=>{void search(page+1,false);}}>다음</button></div>}
         </section>
         {days.length>0&&<section className="panel daily-panel"><h2><CalendarDays size={18}/> 날짜별 요약</h2><div className="tablewrap"><table><thead><tr><th>날짜</th><th>관측 종목</th><th>신호 건수</th><th>신호 종목</th></tr></thead><tbody>{days.map(d=><tr key={d.day}><td>{d.day}</td><td>{d.observed_stocks}</td><td>{d.signal_events}</td><td>{d.matched_stocks}</td></tr>)}</tbody></table></div></section>}
-        <p className="disclaimer"><AlertCircle size={14}/> RSI·MACD·유효선 후보·상단 매물대 강도는 연구용 계산값이며 현재가·실제 호가 매물대가 아닙니다. R0.8 이전 분석 기록은 재분석해야 신규 정보가 표시됩니다.</p>
+        <p className="disclaimer"><AlertCircle size={14}/> RSI·MACD·유효선 후보·상단 매물대 강도는 연구용 계산값이며 현재가·실제 호가 매물대가 아닙니다. R0.8 이전 분석 기록은 재분석해야 신규 정보가 표시됩니다.</p></>}
         </div>
       </section>
     </main>
