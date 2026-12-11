@@ -473,6 +473,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       if(splitCharts||g79Overlay==='1')hashes.set(key,String(r.row_sha256));if(!splitCharts)rawCharts.set(key,record.chart.bars);
       const extras={...record.extras};
       delete extras.rotation_search_v1;
+      delete extras.rotation_search_status;
       delete extras.rhythm_observation_v1;
       delete extras.observed_prior_closes_v1;
       delete extras.observed_discovery_candles_v1;
@@ -536,7 +537,11 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
         if(chunk.some(r=>!rawCharts.has(r.day+':'+r.code)))throw Error('TURSO_RESEARCH_CHART_CHANGED');
       }
     }
-    if(rotation?.meta.status==='READY')for(const row of ordered)row.extras.rotation_search_v1=rotationMatches(rotation,row.day,row.code,row.close_price);
+    if(rotation?.meta.status==='READY')for(const row of ordered){
+      const matches=rotationMatches(rotation,row.day,row.code,row.close_price);
+      row.extras.rotation_search_v1=matches;
+      row.extras.rotation_search_status=matches.length?'MATCHED':rotation.rows.some(x=>x.code===row.code)?'PRICE_MISMATCH':'NOT_LISTED';
+    }
     const chartMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs;
     if(!basic&&p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
     const classificationMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs;
