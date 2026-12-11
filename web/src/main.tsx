@@ -1220,7 +1220,7 @@ function App(){
               value={customAmount} onChange={e=>setCustomAmount(e.target.value)}/>}
             <small>거래대금은 검색일 확정 일봉의 실제 원화 금액입니다. 금액이 저장되지 않은 과거 기록은 기준 검색에서 제외됩니다.</small>
           </div>
-          <button className="primary search-submit" disabled={busy||requestBusy||(!independentMode&&storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{if(independentMode)setResearchRun(v=>v+1);else void search(1);}}><Search size={18}/>{independentMode?'검색':busy?'검색 중…':'종목 검색·미분석일 분석 시작'}</button>
+          <button className="primary search-submit" disabled={busy||requestBusy||(!independentMode&&storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{if(independentMode){setResearchRun(v=>v+1);window.setTimeout(()=>resultRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),35)}else void search(1);}}><Search size={18}/>{independentMode?'검색':busy?'검색 중…':'종목 검색·미분석일 분석 시작'}</button>
           {!independentMode&&storageMode==='turso'&&patternStatus!=='ready'&&
             <p className="small" role="status">{patternStatus==='checking'?
               'Turso 패턴 분석 연결을 확인하고 있습니다. 잠시 후 검색할 수 있습니다.':
@@ -1291,8 +1291,8 @@ function App(){
         {independentMode?<section className="panel result g139-result" ref={resultRef} id="results-panel">
           <div className="result-heading"><h2><BarChart3 size={18}/> {searchKind==='ema112'?'EMA112 근접':searchKind==='blue'?'파란점선':'수박지표'} 검색</h2><span className="eod-pill">EOD</span></div>
           <p className="r1599-active-filters">{date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
-          <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 현재 기존 기술 검색의 GC·추세·순환매·토마토 필터와 합집합은 적용되지 않습니다. 기존 G79 첫 지지·복합 눌림은 기존 기술 검색에서 사용할 수 있습니다.</p></details>
-          {activeView==='research'&&(searchKind==='ema112'?<Ema112Research key={searchKind+date+amountChoice+customAmount} api={API} day={date} sharedAmount={amountChoice==='custom'?customAmount:amountChoice} searchTrigger={researchRun}/>:<WatermelonStateResearch key={searchKind+date+amountChoice+customAmount} api={API} day={date} sharedAmount={amountChoice==='custom'?customAmount:amountChoice} searchTrigger={researchRun} blueOnly={searchKind==='blue'}/>)}
+          <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 검색 유형은 한 번에 하나를 선택합니다. 기존 기술 검색의 GC·추세·순환매·토마토 필터와 합집합은 적용되지 않습니다. 기존 G79 첫 지지·복합 눌림은 기존 기술 검색에서 사용할 수 있습니다.</p></details>
+          {activeView==='research'&&(searchKind==='ema112'?<Ema112Research key={JSON.stringify([searchKind,date,amountChoice,amountChoice==='custom'?customAmount:''])} api={API} day={date} sharedAmount={amountChoice==='custom'?customAmount:amountChoice} searchTrigger={researchRun}/>:<WatermelonStateResearch key={JSON.stringify([searchKind,date,amountChoice,amountChoice==='custom'?customAmount:''])} api={API} day={date} sharedAmount={amountChoice==='custom'?customAmount:amountChoice} searchTrigger={researchRun} blueOnly={searchKind==='blue'}/>)}
         </section>:<>
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
