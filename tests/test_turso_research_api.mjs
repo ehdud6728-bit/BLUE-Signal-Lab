@@ -485,7 +485,7 @@ function rotationDbFactory(regular,p=rotationFixture()){
   const raw=JSON.stringify(p);
   db.prepare('INSERT INTO blue_rotation_leaders_v1 VALUES(?,?,?,?)').run(p.receipt_day,p.observed_at_utc,raw,createHash('sha256').update(raw).digest('hex'));
   db.prepare('INSERT INTO blue_market_trends_v1 VALUES(?,?)').run(p.receipt_day,p.trend_sha256);
-  return {async execute(cmd){assert.match(cmd.sql,/^SELECT\\b/);return {rows:db.prepare(cmd.sql).all(...cmd.args)};},close(){db.close();}};
+  return {async execute(cmd){assert.match(cmd.sql,/^SELECT\b/);return {rows:db.prepare(cmd.sql).all(...cmd.args)};},close(){db.close();}};
  };
 }
 test('G125 optional card evidence leaves ordinary results intact; full-result role filter precedes paging',async(t)=>{
