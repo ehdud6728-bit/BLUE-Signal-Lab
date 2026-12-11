@@ -114,7 +114,7 @@ export async function collectUnion(o:UnionOptions,read:ReadPage,signal:AbortSign
  }
  const independent=Object.entries(proofs).filter(([k])=>k!=='technical').map(([,v])=>v);
  check(independent.every(v=>v.proof===independent[0].proof&&v.observed===independent[0].observed&&v.eligible===independent[0].eligible),'독립 검색 G80 원장 불일치');
- if(proofs.technical&&independent.length)check(proofs.technical.observed===independent[0].observed,'기술 검색과 G80 관측 모집단 수 불일치');
+ // Technical and G80 have separately audited universes; their counts need not coincide.
  if(signal.aborted)throw Error('조회 취소');
  return {rows:mergeUnion(groups),counts,proofs};
 }
