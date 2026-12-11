@@ -40,9 +40,9 @@ export default function WatermelonStateResearch({api,day:initialDay,sharedAmount
   finally{window.clearTimeout(timer);if(!ctrl.signal.aborted)setBusy(false)}})();
   return ()=>{window.clearTimeout(timer);ctrl.abort()};
  },[api,open,query]);
- return <section className={integrated?'g139-independent-result':'panel'} aria-label="수박지표 독립 관찰 검색">
+ return <section className={integrated?'g139-independent-result':'panel'} aria-label={blueOnly?"파란점선 검색":"수박지표 독립 관찰 검색"}>
   {!integrated&&<button type="button" className="filter-toggle" aria-expanded={open} onClick={()=>{clear();setOpen(!open)}}>수박지표 독립 검색 {open?'접기':'보기'}</button>}
-  {open&&<><p className="r15116-tech-note">G111 연구 후보 · 기존 검색 신호와 교집합 아님 · 확정 G80 이력 225봉 이상 · 단테 공식 미확정</p>
+  {open&&<><details className="ai-search-help"><summary>연구 기준 ⓘ</summary><p className="r15116-tech-note">G111 연구 후보 · 기존 검색 신호와 교집합 아님 · 확정 G80 이력 225봉 이상 · 단테 공식 미확정</p></details>
    <div className="gc-filter-options">
     {!integrated&&<label className="gc-filter-chip"><span>기준일</span><input aria-label="수박 검색 기준일" type="date" value={day} onChange={e=>{clear();setDay(e.target.value)}}/></label>}
     {!blueOnly&&<label className="gc-filter-chip"><span>색상</span><select value={color} onChange={e=>{clear();setColor(e.target.value as WatermelonColor)}}>{WATERMELON_COLORS.map(v=><option key={v} value={v}>{WATERMELON_LABELS[v]}</option>)}</select></label>}
@@ -58,7 +58,7 @@ export default function WatermelonStateResearch({api,day:initialDay,sharedAmount
    {result.items.map(x=><div key={x.code} className="notice" style={{display:'block',marginTop:6}}>
     <div><strong>{x.name||x.code}</strong> <small>{x.code} · {x.market}</small></div>
     <div>종가 {fmt(x.close)}원 · 파란점선 {fmt(x.blue)} · EMA112 {fmt(x.ema)}</div>
-    <small>{WATERMELON_STATE_LABELS[result.state]} · 거래대금 {fmt(x.amount/100000000)}억원</small>
+    <small>{blueOnly?({on:"당일 상향 돌파",maintain:"점선 위 유지",off:"당일 하향 이탈",reappear:"최근 10봉 재돌파",active:"현재 점선 위"} as const)[result.state]:WATERMELON_STATE_LABELS[result.state]} · 거래대금 {fmt(x.amount/100000000)}억원</small>
     <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>{WATERMELON_COLORS.map(k=><span key={k} style={{color:x.flags[k]?(k==='upper_green'?'#26864b':'#dc4545'):undefined,opacity:x.flags[k]?1:.65}}>{WATERMELON_LABELS[k]} {x.flags[k]?'●':'—'}</span>)}</div>
     <div aria-label="최근 11봉 수박 상태" style={{display:'grid',gridTemplateColumns:'repeat(11,minmax(0,1fr))',gap:2,maxWidth:240,marginTop:4}}>{WATERMELON_COLORS.flatMap(k=>x.points.map((p,i)=><span key={k+i} title={WATERMELON_LABELS[k]+' · '+(10-i)+'봉 전'} style={{height:6,background:watermelonFlags(p)[k]?(k==='upper_green'?'#26864b':'#dc4545'):'#cbd5e1'}}/>))}</div>
    </div>)}
