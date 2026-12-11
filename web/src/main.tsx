@@ -1007,7 +1007,7 @@ function App(){
     const tone=grade==='강'?'strong':grade==='중'?'medium':'weak';
     return <span className={'r15108-supply-grade r15108-supply-'+tone}
       title={'일봉 H-L 균등분배 추정 · 이 가격대 '+money(num(r,'supply_volume_est_shares'))+'주 · 전체 중 '+fmt(r,'supply_bin_share_pct',2)+'% · 최대 구간 대비 '+fmt(r,'supply_strength_relative_pct',1)+'% · 매도잔량 아님'}>상단물량 {grade}</span>;};
-  const displayName=(r:Signal)=>r.name||String(r.extras?.name||r.extras?.Name||'종목명 미등록');
+  const displayName=(r:Signal)=>{const n=r.name||String(r.extras?.name||r.extras?.Name||'');return n&&(!r.unionSources||n!==r.code)?n:'종목명 미등록';};
   // The API searches and sorts *before* paging, so every returned row belongs
   // to the complete filtered dataset, not a browser-only page subset.
   const visibleRows=rows.filter(r=>!r.provisional||activeProvisional!==null);
