@@ -29,6 +29,7 @@ const GC:Record<string,string>={rsi:'rsi_gc',slow14:'slow_14_3_3_gc',
   slow12:'slow_12_5_5_gc',slow20:'slow_20_12_12_gc',macd:'macd_gc'};
 const SORT=new Set(['recommended','recent','highest_gain','lowest_return','amount_surge','amount_decline']);
 const FLOOR=new Set([3,4,5,6,7,8,10,15,20,30]);
+export class RotationSearchUnavailable extends Error{constructor(){super('ROTATION_SEARCH_RECEIPT_UNAVAILABLE');}}
 export class InvalidResearchQuery extends Error{constructor(){super('INVALID_TURSO_RESEARCH_QUERY');}}
 function dayValid(x:string){if(!DATE.test(x))return false;
   const d=new Date(`${x}T00:00:00Z`);return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===x;}
@@ -357,7 +358,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     }catch{/* Optional read-only evidence. Never turn failure into a zero match. */}
     if(rotationFilter!=='off'){
       if(rotation.meta.status!=='READY'||rotation.meta.observed_at_utc!==rotationAt)
-        throw Error('ROTATION_SEARCH_RECEIPT_UNAVAILABLE');
+        throw new RotationSearchUnavailable();
       const constraint=rotationSql(rotation,rotationFilter);
       filters.push(constraint.clause);args.push(...constraint.args);
     }
