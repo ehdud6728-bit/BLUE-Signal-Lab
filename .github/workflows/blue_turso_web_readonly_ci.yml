@@ -53,6 +53,7 @@ on:
       - 'worker/src/turso-research.ts'
       - 'worker/src/turso-watermelon-state.ts'
       - 'tests/test_turso_watermelon_state.mjs'
+      - 'tests/test_independent_discovery.mjs'
       - 'worker/src/turso-ema112.ts'
       - 'tests/test_turso_ema112.mjs'
       - 'worker/src/turso-private-combined-cases.ts'
@@ -126,7 +127,7 @@ jobs:
       - name: Verify rhythm observation (no credentials)
         run: node --experimental-strip-types --test tests/test_rhythm_observation.mjs tests/test_turso_rhythm_path.mjs tests/test_rhythm_structure.mjs tests/test_research_navigation.mjs
       - name: Verify G80 integrated filter and mini overlay
-        run: node --experimental-strip-types --test tests/test_g80_overlay.mjs tests/test_turso_ema112.mjs tests/test_turso_watermelon_state.mjs
+        run: node --experimental-strip-types --test tests/test_g80_overlay.mjs tests/test_turso_ema112.mjs tests/test_turso_watermelon_state.mjs tests/test_independent_discovery.mjs
       - name: Install browser build dependencies
         working-directory: web
         run: npm install --no-package-lock --no-audit --no-fund
