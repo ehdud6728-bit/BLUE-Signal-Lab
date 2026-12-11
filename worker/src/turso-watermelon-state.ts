@@ -9,15 +9,15 @@ const need=(v:unknown,m:string)=>{if(!v)throw Error(m)};
 const sha=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('');
 export class InvalidWatermelonStateQuery extends Error{constructor(){super('INVALID_WATERMELON_STATE_QUERY')}}
 export function watermelonStateQuery(p:URLSearchParams){
- const day=p.get('day')||'',color=(p.get('color')??'upper_green') as WatermelonColor,state=(p.get('state')??'on') as WatermelonState,page=p.get('page')??'1',amount=p.get('min_amount_eok')??'0';
- const keys=['day','color','state','page','min_amount_eok'];
+ const day=p.get('day')||'',color=(p.get('color')??'upper_green') as WatermelonColor,state=(p.get('state')??'on') as WatermelonState,page=p.get('page')??'1',amount=p.get('min_amount_eok')??'0',limit=p.get('limit')??'20';
+ const keys=['day','color','state','page','min_amount_eok','limit'];
  if([...p.keys()].some(k=>!keys.includes(k))||keys.some(k=>p.getAll(k).length>1)||!/^20\d{2}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||
- !WATERMELON_COLORS.includes(color)||!WATERMELON_STATES.includes(state)||!/^\d{1,3}$/.test(page)||Number(page)<1||Number(page)>500||!/^\d{1,5}$/.test(amount)||Number(amount)>50000)throw new InvalidWatermelonStateQuery();
- return {day,color,state,page:Number(page),min_amount_eok:Number(amount)};
+ !WATERMELON_COLORS.includes(color)||!WATERMELON_STATES.includes(state)||!/^\d{1,3}$/.test(page)||Number(page)<1||Number(page)>500||!/^\d{1,5}$/.test(amount)||Number(amount)>50000||!['20','100'].includes(limit))throw new InvalidWatermelonStateQuery();
+ return {day,color,state,page:Number(page),min_amount_eok:Number(amount),limit:Number(limit)};
 }
 const pointSql=Array.from({length:11},(_,i)=>"json_array("+['c','blue','green'].map(k=>"o.payload_json -> '$.bars["+i+"]."+k+"'").join(',')+")").join(',');
 export async function readWatermelonState(c:Client,p:URLSearchParams){
- const query=watermelonStateQuery(p),{day,color,state,page,min_amount_eok}=query,limit=20;
+ const query=watermelonStateQuery(p),{day,color,state,page,min_amount_eok,limit}=query;
  await requireG80Scope(c,[day]);
  const proof=await c.execute({sql:'SELECT row_count,observed,overlay_sha256 FROM blue_g80_overlay_audit_v1 WHERE trade_day=?',args:[day]});
  const a=proof.rows[0],eligible=Number(a?.row_count),observed=Number(a?.observed);
@@ -65,7 +65,7 @@ export async function readWatermelonState(c:Client,p:URLSearchParams){
     b.o===x.open&&b.h===x.high&&b.l===x.low&&b.v===x.volume&&JSON.stringify(bars.map((b:{c:number;blue:number;green:number})=>[b.c,b.blue,b.green]))===JSON.stringify(x.points),'G138_PAGE_PARITY');
   }
  }
- return {status:'READY',basis:'G111_CANDIDATE_G80_V1',storage:'TURSO',...query,limit,observed,eligible,total:matching.length,items:slice.map(({code,name,market,close,blue,ema,amount,points,flags,observation})=>({code,name,market,close,blue,ema,amount,points,flags,observation}))};
+ return {status:'READY',basis:'G111_CANDIDATE_G80_V1',storage:'TURSO',...query,limit,observed,eligible,overlay_sha256:String(a.overlay_sha256),total:matching.length,items:slice.map(({code,name,market,close,blue,ema,amount,points,flags,observation})=>({code,name,market,close,blue,ema,amount,points,flags,observation}))};
 }
 export async function tursoWatermelonState(env:Config,p:URLSearchParams){
  watermelonStateQuery(p);
