@@ -148,3 +148,22 @@ test('G126 Omnisystem supplied archive fixture reproduces actual 25-shift cloud 
  const points=miniCloudPoints(seed,bars.slice(-3).map((b,i)=>({...b,offset:i-1})),'2025-02-17',756);
  assert.deepEqual(points.map(p=>[p.day,p.upper,p.lower]),[['2025-02-14',791.5,782.25],['2025-02-17',791.5,771.5],['2025-02-18',791.5,771.25]]);
 });
+
+test('G127 EMA224 uses archived full-history seed, rejects old records, mismatches and gaps',async()=>{
+ const {makeMiniEmaSeed,miniEmaPoints}=await import('../web/src/mini-ema224.ts');
+ let ema=100;
+ const bars=Array.from({length:350},(_,i)=>{
+  const c=100+i;ema=i?ema+2/225*(c-ema):c;
+  return {t:new Date(Date.UTC(2024,0,i+1)).toISOString().slice(0,10),o:c,h:c+1,l:c-1,c,...(i>=223?{ema224_v1:[ema,i+1]}:{})};
+ });
+ const i=340,d=bars[i].t,base=bars[i].c,raw=bars.slice(i-179,i+1),visible=bars.slice(i-10,i+6).map((b,j)=>({...b,offset:j-10}));
+ const seed=makeMiniEmaSeed(raw,d,base),points=miniEmaPoints(seed,visible,d,base);
+ assert.equal(points.length,16);
+ for(const p of points){assert.equal(p.history,i+p.offset+1);assert.ok(Math.abs(p.price-bars[i+p.offset].ema224_v1[0])<1e-8);}
+ assert.equal(makeMiniEmaSeed(raw.map(({ema224_v1,...b})=>b),d,base),null);
+ assert.equal(makeMiniEmaSeed(raw.map((b,j)=>j===179?{...b,ema224_v1:[b.ema224_v1[0]+1,b.ema224_v1[1]]}:b),d,base),null);
+ assert.equal(miniEmaPoints(seed,visible.map(b=>b.offset===0?{...b,o:b.o+1}:b),d,base).length,0);
+ assert.equal(miniEmaPoints(seed,visible.filter(b=>b.offset!==2),d,base).at(-1).offset,1);
+ assert.equal(miniEmaPoints(seed,visible,d,base+1).length,0);
+ assert.equal(miniEmaPoints(seed,visible.map(b=>b.offset===2?{...b,o:b.o*2,h:b.h*2,l:b.l*2,c:b.c*2}:b),d,base).at(-1).offset,1);
+});

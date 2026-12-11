@@ -2,6 +2,7 @@ import {attachG81Prior} from './g81-mini-prior.ts';
 import {attachG80,requireG80Scope,G80_FILTER_SQL} from './g80-overlay.ts';
 import {makeMiniLineSeed} from '../../web/src/mini-line-role.mjs';
 import {makeMiniCloudSeed} from '../../web/src/mini-ichimoku.ts';
+import {makeMiniEmaSeed} from '../../web/src/mini-ema224.ts';
 import {priorObservedCloses} from '../../web/src/observed-extremes.ts';
 import {archivedDiscoveryCandles} from '../../web/src/observed-candles.ts';
 import {makeRhythmRecord} from '../../web/src/rhythm-observation.mjs';
@@ -480,6 +481,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       delete extras.observed_discovery_candles_v1;
       delete extras.observed_line_seed_v1;
       delete extras.observed_cloud_seed_v1;
+      delete extras.observed_ema224_seed_v1;
       delete extras.g80_overlay_v1;
       delete extras.g80_overlay_status;
       delete extras.recent_candle_match;
@@ -548,7 +550,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if(!basic&&p.get('include_classification')==='1')await attachStockCardClassification(client,ordered);
     const classificationMs=Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs;
     const capturedAt=new Date().toISOString();
-    if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const cloud=makeMiniCloudSeed(bars,row.day,row.close_price);if(cloud)row.extras.observed_cloud_seed_v1=cloud;const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY',!noStructure.has(row.day+':'+row.code));if(rhythm)row.extras.rhythm_observation_v1=rhythm;const prior=priorObservedCloses(bars,row.day,row.close_price);if(prior.length===3)row.extras.observed_prior_closes_v1=prior;const candles=archivedDiscoveryCandles(bars,row.day,row.close_price);if(candles.length)row.extras.observed_discovery_candles_v1=candles;if(rhythm?.structure?.lineRoles){const seed=makeMiniLineSeed(bars,row.day,row.close_price,row.signals,row.extras);if(seed)row.extras.observed_line_seed_v1=seed;}}
+    if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const cloud=makeMiniCloudSeed(bars,row.day,row.close_price);if(cloud)row.extras.observed_cloud_seed_v1=cloud;if(!noStructure.has(row.day+':'+row.code)){const ema=makeMiniEmaSeed(bars,row.day,row.close_price);if(ema)row.extras.observed_ema224_seed_v1=ema;}const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY',!noStructure.has(row.day+':'+row.code));if(rhythm)row.extras.rhythm_observation_v1=rhythm;const prior=priorObservedCloses(bars,row.day,row.close_price);if(prior.length===3)row.extras.observed_prior_closes_v1=prior;const candles=archivedDiscoveryCandles(bars,row.day,row.close_price);if(candles.length)row.extras.observed_discovery_candles_v1=candles;if(rhythm?.structure?.lineRoles){const seed=makeMiniLineSeed(bars,row.day,row.close_price,row.signals,row.extras);if(seed)row.extras.observed_line_seed_v1=seed;}}
     // Mini chart data is part of the first response, not dependent on the
     // optional classification/rhythm evidence request completing later.
     if(g79Overlay==='1'){

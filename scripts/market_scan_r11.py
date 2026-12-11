@@ -468,6 +468,7 @@ def build_symbol_snapshot(raw: pd.DataFrame, asof: str, code: str,
             # Do not render unverified long moving averages as usable levels.
             for bar in chart['bars']:
                 bar['ma112'] = bar['ma224'] = None
+                bar.pop('ema224_v1', None)
         if not diagnosis.get('large_historical_gap_review'):
             stats = backtest(history, asof)
             stats['zone_reaction'] = analyze_zone_reactions(history, asof)
