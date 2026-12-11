@@ -15,7 +15,7 @@ export function watermelonStateQuery(p:URLSearchParams){
  !WATERMELON_COLORS.includes(color)||!WATERMELON_STATES.includes(state)||!/^\d{1,3}$/.test(page)||Number(page)<1||Number(page)>500||!/^\d{1,5}$/.test(amount)||Number(amount)>50000)throw new InvalidWatermelonStateQuery();
  return {day,color,state,page:Number(page),min_amount_eok:Number(amount)};
 }
-const pointSql=Array.from({length:11},(_,i)=>"json_array("+['c','blue','green'].map(k=>"json_extract(o.payload_json,'$.bars["+i+"]."+k+"')").join(',')+")").join(',');
+const pointSql=Array.from({length:11},(_,i)=>"json_array("+['c','blue','green'].map(k=>"o.payload_json -> '$.bars["+i+"]."+k+"'").join(',')+")").join(',');
 export async function readWatermelonState(c:Client,p:URLSearchParams){
  const query=watermelonStateQuery(p),{day,color,state,page,min_amount_eok}=query,limit=20;
  await requireG80Scope(c,[day]);
