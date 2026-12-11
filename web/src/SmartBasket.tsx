@@ -175,7 +175,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
  const [performanceError,setPerformanceError]=useState('');
  const [provisionalRefreshing,setProvisionalRefreshing]=useState<string|null>(null);
  async function refreshDiscovery(it:BasketItem){
-  if(!it.discovery||provisionalRefreshing)return;
+  if((!it.discovery&&!it.independentDiscovery)||provisionalRefreshing)return;
   setProvisionalRefreshing(it.id);
   try{const result=await refreshKisQuoteToTurso(it.code);const compared=await fetchComparedTursoOnly([it]);setR1593Prices(old=>({...old,...compared}));setMessage(result.message);}
   catch(e){setError(e instanceof Error?e.message:'KIS 조회 실패');}finally{setProvisionalRefreshing(null);}
@@ -190,7 +190,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
  useEffect(()=>{
   if(!active||!idsKey)return;const ctrl=new AbortController();let loading=false,lastStarted:number|null=null;
   const load=async()=>{if(loading||ctrl.signal.aborted||document.visibilityState==='hidden'||!basketReadDue('COMPARE',lastStarted))return;loading=true;lastStarted=Date.now();
-   try{const apply=(partial:Record<string,PriceCompare>)=>{if(!ctrl.signal.aborted)setR1593Prices(prev=>({...prev,...partial}));};const result={...await fetchComparedTursoOnly(items.filter(x=>x.discovery||x.independentDiscovery),ctrl.signal,apply),...await fetchComparedTursoFirst(items.filter(x=>!x.discovery&&!x.independentDiscovery),ctrl.signal,apply,true)};if(!ctrl.signal.aborted){setR1593Prices(prev=>({...prev,...result}));setCompareChecked(new Date().toISOString());setR1593Error('');}}
+   try{const apply=(partial:Record<string,PriceCompare>)=>{if(!ctrl.signal.aborted)setR1593Prices(prev=>({...prev,...partial}));};const reads=await Promise.allSettled([fetchComparedTursoOnly(items.filter(x=>x.discovery||x.independentDiscovery),ctrl.signal,apply),fetchComparedTursoFirst(items.filter(x=>!x.discovery&&!x.independentDiscovery),ctrl.signal,apply,true)]);if(!ctrl.signal.aborted){for(const r of reads)if(r.status==='fulfilled')apply(r.value);if(reads.some(r=>r.status==='fulfilled'))setCompareChecked(new Date().toISOString());setR1593Error(reads.some(r=>r.status==='rejected')?'일부 종목의 최근 시세를 확인하지 못했습니다.':'');}}
    catch(e){if(!ctrl.signal.aborted)setR1593Error(e instanceof Error?e.message:'최근 시세 확인 실패');}
    finally{loading=false;}
   };
@@ -611,7 +611,7 @@ export default function SmartBasket({quickAddRequests,onItemsChange,onAddFeedbac
      </div>
       {it.independentDiscovery&&<p className="basket-selection-note">{independentDiscoveryLabel(it.independentDiscovery)} · 최소 거래대금 {it.independentDiscovery.minAmountEok}억원 · 연구용 관찰</p>}
       {it.discovery?.aiMatch&&<p className="basket-selection-note">★ 발견 당시 AI 연구 조건 잠정 일치 · 독립 검증 전</p>}
-      {it.discovery&&<button type="button" disabled={provisionalRefreshing!==null} onClick={()=>void refreshDiscovery(it)}>{provisionalRefreshing===it.id?'조회 중':'KIS 최신가 확인'}</button>}
+      {(it.discovery||it.independentDiscovery)&&<button type="button" disabled={provisionalRefreshing!==null} onClick={()=>void refreshDiscovery(it)}>{provisionalRefreshing===it.id?'조회 중':'KIS 최신가 확인'}</button>}
       {it.selectionOrigin==='ANALYSIS'&&<p className="basket-selection-note">정밀분석 후 사용자가 직접 담았습니다.{it.analysisMatched===false?' 해당 기준일 검색 신호는 미충족입니다.':''}</p>}
       {isHot(it)&&<div className="r1591-basket-evidence" title={it.patternLabel10d||'실제 과거 일봉 패턴 검증'}>
        과거 10일 상승 {it.patternUp10d!.toFixed(1)}% · 표본 {it.patternN10d}건 · 탐색적 결과
