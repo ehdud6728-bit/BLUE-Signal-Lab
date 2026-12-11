@@ -269,6 +269,7 @@ async function verifiedCompactScope(client:Client,start:string,end:string,enable
 
 export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,factory?:Factory,compactEnabled=false){
   const mode=p.get('mode')||'single';if(!['single','range'].includes(mode))bad();
+  const unionProof=p.get('union_proof')==='1';if(p.getAll('union_proof').length>1||!['0','1'].includes(p.get('union_proof')??'0')||unionProof&&mode!=='single')bad();
   const start=mode==='single'?(p.get('date')||''):(p.get('start')||'');
   const end=mode==='single'?start:(p.get('end')||'');
   if(!dayValid(start)||!dayValid(end)||start>end)bad();
@@ -386,10 +387,12 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const proof=await verifiedCompactScope(client,start,end,compactEnabled);
     const compact=proof!==null;
     const base=baseFor(compact?'blue_search_compact_rows_v1':'blue_research_signals_v1');
-    const audit=proof?{rows:[...proof].reverse()}:await client.execute({sql:`SELECT trade_day,row_count,observed_stocks,signal_events
+    const audit=proof?{rows:[...proof].reverse()}:await client.execute({sql:`SELECT trade_day,row_count,observed_stocks,signal_events${unionProof?',source_payload_sha256':''}
       FROM blue_research_signal_audit_v1 WHERE trade_day BETWEEN ? AND ?
       ORDER BY trade_day DESC LIMIT 371`,args:[start,end]});
     if(audit.rows.length>370)throw Error('TURSO_RESEARCH_AUDIT_RANGE_LIMIT');
+    const unionSource=unionProof&&audit.rows.length===1?String(audit.rows[0].source_payload_sha256):null;
+    if(unionProof&&audit.rows.length&&(!unionSource||! /^[a-f0-9]{64}$/.test(unionSource)))throw Error('G140_TECHNICAL_PROOF');
     if(audit.rows.length&&!compact){
       const found=await client.execute({sql:`SELECT s.trade_day,COUNT(*) AS n
         FROM blue_research_signals_v1 s JOIN blue_research_signal_audit_v1 a
@@ -563,6 +566,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
+      ...(unionProof?{union_source_sha256:unionSource}:{}),
       ...(rotation?{rotation_meta:rotation.meta,rotation_filter:rotationFilter}:{}),
       ...(compact?{search_source:'VERIFIED_COMPACT_V1'}:{}),
       note:'Turso 감사 완료 연구 신호만 조회합니다. 이후 최고·최저가는 현재 저장된 후속 KRX 일봉의 부분 관측이며, 장중 시세가 아닙니다.'};
