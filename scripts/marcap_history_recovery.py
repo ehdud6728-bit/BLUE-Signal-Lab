@@ -20,6 +20,12 @@ def read_year(year, primary_url, session):
     if response.status_code not in (404,410) or year not in ARCHIVE:
         response.raise_for_status()
         return response.content
+    return read_pinned_year(year, session)
+
+def read_pinned_year(year, session):
+    """Read the immutable archive directly for frozen research, never live history."""
+    if year not in ARCHIVE:
+        raise ValueError('MARCAP_PINNED_YEAR_NOT_AVAILABLE:'+str(year))
     response=session.get(ARCHIVE_URL.format(year),timeout=90)
     response.raise_for_status()
     blob=response.content
