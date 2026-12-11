@@ -1007,3 +1007,9 @@ R8 동일 공급원 대조: 구성원 종가 5812 일치/88 R8 행 미보유/0 �
 ### 2026-12-11 — 운영 검색 연결 및 확정 EOD 실패 분리 진단
 - 사용자 화면 12/03 Turso 검색 Failed to fetch 0.3초, Chrome 직접 접속에서도 동일 실패 확인. PR480 병합 c3752109f3c13535470f5a1beca6fbbcebbcf790, CI48503880134/48503880075/48503879984 성공, deploy_web48509517028 성공. inspect_live48584469396 job149286887805: frontend b0148e98-8dc3-4daf-93dd-260c185b94d0 binding EXACT, API870eb99b-042f-40c1-b963-f714292f52f5 gateway_export=true, DB/collector/Access 설정 존재, public key HTTP200, 양쪽 비인증403. 로그인 요청/Turso 실제 검색 미검증, 원인 확정 전 auth/API/DB 변경 금지.
 - 별개 EOD run48538673286 job149124709364: 572 unit tests 중 G82 2건 ModuleNotFoundError exchange_calendars, 실제 EOD 수집 전 중단. G82 기존 dependency 'exchange-calendars>=4.5,<5'를 두 기존 수동 market_scan_research_only workflow 설치에 추가(중복 파일 삭제하지 않음). 테스트/시장데이터/검색 규칙/DB/운영 인증 변경 없음. 수정 후 실제 전체 테스트 및 12/10 감사 EOD 저장·검색 확인 필요.
+
+
+### 2026-12-11 — 인증 복구 사용자 확인 및 G82 고정 원본 선택 오류
+- 사용자 화면에서 Google OAuth Client ID에 이메일 주소가 입력되고, 별도 Access Allow 정책의 Emails ending in 값에 전체 이메일(앞 @ 중복)이 들어 있음을 확인. 사용자 인증 설정 복구 후 로그인 및 검색 정상 표시 보고. 기존 접근 허용 범위/코드/DB 변경 없음(이 세션 직접 변경 없음). 실제 변경 주체/시점·인증 전체 정책 감사 미확인. 인증 재배포 불필요, 보안 우회 금지. 사용자 확인을 전체 E2E 자동 테스트 성공으로 간주하지 않음.
+- PR481 병합 6499658c1a3384ce15158cd85b5871099d4e3b1f. 12/10 daily EOD apply run48686901492 job149651941721 로그: KRX exact day 2656종목 검증, Turso EOD write/readback 성공, 전체시장 검색 검증 및 140 signals written=140 성공. 마지막 G82 단계만 G82_FROZEN_SOURCE_HASH_CHANGED:2026 실패, artifact16474803463 보존(로그 확인, ZIP 실물 미검증). G82 기존 코드가 live read_year를 호출하고 고정 해시를 요구하는 모순 확인.
+- 수정 PR: G82만 기존 고정 Git commit 보존본을 직접 다운로드, 기존 size/Git SHA1/SHA256 검증 재사용 및 cache SHA256 검사 유지. 일반 최신 MARCAP 경로, G79 산식/기존 immutable 저장기, DB/UI/인증 변경 없음. 고정본 이후 거래일은 기존 정확일 KRX 보완 경로 유지. 이미 저장된 날짜의 다른 원본 해시/immutable conflict는 덮어쓰기 금지. 추가 단위 테스트는 PR CI 및 실제 G82 single dry_run 2026-12-10 실행 전 성공 주장 금지. dry_run 확인 후 기존 승인 범위에 따라 single apply 및 month/last60 검증. 실데이터/전진 연구 및 30봉 UI 미완료. 이 세션 workflow dispatch 접근 미제공.
