@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {independentBasketLabel,validIndependentDiscovery,type IndependentDiscovery,type IndependentBasketProps} from './independent-discovery';
 import {WATERMELON_COLORS,WATERMELON_STATES,WATERMELON_LABELS,WATERMELON_STATE_LABELS,watermelonObservation,watermelonFlags,type WatermelonColor,type WatermelonState,type WatermelonPoint} from './watermelon-state';
 type Item={code:string;name:string;market:string;close:number;blue:number;ema:number;amount:number;points:WatermelonPoint[];flags:ReturnType<typeof watermelonFlags>;observation:ReturnType<typeof watermelonObservation>};
 type Query={day:string;color:WatermelonColor;state:WatermelonState;page:number;min_amount_eok:number};
@@ -13,7 +14,7 @@ function valid(v:Result,q:Query){
   return c===x.close&&b===x.blue&&g===x.ema&&o[q.state]&&WATERMELON_STATES.every(k=>o[k]===x.observation?.[k])&&WATERMELON_COLORS.every(k=>f[k]===x.flags?.[k]);
  });
 }
-export default function WatermelonStateResearch({api,day:initialDay}:{api:string;day:string}){
+export default function WatermelonStateResearch({api,day:initialDay,basketStatus,onAdd}:{api:string;day:string}&IndependentBasketProps){
  const [open,setOpen]=useState(false),[day,setDay]=useState(initialDay),[color,setColor]=useState<WatermelonColor>('upper_green'),[state,setState]=useState<WatermelonState>('on'),[amount,setAmount]=useState('0'),[query,setQuery]=useState<Query|null>(null),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const clear=()=>{setQuery(null);setResult(null);setError('');setBusy(false)};
  const run=(page=1)=>{
@@ -52,15 +53,16 @@ export default function WatermelonStateResearch({api,day:initialDay}:{api:string
    {result&&<><p><strong>{result.total.toLocaleString()}종목</strong> · {result.day} · 확정 전체 {result.observed.toLocaleString()} / 이력 충족 {result.eligible.toLocaleString()}종목</p>
    <small>미판정 {result.observed-result.eligible}종목 · 거래대금 내림차순 (추천 순위 아님)</small>
    {result.items.length===0&&<p>{result.total===0?'조건 충족 종목 없음':'해당 페이지 없음'}</p>}
-   {result.items.map(x=><div key={x.code} className="notice" style={{display:'block',marginTop:6}}>
+   {result.items.map(x=>{const evidence:IndependentDiscovery={version:1,kind:'WATERMELON',day:result.day,code:x.code,close:x.close,ema:x.ema,amount:x.amount,minAmountEok:result.min_amount_eok,color:result.color,state:result.state,points:x.points};const status=basketStatus?.(x.code,result.day)??'unsupported';const verified=validIndependentDiscovery(evidence,x.code,result.day,x.close);return <div key={x.code} className="notice" style={{display:'block',marginTop:6}}>
     <div><strong>{x.name||x.code}</strong> <small>{x.code} · {x.market}</small></div>
     <div>종가 {fmt(x.close)}원 · 파란점선 {fmt(x.blue)} · EMA112 {fmt(x.ema)}</div>
     <small>{WATERMELON_STATE_LABELS[result.state]} · 거래대금 {fmt(x.amount/100000000)}억원</small>
     <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>{WATERMELON_COLORS.map(k=><span key={k} style={{color:x.flags[k]?(k==='upper_green'?'#26864b':'#dc4545'):undefined,opacity:x.flags[k]?1:.65}}>{WATERMELON_LABELS[k]} {x.flags[k]?'●':'—'}</span>)}</div>
     <div aria-label="최근 11봉 수박 상태" style={{display:'grid',gridTemplateColumns:'repeat(11,minmax(0,1fr))',gap:2,maxWidth:240,marginTop:4}}>{WATERMELON_COLORS.flatMap(k=>x.points.map((p,i)=><span key={k+i} title={WATERMELON_LABELS[k]+' · '+(10-i)+'봉 전'} style={{height:6,background:watermelonFlags(p)[k]?(k==='upper_green'?'#26864b':'#dc4545'):'#cbd5e1'}}/>))}</div>
-   </div>)}
+    {onAdd&&<button type="button" className="filter-toggle" disabled={status!=='ready'||!verified} aria-label={x.name+' '+independentBasketLabel(status)} onClick={()=>{if(status==='ready'&&verified)onAdd({code:x.code,name:x.name||x.code,day:result.day,close_price:x.close,signals:[],independentDiscovery:evidence})}}>{independentBasketLabel(status)}</button>}
+   </div>})}
    <div className="gc-filter-options"><button type="button" disabled={busy||result.page<=1} onClick={()=>run(result.page-1)}>이전</button><span>{result.page} / {Math.max(1,Math.ceil(result.total/20))}</span><button type="button" disabled={busy||result.page*20>=result.total} onClick={()=>run(result.page+1)}>다음</button></div></>}
-   <small>연구용 상태 관찰 · 수정주가/독립 시세 미검증 · 장중 잠정/자동 장바구니 등록 없음</small>
+   <small>연구용 상태 관찰 · 수정주가/독립 시세 미검증 · 장중 잠정 미지원 · 장바구니 직접 담기(자동 등록 없음)</small>
   </>}
  </section>;
 }
