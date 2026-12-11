@@ -1,3 +1,4 @@
+import {fillResearchNames} from './research-display-names.ts';
 /** G137: independent, read-only discovery using audited G80 all-eligible-symbol records. */
 import {createClient} from '@libsql/client/web';
 import {requireG80Scope} from './g80-overlay.ts';
@@ -63,6 +64,7 @@ export async function readEma112(c:Client,p:URLSearchParams){
  need(await sha(JSON.stringify(all.map(x=>[x.code,x.hash])))===String(a.overlay_sha256),'G137_OVERLAY_DIGEST');
  const matching=all.filter(x=>ema112Within(x.close,x.ema,range)&&(!rising||x.rising)&&x.amount>=min_amount_eok*100000000).sort((a,b)=>b.gap-a.gap||a.code.localeCompare(b.code));
  const slice=matching.slice((page-1)*limit,page*limit);
+ const overlays=new Map<string,unknown>();
  if(slice.length){
   const rows=await c.execute({sql:'SELECT code,payload_json,row_sha256 FROM blue_g80_overlay_v1 WHERE trade_day=? AND code IN ('+slice.map(()=>'?').join(',')+')',args:[day,...slice.map(x=>x.code)]});
   need(rows.rows.length===slice.length,'G137_PAGE_COUNT');
@@ -73,9 +75,11 @@ export async function readEma112(c:Client,p:URLSearchParams){
    const v=JSON.parse(raw),bars=v.bars,b=bars?.[10],p=bars?.[5];
    need(v.code===x.code&&v.day===day&&v.close===x.close&&Number(v.candidate)===x.candidate&&Array.isArray(bars)&&g80MatchingBars(v,day,x.close,bars).length===11&&
     b.o===x.open&&b.h===x.high&&b.l===x.low&&b.v===x.volume&&b.green===x.ema&&p.c===x.previousClose&&p.green===x.previousEma,'G137_PAGE_PARITY');
+   if(limit===100)overlays.set(x.code,v);
   }
  }
- return {status:'READY',basis:'G80_OVERLAY_V1',storage:'TURSO',...query,limit,observed,eligible,overlay_sha256:String(a.overlay_sha256),total:matching.length,items:slice.map(({code,name,market,close,ema,amount,gap,rising,approaching,priceChange5})=>({code,name,market,close,ema,amount,gap,rising,approaching,priceChange5}))};
+ const names=await fillResearchNames(c,slice);
+ return {status:'READY',basis:'G80_OVERLAY_V1',storage:'TURSO',...query,limit,observed,eligible,overlay_sha256:String(a.overlay_sha256),total:matching.length,items:slice.map(({code,name,market,close,ema,amount,gap,rising,approaching,priceChange5})=>({code,name:names.get(code)?.name||name,market,close,ema,amount,gap,rising,approaching,priceChange5,name_asof:names.get(code)?.asof,g80_overlay:overlays.get(code)}))};
 }
 export async function tursoEma112(env:Config,p:URLSearchParams){
  ema112Query(p);

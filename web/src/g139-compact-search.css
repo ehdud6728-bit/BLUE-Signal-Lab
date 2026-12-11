@@ -29,3 +29,9 @@
 .g140-card-head{display:flex;justify-content:space-between;gap:8px;align-items:center;overflow-wrap:anywhere}
 .g140-card-head>div{display:flex;flex-direction:column;min-width:0}
 .g140-union-card>button{align-self:flex-end}
+
+/* G141: shared stock card badges and full-width existing result lists. */
+.g141-source-tag{background:#e9f0ff!important;color:#245dc7!important;border-color:#cbd9ee!important}
+.g141-union-values{display:block;margin-top:3px;color:#607799;overflow-wrap:anywhere}
+.g139-independent-result .mobile-results,.g139-independent-result .blue-desktop-results{min-width:0;width:100%}
+.g139-independent-result>.search-submit{background:#245dc7;color:#fff;border-radius:9px;border:0;min-height:42px;font-weight:750}

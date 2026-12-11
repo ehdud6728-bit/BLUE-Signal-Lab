@@ -81,3 +81,12 @@ test('G138 gateway GET only',()=>{
 });
 
 test('G140 watermelon bounded batch returns proof and all matches',async()=>{const {db,c,expected}=fixture();try{const r=await readWatermelonState(c,q({state:'active',limit:'100'}));assert.equal(r.limit,100);assert.match(r.overlay_sha256,/^[a-f0-9]{64}$/);assert.equal(r.items.length,expected.filter(x=>watermelonObservation(x.points,'upper_green').active).length);assert.throws(()=>watermelonStateQuery(q({limit:'101'})));}finally{db.close()}});
+
+test('G141 independent name fallback exact code/market and chart payload on batch only',async()=>{
+ const {db,c}=fixture();try{
+  db.exec("CREATE TABLE blue_symbol_directory_v1(code TEXT,market TEXT,name TEXT,asof_day TEXT); UPDATE blue_eod_daily_v1 SET name=code WHERE code IN ('000001','000002'); INSERT INTO blue_symbol_directory_v1 VALUES('000001','KOSDAQ','확인된 이름','2026-12-11'),('000002','KOSPI','다른 시장','2026-12-11')");
+  const r=await readWatermelonState(c,q({state:'active',limit:'100'}));
+  const x=r.items.find(x=>x.code==='000001'),y=r.items.find(x=>x.code==='000002');
+  assert.equal(x.name,'확인된 이름');assert.equal(x.name_asof,'2026-12-11');assert.equal(x.g80_overlay.code,x.code);assert.equal(x.g80_overlay.bars.length,11);assert.equal(y.name,y.code);
+ }finally{db.close()}
+});
