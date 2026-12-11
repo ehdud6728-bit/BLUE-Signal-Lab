@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {WATERMELON_COLORS,WATERMELON_STATES,WATERMELON_LABELS,WATERMELON_STATE_LABELS,watermelonObservation,watermelonFlags,type WatermelonColor,type WatermelonState,type WatermelonPoint} from './watermelon-state';
 type Item={code:string;name:string;market:string;close:number;blue:number;ema:number;amount:number;points:WatermelonPoint[];flags:ReturnType<typeof watermelonFlags>;observation:ReturnType<typeof watermelonObservation>};
 type Query={day:string;color:WatermelonColor;state:WatermelonState;page:number;min_amount_eok:number};
@@ -13,13 +13,16 @@ function valid(v:Result,q:Query){
   return c===x.close&&b===x.blue&&g===x.ema&&o[q.state]&&WATERMELON_STATES.every(k=>o[k]===x.observation?.[k])&&WATERMELON_COLORS.every(k=>f[k]===x.flags?.[k]);
  });
 }
-export default function WatermelonStateResearch({api,day:initialDay}:{api:string;day:string}){
- const [open,setOpen]=useState(false),[day,setDay]=useState(initialDay),[color,setColor]=useState<WatermelonColor>('upper_green'),[state,setState]=useState<WatermelonState>('on'),[amount,setAmount]=useState('0'),[query,setQuery]=useState<Query|null>(null),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+export default function WatermelonStateResearch({api,day:initialDay,sharedAmount,searchTrigger,blueOnly=false}:{api:string;day:string;sharedAmount?:string;searchTrigger?:number;blueOnly?:boolean}){
+ const [open,setOpen]=useState(sharedAmount!==undefined),[day,setDay]=useState(initialDay),[color,setColor]=useState<WatermelonColor>(blueOnly?'lower_red':'upper_green'),[state,setState]=useState<WatermelonState>('on'),[amount,setAmount]=useState(sharedAmount??'0'),[query,setQuery]=useState<Query|null>(null),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const integrated=sharedAmount!==undefined;
+ const lastTrigger=useRef(searchTrigger);
  const clear=()=>{setQuery(null);setResult(null);setError('');setBusy(false)};
  const run=(page=1)=>{
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(day)||!/^\d{1,5}$/.test(amount)||Number(amount)>50000){setError('기준일 및 거래대금(0~50,000억원)을 확인해 주세요.');return}
   setResult(null);setError('');setBusy(true);setQuery({day,color,state,page,min_amount_eok:Number(amount)});
  };
+ useEffect(()=>{if(searchTrigger!==undefined&&lastTrigger.current!==searchTrigger){lastTrigger.current=searchTrigger;run()}},[searchTrigger]);
  useEffect(()=>{
   if(!open||!query)return;
   const ctrl=new AbortController(),q=query;
@@ -37,17 +40,17 @@ export default function WatermelonStateResearch({api,day:initialDay}:{api:string
   finally{window.clearTimeout(timer);if(!ctrl.signal.aborted)setBusy(false)}})();
   return ()=>{window.clearTimeout(timer);ctrl.abort()};
  },[api,open,query]);
- return <section className="panel" aria-label="수박지표 독립 관찰 검색">
-  <button type="button" className="filter-toggle" aria-expanded={open} onClick={()=>{clear();setOpen(!open)}}>수박지표 독립 검색 {open?'접기':'보기'}</button>
+ return <section className={integrated?'g139-independent-result':'panel'} aria-label="수박지표 독립 관찰 검색">
+  {!integrated&&<button type="button" className="filter-toggle" aria-expanded={open} onClick={()=>{clear();setOpen(!open)}}>수박지표 독립 검색 {open?'접기':'보기'}</button>}
   {open&&<><p className="r15116-tech-note">G111 연구 후보 · 기존 검색 신호와 교집합 아님 · 확정 G80 이력 225봉 이상 · 단테 공식 미확정</p>
    <div className="gc-filter-options">
-    <label className="gc-filter-chip"><span>기준일</span><input aria-label="수박 검색 기준일" type="date" value={day} onChange={e=>{clear();setDay(e.target.value)}}/></label>
-    <label className="gc-filter-chip"><span>색상</span><select value={color} onChange={e=>{clear();setColor(e.target.value as WatermelonColor)}}>{WATERMELON_COLORS.map(v=><option key={v} value={v}>{WATERMELON_LABELS[v]}</option>)}</select></label>
-    <label className="gc-filter-chip"><span>상태</span><select value={state} onChange={e=>{clear();setState(e.target.value as WatermelonState)}}>{WATERMELON_STATES.map(v=><option key={v} value={v}>{WATERMELON_STATE_LABELS[v]}</option>)}</select></label>
-    <label className="gc-filter-chip"><span>거래대금(억원)</span><input aria-label="수박 최소 거래대금" type="number" min="0" max="50000" step="1" value={amount} onChange={e=>{clear();setAmount(e.target.value)}}/></label>
+    {!integrated&&<label className="gc-filter-chip"><span>기준일</span><input aria-label="수박 검색 기준일" type="date" value={day} onChange={e=>{clear();setDay(e.target.value)}}/></label>}
+    {!blueOnly&&<label className="gc-filter-chip"><span>색상</span><select value={color} onChange={e=>{clear();setColor(e.target.value as WatermelonColor)}}>{WATERMELON_COLORS.map(v=><option key={v} value={v}>{WATERMELON_LABELS[v]}</option>)}</select></label>}
+    <label className="gc-filter-chip"><span>상태</span><select value={state} onChange={e=>{clear();setState(e.target.value as WatermelonState)}}>{WATERMELON_STATES.map(v=><option key={v} value={v}>{blueOnly?({on:"당일 상향 돌파",maintain:"점선 위 유지",off:"당일 하향 이탈",reappear:"최근 10봉 재돌파",active:"현재 점선 위"} as const)[v]:WATERMELON_STATE_LABELS[v]}</option>)}</select></label>
+    {!integrated&&<label className="gc-filter-chip"><span>거래대금(억원)</span><input aria-label="수박 최소 거래대금" type="number" min="0" max="50000" step="1" value={amount} onChange={e=>{clear();setAmount(e.target.value)}}/></label>}
    </div>
    <button type="button" className="compact-run" disabled={busy} onClick={()=>run()}>{busy?'검색 중':'독립 검색'}</button>
-   <small>하단 빨간색 신규 발생은 파란점선 상향 돌파와 동일 · 하단 녹색 미확인 · 재발생은 최근 10봉 내에서만 판정</small>
+   <details className="ai-search-help"><summary>상태 정의 ⓘ</summary><small>하단 빨간색 신규 발생은 파란점선 상향 돌파와 동일 · 하단 녹색 미확인 · 재발생은 최근 10봉 내에서만 판정. 하향 이탈은 전일 종가 점선 초과→당일 이하(G111 정의)입니다.</small></details>
    {error&&<p role="alert">{error}</p>}
    {result&&<><p><strong>{result.total.toLocaleString()}종목</strong> · {result.day} · 확정 전체 {result.observed.toLocaleString()} / 이력 충족 {result.eligible.toLocaleString()}종목</p>
    <small>미판정 {result.observed-result.eligible}종목 · 거래대금 내림차순 (추천 순위 아님)</small>
