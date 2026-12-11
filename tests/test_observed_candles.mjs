@@ -116,3 +116,35 @@ test('mini line geometry uses archived exact moving line, separates first open, 
  assert.deepEqual(miniLineOverlays(seed,v.map(x=>x.offset===0?{...x,o:991}:x),d,base),[]);
  const p=observedCandleWindow(dates[10],bars[10].c,today,archivedDiscoveryCandles(bars.slice(0,11),dates[10],bars[10].c),path(2),undefined,undefined,[{day:dates[10],price:200}]);assert.equal(p.scaleMax,200);
 });
+
+test('G126 cloud requires both spans, exact discovery identity, no gap bridge or post-discovery price input',async()=>{
+ const {makeMiniCloudSeed,miniCloudPoints}=await import('../web/src/mini-ichimoku.ts');
+ const bars=Array.from({length:110},(_,i)=>({t:new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10),o:100+i,h:102+i,l:98+i,c:100+i}));
+ const t=95,d=bars[t].t,base=bars[t].c,visible=bars.slice(t-10,t+11).map((b,i)=>({...b,offset:i-10}));
+ assert.equal(makeMiniCloudSeed(bars.slice(0,76),bars[75].t,bars[75].c),null);
+ const first=makeMiniCloudSeed(bars.slice(0,77),bars[76].t,bars[76].c);
+ assert.equal(miniCloudPoints(first,[{...bars[75],offset:-1},{...bars[76],offset:0}],bars[76].t,bars[76].c).length,1);
+ const seed=makeMiniCloudSeed(bars.slice(0,t+1),d,base),points=miniCloudPoints(seed,visible,d,base);
+ assert.equal(points.length,21);
+ for(const p of points){const i=t+p.offset-25;assert.equal(p.spanA,(100+i-4+100+i-12.5)/2);assert.equal(p.spanB,100+i-25.5);assert.equal(p.upper,p.spanA);assert.equal(p.lower,p.spanB);}
+ const changed=visible.map(b=>b.offset>0?{...b,o:b.o+1,h:b.h+1,l:b.l+1,c:b.c+1}:b);
+ assert.deepEqual(miniCloudPoints(seed,changed,d,base),points);
+ assert.equal(miniCloudPoints(seed,visible,d,base+1).length,0);
+ assert.equal(miniCloudPoints(seed,visible.map(b=>b.offset===-2?{...b,c:b.c+1}:b),d,base).length,0);
+ assert.equal(miniCloudPoints(seed,visible.filter(b=>b.offset!==2),d,base).at(-1).offset,1);
+ const jump=visible.map(b=>b.offset===2?{...b,o:b.o*2,c:b.c*2,h:b.h*2,l:b.l*2}:b);
+ assert.equal(miniCloudPoints(seed,jump,d,base).at(-1).offset,1);
+ assert.equal(makeMiniCloudSeed(bars.slice(0,t+1).map((b,i)=>i===t?{...b,o:b.o*2,h:b.h*2}:b),d,base),null);
+ assert.equal(miniCloudPoints({...seed,bars:seed.bars.slice(1).reverse()},visible,d,base).length,0);
+ assert.equal(miniCloudPoints(seed,visible.map(b=>b.offset===0?{...b,o:b.o+1}:b),d,base).length,0);
+});
+test('G126 Omnisystem supplied archive fixture reproduces actual 25-shift cloud prices',async()=>{
+ const {makeMiniCloudSeed,miniCloudPoints}=await import('../web/src/mini-ichimoku.ts');
+ // User-supplied R1G62 six-symbol archive, 057540, 2024-10-22 through 2025-02-18.
+ // Internal archive only: independent market and adjustment basis remain unverified.
+ const packed=[["2024-10-22",818,822,780,800],["2024-10-23",790,800,780,797],["2024-10-24",797,830,780,780],["2024-10-25",784,784,746,753],["2024-10-28",749,759,749,759],["2024-10-29",758,762,745,753],["2024-10-30",751,764,740,749],["2024-10-31",745,765,735,757],["2024-11-01",765,802,750,794],["2024-11-04",825,826,779,787],["2024-11-05",786,795,775,778],["2024-11-06",781,795,765,779],["2024-11-07",777,782,750,757],["2024-11-08",760,774,750,755],["2024-11-11",755,759,728,733],["2024-11-12",733,735,699,699],["2024-11-13",699,701,663,663],["2024-11-14",663,677,661,667],["2024-11-15",660,733,653,730],["2024-11-18",792,930,751,757],["2024-11-19",750,766,726,745],["2024-11-20",728,752,728,730],["2024-11-21",731,748,704,714],["2024-11-22",714,722,687,695],["2024-11-25",702,719,698,719],["2024-11-26",718,719,703,707],["2024-11-27",707,717,700,710],["2024-11-28",711,715,703,708],["2024-11-29",708,711,697,700],["2024-12-02",695,701,677,677],["2024-12-03",671,691,671,687],["2024-12-04",676,769,666,699],["2024-12-05",699,759,699,731],["2024-12-06",727,737,707,731],["2024-12-09",741,741,681,712],["2024-12-10",694,765,694,748],["2024-12-11",779,830,753,830],["2024-12-12",878,924,802,802],["2024-12-13",806,838,788,834],["2024-12-16",846,910,831,834],["2024-12-17",826,833,811,828],["2024-12-18",824,838,820,838],["2024-12-19",825,846,820,832],["2024-12-20",832,839,780,789],["2024-12-23",789,796,772,776],["2024-12-24",776,789,768,768],["2024-12-26",768,780,735,735],["2024-12-27",727,743,715,725],["2024-12-30",724,745,700,735],["2025-01-02",726,771,726,766],["2025-01-03",766,793,756,790],["2025-01-06",790,795,781,783],["2025-01-07",783,793,777,780],["2025-01-08",780,792,774,791],["2025-01-09",791,795,771,775],["2025-01-10",776,793,766,785],["2025-01-13",785,790,771,784],["2025-01-14",788,800,776,800],["2025-01-15",799,804,783,789],["2025-01-16",782,800,782,793],["2025-01-17",797,802,790,797],["2025-01-20",793,808,789,800],["2025-01-21",791,799,777,782],["2025-01-22",782,788,770,775],["2025-01-23",775,779,753,767],["2025-01-24",763,770,755,759],["2025-01-31",759,761,730,745],["2025-02-03",738,738,697,704],["2025-02-04",708,722,708,715],["2025-02-05",721,727,716,725],["2025-02-06",729,753,722,746],["2025-02-07",746,760,729,753],["2025-02-10",751,766,749,763],["2025-02-11",763,766,741,741],["2025-02-12",750,754,744,752],["2025-02-13",756,770,755,766],["2025-02-14",770,770,756,759],["2025-02-17",753,765,751,756],["2025-02-18",760,764,754,759]];
+ const bars=packed.map(([t,o,h,l,c])=>({t,o,h,l,c}));
+ const seed=makeMiniCloudSeed(bars.slice(0,-1),'2025-02-17',756);
+ const points=miniCloudPoints(seed,bars.slice(-3).map((b,i)=>({...b,offset:i-1})),'2025-02-17',756);
+ assert.deepEqual(points.map(p=>[p.day,p.upper,p.lower]),[['2025-02-14',791.5,782.25],['2025-02-17',791.5,771.5],['2025-02-18',791.5,771.25]]);
+});
