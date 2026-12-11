@@ -10,7 +10,7 @@ function matchesResponse(v:Result,q:Query){
  [v.observed,v.eligible,v.total].every(x=>Number.isInteger(x)&&x>=0)&&v.total<=v.eligible&&v.eligible<=v.observed&&Array.isArray(v.items)&&v.items.length===Math.min(20,Math.max(0,v.total-(q.page-1)*20))&&
  new Set(v.items.map(x=>x.code)).size===v.items.length&&v.items.every(x=>/^[0-9A-Z]{6}$/.test(x.code)&&typeof x.name==='string'&&['KOSPI','KOSDAQ'].includes(x.market)&&[x.close,x.ema,x.amount,x.gap,x.priceChange5].every(Number.isFinite)&&x.close>0&&x.ema>x.close&&x.amount>=q.min_amount_eok*100000000&&Math.abs(x.gap-100*(x.close/x.ema-1))<1e-8&&x.gap>=-(q.range==='10-20'?20:Number(q.range))-1e-9&&(q.range!=='10-20'||x.gap< -10-1e-9)&&typeof x.rising==='boolean'&&typeof x.approaching==='boolean'&&(!q.rising||x.rising));
 }
-export default function Ema112Research({api,day:initialDay,sharedAmount,searchTrigger,blueOnly=false}:{api:string;day:string;sharedAmount?:string;searchTrigger?:number;blueOnly?:boolean}){
+export default function Ema112Research({api,day:initialDay,sharedAmount,searchTrigger}:{api:string;day:string;sharedAmount?:string;searchTrigger?:number}){
  const [open,setOpen]=useState(sharedAmount!==undefined),[day,setDay]=useState(initialDay),[range,setRange]=useState('20'),[rising,setRising]=useState(false),[amount,setAmount]=useState(sharedAmount??'0'),[query,setQuery]=useState<Query|null>(null),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const integrated=sharedAmount!==undefined;
  const lastTrigger=useRef(searchTrigger);
@@ -39,7 +39,7 @@ export default function Ema112Research({api,day:initialDay,sharedAmount,searchTr
  },[api,open,query]);
  return <section className={integrated?'g139-independent-result':'panel'} aria-label="EMA112 독립 근접 검색">
   {!integrated&&<button type="button" className="filter-toggle" aria-expanded={open} onClick={()=>{clear();setOpen(!open)}}>EMA112 근접 독립 검색 {open?'접기':'보기'}</button>}
-  {open&&<><p className="r15116-tech-note">기존 기술 신호와 교집합이 아닌 별도 확정 일봉 관찰 · G80 저장 이력 225봉 이상 · 추천·매수 신호 아님</p>
+  {open&&<><details className="ai-search-help"><summary>연구 기준 ⓘ</summary><p className="r15116-tech-note">기존 기술 신호와 교집합이 아닌 별도 확정 일봉 관찰 · G80 저장 이력 225봉 이상 · 추천·매수 신호 아님</p></details>
    <div className="gc-filter-options">
     {!integrated&&<label className="gc-filter-chip"><span>기준일</span><input aria-label="EMA112 검색 기준일" type="date" value={day} onChange={e=>{clear();setDay(e.target.value)}}/></label>}
     <label className="gc-filter-chip"><span>EMA112 아래</span><select value={range} onChange={e=>{clear();setRange(e.target.value)}}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
