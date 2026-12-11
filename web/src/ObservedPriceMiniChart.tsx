@@ -40,7 +40,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
   {(cloud.length>0||ema.length>0)&&<div className="observed-line-control" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
    {cloud.length>0&&<label title="일목 9·26·52, +25 저장봉 이동 · 연구용 · 실제 거래일 연속성 및 수정주가 독립 검증 전"><input type="checkbox" checked={showCloud} onChange={e=>setShowCloud(e.target.checked)}/>구름대</label>}
    {ema.length>0&&<label title={'EMA224 · 전체 저장 이력 첫 종가 시드 · '+ema.find(p=>p.offset===0)?.history+'봉 · HTS 장기 초기값·수정주가 미검증'}><input type="checkbox" checked={showEma} onChange={e=>setShowEma(e.target.checked)}/>EMA224</label>}
-   <small>연구용{showEma&&ema.length>0?' · 저장 이력 기준':''}</small>
+   <small>{cloud.length>0?'9·26·52 / +25 · ':''}연구용{showEma&&ema.length>0?' · 저장 이력 기준':''}</small>
   </div>}
   {active&&<div className="observed-line-control" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
    <label><span>기준선</span><select aria-label="미니차트 기준선 선택" value={active.id} onChange={e=>setChoice(e.target.value)}>{options.map(x=><option key={x.id} value={x.id}>{label(x.id)}{x.role==='RESISTANCE_BREAK'?' · 저항 돌파':''}</option>)}</select></label>
