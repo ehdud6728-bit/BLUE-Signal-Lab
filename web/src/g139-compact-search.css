@@ -20,3 +20,12 @@
 .g139-independent-result select{max-width:100%;min-width:0}
 .g139-result .result-heading{flex-wrap:wrap}
 @media(max-width:600px){.g139-search-kinds{gap:5px}.g139-search-kinds button{font-size:12px;min-height:38px}.g139-filter-group>summary{min-height:42px}.g139-independent-result .notice{overflow-wrap:anywhere}}
+
+/* G140 */
+.g139-search-kinds .g140-all{grid-column:1/-1}
+.g140-union-summary,.g140-union-card{display:flex;flex-direction:column;gap:7px;padding:10px;border:1px solid #d6e0ef;border-radius:10px;background:#fff;min-width:0}
+.g140-union-summary>div,.g140-source-tags{display:flex;flex-wrap:wrap;gap:4px}
+.g140-source-tags span,.g140-union-summary>div span{padding:3px 7px;background:#e9f0ff;color:#245dc7;border-radius:5px;font-size:11px;font-weight:700}
+.g140-card-head{display:flex;justify-content:space-between;gap:8px;align-items:center;overflow-wrap:anywhere}
+.g140-card-head>div{display:flex;flex-direction:column;min-width:0}
+.g140-union-card>button{align-self:flex-end}
