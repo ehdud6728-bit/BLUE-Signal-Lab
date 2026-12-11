@@ -1,10 +1,17 @@
 import type {RotationMeta,RotationObservation} from './rotation-search';
 import './stock-card-classification.css';
 const fmt=(n:number)=> (n>0?'+':'')+n.toFixed(2);
-export default function RotationSearchCard({day,code,close,extras,meta,provisional}:{day:string;code:string;close:number|null;extras:Record<string,unknown>;meta:RotationMeta|null;provisional?:boolean}){
+export default function RotationSearchCard({day,code,close,extras,meta,provisional,compact=false}:{day:string;code:string;close:number|null;extras:Record<string,unknown>;meta:RotationMeta|null;provisional?:boolean;compact?:boolean}){
  const raw=extras.rotation_search_v1;
  const ready=!provisional&&meta?.status==='READY'&&meta.day===day&&Array.isArray(raw);
  const rows=ready&&Array.isArray(raw)?raw.filter((r):r is RotationObservation=>r?.code===code&&r.close===close&&['leader','follower'].includes(r.role)&&typeof r.sector==='string'&&Number.isFinite(r.r5)&&Number.isFinite(r.r10)&&Number.isFinite(r.rs10)&&Number.isFinite(r.momentum)):[];
+ if(compact){
+   if(!rows.length)return null;
+   const r=rows[0];
+   return <div className="stock-classification search-card-context" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+    <div className="stock-classification-line"><span className="stock-classification-tag">{r.role==='leader'?'대장주 후보':'후발주 후보'} · {r.sector}{r.entry==='NEW_ENTRY'?' · 신규 개선':''}</span>{rows.length>1&&<small>+{rows.length-1}</small>}</div>
+   </div>;
+ }
  return <div className="stock-classification" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
  <div className="stock-classification-line"><small>순환매 관찰</small>
  {!ready?<small>{provisional?'확정 일봉 전 미판정':'동일 기준일 후보 자료 미확인'}</small>:!rows.length?<small>{extras.rotation_search_status==='PRICE_MISMATCH'?'종가 불일치 · 미판정':extras.rotation_search_status==='NOT_LISTED'?'후보 미등록 · 전체 평가 아님':'후보 자료 미확인'}</small>:rows.map(r=><span className="stock-classification-tag" key={r.market+':'+r.group_code+':'+r.role}>{r.role==='leader'?'대장주 후보':'후발주 후보'} · {r.sector}{r.entry==='NEW_ENTRY'?' · 신규 개선':''}</span>)}</div>
