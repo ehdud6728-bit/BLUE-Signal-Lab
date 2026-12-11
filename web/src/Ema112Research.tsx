@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 type Item={code:string;name:string;market:string;close:number;ema:number;amount:number;gap:number;rising:boolean;approaching:boolean;priceChange5:number};
 type Query={day:string;range:string;rising:boolean;page:number;min_amount_eok:number};
 type Result=Query&{status:'READY';basis:'G80_OVERLAY_V1';storage:'TURSO';limit:number;observed:number;eligible:number;total:number;items:Item[]};
@@ -10,13 +10,16 @@ function matchesResponse(v:Result,q:Query){
  [v.observed,v.eligible,v.total].every(x=>Number.isInteger(x)&&x>=0)&&v.total<=v.eligible&&v.eligible<=v.observed&&Array.isArray(v.items)&&v.items.length===Math.min(20,Math.max(0,v.total-(q.page-1)*20))&&
  new Set(v.items.map(x=>x.code)).size===v.items.length&&v.items.every(x=>/^[0-9A-Z]{6}$/.test(x.code)&&typeof x.name==='string'&&['KOSPI','KOSDAQ'].includes(x.market)&&[x.close,x.ema,x.amount,x.gap,x.priceChange5].every(Number.isFinite)&&x.close>0&&x.ema>x.close&&x.amount>=q.min_amount_eok*100000000&&Math.abs(x.gap-100*(x.close/x.ema-1))<1e-8&&x.gap>=-(q.range==='10-20'?20:Number(q.range))-1e-9&&(q.range!=='10-20'||x.gap< -10-1e-9)&&typeof x.rising==='boolean'&&typeof x.approaching==='boolean'&&(!q.rising||x.rising));
 }
-export default function Ema112Research({api,day:initialDay}:{api:string;day:string}){
- const [open,setOpen]=useState(false),[day,setDay]=useState(initialDay),[range,setRange]=useState('20'),[rising,setRising]=useState(false),[amount,setAmount]=useState('0'),[query,setQuery]=useState<Query|null>(null),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+export default function Ema112Research({api,day:initialDay,sharedAmount,searchTrigger}:{api:string;day:string;sharedAmount?:string;searchTrigger?:number}){
+ const [open,setOpen]=useState(sharedAmount!==undefined),[day,setDay]=useState(initialDay),[range,setRange]=useState('20'),[rising,setRising]=useState(false),[amount,setAmount]=useState(sharedAmount??'0'),[query,setQuery]=useState<Query|null>(null),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const integrated=sharedAmount!==undefined;
+ const lastTrigger=useRef(searchTrigger);
  const clear=()=>{setQuery(null);setResult(null);setError('');setBusy(false)};
  const run=(page=1)=>{
   if(!/^20\d{2}-\d{2}-\d{2}$/.test(day)||!/^\d{1,5}$/.test(amount)||Number(amount)>50000){setError('기준일 및 거래대금(0~50,000억원)을 확인해 주세요.');return}
   setResult(null);setError('');setBusy(true);setQuery({day,range,rising,page,min_amount_eok:Number(amount)});
  };
+ useEffect(()=>{if(searchTrigger!==undefined&&lastTrigger.current!==searchTrigger){lastTrigger.current=searchTrigger;run()}},[searchTrigger]);
  useEffect(()=>{
   if(!open||!query)return;
   const ctrl=new AbortController(),q=query;
@@ -34,13 +37,13 @@ export default function Ema112Research({api,day:initialDay}:{api:string;day:stri
   finally{window.clearTimeout(timer);if(!ctrl.signal.aborted)setBusy(false)}})();
   return ()=>{window.clearTimeout(timer);ctrl.abort()};
  },[api,open,query]);
- return <section className="panel" aria-label="EMA112 독립 근접 검색">
-  <button type="button" className="filter-toggle" aria-expanded={open} onClick={()=>{clear();setOpen(!open)}}>EMA112 근접 독립 검색 {open?'접기':'보기'}</button>
-  {open&&<><p className="r15116-tech-note">기존 기술 신호와 교집합이 아닌 별도 확정 일봉 관찰 · G80 저장 이력 225봉 이상 · 추천·매수 신호 아님</p>
+ return <section className={integrated?'g139-independent-result':'panel'} aria-label="EMA112 독립 근접 검색">
+  {!integrated&&<button type="button" className="filter-toggle" aria-expanded={open} onClick={()=>{clear();setOpen(!open)}}>EMA112 근접 독립 검색 {open?'접기':'보기'}</button>}
+  {open&&<><details className="ai-search-help"><summary>연구 기준 ⓘ</summary><p className="r15116-tech-note">기존 기술 신호와 교집합이 아닌 별도 확정 일봉 관찰 · G80 저장 이력 225봉 이상 · 추천·매수 신호 아님</p></details>
    <div className="gc-filter-options">
-    <label className="gc-filter-chip"><span>기준일</span><input aria-label="EMA112 검색 기준일" type="date" value={day} onChange={e=>{clear();setDay(e.target.value)}}/></label>
+    {!integrated&&<label className="gc-filter-chip"><span>기준일</span><input aria-label="EMA112 검색 기준일" type="date" value={day} onChange={e=>{clear();setDay(e.target.value)}}/></label>}
     <label className="gc-filter-chip"><span>EMA112 아래</span><select value={range} onChange={e=>{clear();setRange(e.target.value)}}>{options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-    <label className="gc-filter-chip"><span>거래대금(억원)</span><input aria-label="EMA112 최소 거래대금" type="number" min="0" max="50000" step="1" value={amount} onChange={e=>{clear();setAmount(e.target.value)}}/></label>
+    {!integrated&&<label className="gc-filter-chip"><span>거래대금(억원)</span><input aria-label="EMA112 최소 거래대금" type="number" min="0" max="50000" step="1" value={amount} onChange={e=>{clear();setAmount(e.target.value)}}/></label>}
     <label className="gc-filter-chip"><input type="checkbox" checked={rising} onChange={e=>{clear();setRising(e.target.checked)}}/>5봉 주가 상승 접근만</label>
    </div>
    <button type="button" className="compact-run" disabled={busy} onClick={()=>run()}>{busy?'검색 중':'독립 검색'}</button>

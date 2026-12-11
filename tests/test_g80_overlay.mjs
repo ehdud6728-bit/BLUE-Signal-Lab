@@ -74,3 +74,25 @@ test('G129 SQL and TypeScript agree on 11-bar paths, exact identity and paginati
  }
  }finally{db.close();}
 });
+
+// G139 static integration contracts; actual browser interaction requires deployed smoke test.
+import {readFileSync as readG139Source} from 'node:fs';
+test('G139 shared workspace preserves independent routes and legacy G79 modes',()=>{
+ const read=(name)=>readG139Source(new URL('../web/src/'+name,import.meta.url),'utf8');
+ const main=read('main.tsx'),ema=read('Ema112Research.tsx'),water=read('WatermelonStateResearch.tsx');
+ assert.ok(main.includes('g139-search-kinds'));
+ assert.ok(main.includes("if(searchKindRef.current!=='technical')return;"));
+ assert.ok(main.includes('independentMode?<section'));
+ assert.ok(main.includes("blueOnly={searchKind==='blue'}"));
+ assert.ok(main.includes("['0','breakout','first_support','recross']"));
+ assert.ok(main.includes('BLUE_STATE_MODES.filter'));
+ for(const source of [ema,water]){
+  assert.ok(source.includes('sharedAmount'));
+  assert.ok(source.includes('lastTrigger.current!==searchTrigger'));
+  assert.ok(source.includes('!integrated&&<label'));
+  assert.ok(source.includes('ctrl.abort()'));
+ }
+ assert.ok(ema.includes('/api/research/ema112?'));
+ assert.ok(water.includes('/api/research/watermelon-state?'));
+ assert.ok(water.includes("blueOnly?'lower_red':'upper_green'"));
+});
