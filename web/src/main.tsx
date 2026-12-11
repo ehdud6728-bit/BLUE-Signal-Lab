@@ -13,6 +13,7 @@ import ExploratorySearchTip from './ExploratorySearchTip';
 import StockCardClassification from './StockCardClassification';
 import RotationSearchCard from './RotationSearchCard';
 import {BLUE_STATE_MODES,BLUE_STATE_LABELS,type BlueStateMode} from './blue-state-filter';
+import Ema112Research from './Ema112Research';
 import {ROTATION_FILTERS,ROTATION_LABELS,type RotationFilter,type RotationMeta} from './rotation-search';
 import SearchMarketStrength, {useSearchMarketStrength} from './SearchMarketStrength';
 import MovingAverageSummary from './MovingAverageSummary';
@@ -1273,6 +1274,7 @@ function App(){
         <div className={'r151-research-content '+(activeView==='research'?'':'r151-hidden')}>
 
 
+        {activeView==='research'&&storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&<Ema112Research key={date} api={API} day={date}/>}
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
           <button type="button" className={'metric ai-summary-all '+(!aiOnly?'active':'')} disabled={busy||total===null} aria-pressed={!aiOnly} onClick={()=>{if(aiOnly)void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:false});}}><span>검색 결과</span><strong>{total==null?'—':(allCount??total).toLocaleString()}</strong><small>{activeProvisional?'잠정 패턴':total!==null&&appliedResearchTip?'연구 조건 일치':'전체 종목'}</small></button>
