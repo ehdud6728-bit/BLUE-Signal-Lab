@@ -67,7 +67,7 @@ test('G138 rejects missing proof, bad digest, malformed price, page payload tamp
  for(const [sql,pattern] of [
   ['DELETE FROM blue_g80_overlay_audit_v1',/G80_OVERLAY_NOT_COLLECTED/],
   ["UPDATE blue_g80_overlay_v1 SET row_sha256='"+'b'.repeat(64)+"' WHERE code='000001'",/G138_OVERLAY_DIGEST/],
-  ["UPDATE blue_g80_overlay_v1 SET payload_json=json_set(payload_json,'$.bars[9].v',1001) WHERE code='000001'",/G138_PAGE_HASH/],
+  ["UPDATE blue_g80_overlay_v1 SET payload_json=json_set(payload_json,'$.bars[9].v',1001) WHERE code='000006'",/G138_PAGE_HASH/],
   ["UPDATE blue_g80_overlay_v1 SET payload_json=json_set(payload_json,'$.bars[3].blue','123') WHERE code='000001'",/G138_INVALID_POINTS/],
   ["UPDATE blue_eod_daily_v1 SET close=94 WHERE code='000001'",/G138_ANCHOR_MISMATCH/],
   ["DELETE FROM blue_eod_daily_v1 WHERE code='001700'",/G138_EOD_COUNT/]]){
