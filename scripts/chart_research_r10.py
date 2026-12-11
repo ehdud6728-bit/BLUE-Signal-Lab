@@ -310,6 +310,25 @@ def chart_rows(history:pd.DataFrame,asof:str,points=180):
                                        'VERIFIED_SOURCE_ALREADY_ADJUSTED')
     d=enrich(hist).tail(points).reset_index(drop=True)
     all_close=hist.close.astype(float)
+    # G127 display-only EMA224. Calculate from the full as-of input, never
+    # from the 180-bar display tail. Reset after invalid OHLC or >=40% gaps.
+    # 224 observations is an availability floor, not proof of convergence.
+    ema224_values=[]
+    count=0
+    ema=None
+    prev=None
+    dates_ok=not hist.date.duplicated().any()
+    for b in hist.itertuples(index=False):
+        valid=dates_ok and all(np.isfinite(x) and x>0 for x in (b.open,b.high,b.low,b.close)) and b.high>=max(b.open,b.low,b.close) and b.low<=min(b.open,b.high,b.close)
+        if not valid:
+            count=0;ema=None;prev=None;ema224_values.append(None);continue
+        if prev is None or abs(b.open/prev-1)>=0.4:
+            count=0;ema=None
+        ema=float(b.close) if ema is None else ema+(2/225)*(float(b.close)-ema)
+        count+=1
+        prev=float(b.close)
+        ema224_values.append([ema,count] if count>=224 and not price_adjusted and action_status!='CORPORATE_ACTION_REVIEW_REQUIRED' else None)
+    ema224_tail=ema224_values[-len(d):] if len(d) else []
     macd_all=all_close.ewm(span=12,adjust=False,min_periods=12).mean()-all_close.ewm(span=26,adjust=False,min_periods=26).mean()
     sig_all=macd_all.ewm(span=9,adjust=False,min_periods=9).mean()
     macd=macd_all.tail(len(d)).reset_index(drop=True)
@@ -327,6 +346,8 @@ def chart_rows(history:pd.DataFrame,asof:str,points=180):
           'bb40':fnum(row.BB40_UPPER,2),'bb40Lower':fnum(row.BB40_LOWER,2),
           'ma50':fnum(row.ma50,2),'ma60':fnum(row.ma60,2),
            'ma112':fnum(row.ma112,2),'ma224':fnum(row.ma224,2)})
+        if ema224_tail[i] is not None:
+            records[-1]['ema224_v1']=ema224_tail[i]
     return {'version':'R10_CHART_V1','asof':asof,'data_frequency':'EOD_DAILY',
             'price_adjusted':price_adjusted,
             'corporate_action_status':action_status,'bars':records}
