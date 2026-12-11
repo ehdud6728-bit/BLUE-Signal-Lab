@@ -12,6 +12,7 @@ import {weeklyStrongSignals} from './weekly-pattern-match';
 import ExploratorySearchTip from './ExploratorySearchTip';
 import StockCardClassification from './StockCardClassification';
 import RotationSearchCard from './RotationSearchCard';
+import {BLUE_STATE_MODES,BLUE_STATE_LABELS,type BlueStateMode} from './blue-state-filter';
 import {ROTATION_FILTERS,ROTATION_LABELS,type RotationFilter,type RotationMeta} from './rotation-search';
 import SearchMarketStrength, {useSearchMarketStrength} from './SearchMarketStrength';
 import MovingAverageSummary from './MovingAverageSummary';
@@ -185,6 +186,9 @@ function App(){
   const [watermelonOnly,setWatermelonOnly]=useState(false);
   const watermelonOnlyRef=useRef(false);
   const [appliedWatermelon,setAppliedWatermelon]=useState(false);
+  const [blueMode,setBlueMode]=useState<BlueStateMode>('0');
+  const blueModeRef=useRef<BlueStateMode>('0');
+  const [appliedBlueMode,setAppliedBlueMode]=useState<BlueStateMode>('0');
   const [techFields,setTechFields]=useState<TechKey[]>([]);
   const [techLogic,setTechLogic]=useState<'any'|'all'>('any');
   // R1599 shared options: search outlines, detail chart and basket use same threshold.
@@ -571,6 +575,7 @@ function App(){
     const source=todaySearch||confirmedReadOnly?'turso':patternBackend;
     const selectedResearchTip=researchTipOnlyRef.current;
     const selectedWatermelon=watermelonOnlyRef.current;
+    const selectedBlueMode=blueModeRef.current;
     const selectedRotation=rotationSelectionRef.current;
     const researchTip=selectedResearchTip?'stoch12_5_5_gc':'off';
     let confirmedTodayReady=confirmedReadOnly;
@@ -603,7 +608,7 @@ function App(){
       const u=new URL(API+(source==='turso'?'/api/research/search':'/api/search'));
       if(selectedRotation){u.searchParams.set('rotation_filter',selectedRotation.filter);u.searchParams.set('rotation_at',selectedRotation.at);}
       if(selectedResearchTip)u.searchParams.set('research_tip',researchTip);
-      if(selectedWatermelon)u.searchParams.set('watermelon','1');
+      if(selectedWatermelon)u.searchParams.set('watermelon',selectedBlueMode);
       if(source==='turso')u.searchParams.set('g79_overlay','1');
       const fastPage=source==='turso'&&querySort!=='recommended'&&!effectiveAiOnly;
       if(rotationScope&&!fastPage)u.searchParams.set('rotation_observe','1');
@@ -727,11 +732,11 @@ function App(){
       if(effectiveAiOnly&&d.ai_only!==true)throw Error('AI 추천 필터 API 배포가 필요합니다.');
       if(selectedResearchTip&&(d.storage!=='TURSO'||d.research_tip!==researchTip))
         throw Error('연구 중 패턴 필터 API 배포가 필요합니다. 기존 검색 결과로 대체하지 않습니다.');
-      if(selectedWatermelon&&(d.storage!=='TURSO'||d.watermelon!=='1'))throw Error('수박 연구 필터 API 배포가 필요합니다. 기존 검색 결과로 대체하지 않습니다.');
+      if(selectedWatermelon&&(d.storage!=='TURSO'||d.watermelon!==selectedBlueMode))throw Error('수박 연구 필터 API 배포가 필요합니다. 기존 검색 결과로 대체하지 않습니다.');
       if(selectedRotation&&(d.storage!=='TURSO'||d.rotation_filter!==selectedRotation.filter||d.rotation_meta?.status!=='READY'||d.rotation_meta?.observed_at_utc!==selectedRotation.at||d.rotation_meta?.day!==selectedRotation.day))
         throw Error('순환매 검색 API 또는 관측 기준일 불일치 · 기존 검색 결과로 대체하지 않습니다.');
       setRotationMeta(rotationScope&&d.storage==='TURSO'?d.rotation_meta??null:null);
-      setAppliedResearchTip(selectedResearchTip);setAppliedWatermelon(selectedWatermelon);
+      setAppliedResearchTip(selectedResearchTip);setAppliedWatermelon(selectedWatermelon);setAppliedBlueMode(selectedBlueMode);
       setAiCount(d.ai_asof===RECENT_ASOF&&typeof d.ai_count==='number'?d.ai_count:null);setAllCount(d.unfiltered_total??d.total);setAiOnly(d.ai_only===true);
       if(source==='turso'&&d.storage==='TURSO'&&queryMode==='single'&&d.data_status==='AVAILABLE'){
         tursoReadyDays.current.add(queryDate);
@@ -769,7 +774,7 @@ function App(){
             const response=await fetch(evidenceUrl.toString(),{credentials:'include',cache:'no-store',signal:ctrl.signal});
             if(!response.ok)throw Error('EVIDENCE_HTTP_'+response.status);
             const e=await response.json();
-            if((selectedWatermelon&&e.watermelon!=='1')||e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
+            if((selectedWatermelon&&e.watermelon!==selectedBlueMode)||e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
             if(ctrl.signal.aborted||serial!==searchVersion.current)return;
             if(selectedRotation&&(e.rotation_filter!==selectedRotation.filter||e.rotation_meta?.status!=='READY'||e.rotation_meta?.observed_at_utc!==selectedRotation.at||e.rotation_meta?.day!==selectedRotation.day))throw Error('ROTATION_EVIDENCE_CHANGED');
             setRows(previous=>basis(previous)===key?e.items:previous);
@@ -1000,7 +1005,7 @@ function App(){
     researchTipOnlyRef.current=next;setResearchTipOnly(next);
     void search(1,false);
   };
-  const changeWatermelon=(next:boolean)=>{watermelonOnlyRef.current=next;setWatermelonOnly(next);void search(1,false);};
+  const changeWatermelon=(next:BlueStateMode)=>{blueModeRef.current=next;setBlueMode(next);watermelonOnlyRef.current=next!=='0';setWatermelonOnly(next!=='0');void search(1,false);};
   const rotationReady=storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&mode==='single'&&!activeProvisional&&rotationMeta?.status==='READY'&&rotationMeta.day===date&&!!rotationMeta.observed_at_utc;
   const changeRotation=(next:RotationFilter)=>{
     if(next!=='off'&&(!rotationReady||!rotationMeta?.observed_at_utc||!rotationMeta.day))return;
@@ -1305,7 +1310,7 @@ function App(){
           {activeProvisional&&<p className="r1599-active-filters">KIS 수집 {activeProvisional.observed_count.toLocaleString()} · 분석 {activeProvisional.eligible_count.toLocaleString()} · 조건 적용 전 검출 {activeProvisional.matched_count.toLocaleString()}종목 · 현재 조건 {activeProvisional.total.toLocaleString()}종목 · 최근 수신 {observedKst(activeProvisional.latest_observed_utc||undefined)} · 패턴 계산 {observedKst(activeProvisional.scan_asof_utc||undefined)} · 미확정 일봉</p>}
           <p className="r1599-active-filters">검색 결과 기준 · 거래대금 {(appliedAmountEok??amountEok)>0?(appliedAmountEok??amountEok).toLocaleString('ko-KR')+'억원 이상':'전체'} {activeProvisional?' · AI 조건 일치 '+(aiCount===null?'판정 대기':'적용')+' · 토마토 강조 ':' · 토마토 강조 '}{activeProvisional&&!activeProvisional.history_ready?'판정 대기':highlightMin===null?'꺼짐':highlightMin+'% 이상 · 표본 '+patternSampleMin+'건 이상'}{onlyPattern&&highlightMin!==null?' · 해당 종목만 보기':''}{appliedAmountEok!==null&&appliedAmountEok!==amountEok?' · 거래대금 변경 미적용(검색 버튼을 누르세요)':''}</p>
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>{activeProvisional?'KIS 잠정 시세 기준입니다. 골드 테두리는 이전 AI 연구 조건의 잠정 일치이며 독립 검증 전입니다. 토마토는 전 거래일까지 종료된 과거 사례 기준이며 장바구니는 최초 KIS 관측가를 보존합니다. ':'확정 일봉 기준이며 후속 관측 기간은 불완전할 수 있습니다. '} 골드: 연구 추천 · 토마토: 과거 10일 성과 · 대각선: 두 조건 충족. AI 추천 집계에는 최신 연구 조건의 과거 일치 사례가 포함되며 당시 추천을 뜻하지 않습니다. — 표시는 집계 불가입니다.</p></details>
-          {total!==null&&appliedWatermelon&&<p className="r1599-active-filters">수박 + 파란점선 눌림 · {total}건 (기존 검색 조건과 교집합 · 연속 이력 확인 종목만)</p>}
+          {total!==null&&appliedWatermelon&&<p className="r1599-active-filters">파란점선 {BLUE_STATE_LABELS[appliedBlueMode]} · {total}건 (기존 검색 조건과 교집합 · 연속 이력 확인 종목만)</p>}
           {total!==null&&appliedResearchTip&&<p className="r1599-active-filters">연구 중 패턴 필터 적용 · Stoch 12·5·5 GC · {total}건 (기존 검색 조건과 교집합)</p>}
           {aiOnly&&<p className="r1599-active-filters">AI 조건 일치 종목만 표시 · {activeProvisional?'잠정 신호':'과거 사례 포함'}</p>}
           {basketNotice&&<p className="r1595-request-status" role="status">{basketNotice}</p>}
@@ -1356,11 +1361,13 @@ function App(){
                     Stoch 12·5·5 GC · 연구 중
                   </label>
                   <label className={'gc-filter-chip '+(watermelonOnly?'selected':'')}>
-                    <input type="checkbox" checked={watermelonOnly} disabled={busy||(!watermelonOnly&&!!activeProvisional)} onChange={e=>changeWatermelon(e.target.checked)}/>
-                    수박 + 파란점선 눌림 · 연구 중
+                    <span>파란점선 관찰</span>
+                    <select aria-label="파란점선 관찰 조건" value={blueMode} disabled={busy} onChange={e=>changeWatermelon(e.target.value as BlueStateMode)}>
+                      {BLUE_STATE_MODES.map(v=><option key={v} value={v} disabled={v!=='0'&&!!activeProvisional}>{BLUE_STATE_LABELS[v]}</option>)}
+                    </select>
                   </label>
                 </div>
-                <small className="r15116-tech-note">기존 조건과 AND 결합 · 수박 후보 G79 고정 조건 · 독립 검증 전 · 장중 잠정/D1 미지원 · 미수집일은 0건과 구분</small>
+                <small className="r15116-tech-note">기존 검색과 AND 결합 · 상향 돌파는 전일 이하→당일 초과(재돌파 포함) · 첫 지지/재돌파는 저장된 최근 10봉 범위 · G79 그대로 유지 · 확정 일봉 연구용 · 미수집일은 0건과 구분</small>
               </div>}
             {(storageMode==='turso'&&searchSource==='patterns'||rotationFilter!=='off')&&<div className="r15116-technical-filter" role="group" aria-label="순환매 관찰 필터">
                 <div className="r15116-tech-heading"><strong>순환매 관찰 필터</strong><small>동일 기준일 확정 일봉 · 전체 검색 결과에 적용</small></div>

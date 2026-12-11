@@ -1,5 +1,6 @@
 import {attachG81Prior} from './g81-mini-prior.ts';
-import {attachG80,requireG80Scope,G80_FILTER_SQL} from './g80-overlay.ts';
+import {attachG80,requireG80Scope,G80_FILTER_SQL,blueStateFilterSql} from './g80-overlay.ts';
+import {BLUE_STATE_MODES,type BlueStateMode} from '../../web/src/blue-state-filter.ts';
 import {makeMiniLineSeed} from '../../web/src/mini-line-role.mjs';
 import {makeMiniCloudSeed} from '../../web/src/mini-ichimoku.ts';
 import {makeMiniEmaSeed} from '../../web/src/mini-ema224.ts';
@@ -288,8 +289,8 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   // Explicit allowlist; unknown filters fail closed rather than broaden results.
   const researchTip=p.get('research_tip')??'off';
   if(p.getAll('research_tip').length>1||!['off','stoch12_5_5_gc'].includes(researchTip))bad();
-  const watermelon=p.get('watermelon')??'0',g79Overlay=p.get('g79_overlay')??'0';
-  if(['watermelon','g79_overlay'].some(k=>p.getAll(k).length>1||!['0','1'].includes(p.get(k)??'0')))bad();
+  const watermelon=(p.get('watermelon')??'0') as BlueStateMode,g79Overlay=p.get('g79_overlay')??'0';
+  if(p.getAll('watermelon').length>1||p.getAll('g79_overlay').length>1||!BLUE_STATE_MODES.includes(watermelon)||!['0','1'].includes(g79Overlay))bad();
   const rotationFilter=(p.get('rotation_filter')??'off') as RotationFilter;
   const rotationObserve=p.get('rotation_observe')??'0',rotationAt=p.get('rotation_at');
   if(['rotation_filter','rotation_observe','rotation_at'].some(k=>p.getAll(k).length>1)||!ROTATION_FILTERS.includes(rotationFilter)||!['0','1'].includes(rotationObserve)||
@@ -330,6 +331,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
         OR (${kind}='text' AND ${flag} IN ('1','true','True'))))`);
   }
   if(watermelon==='1')filters.push(G80_FILTER_SQL);
+  else if(watermelon!=='0')filters.push(blueStateFilterSql(watermelon));
   if(amount>0){filters.push(`CAST(json_extract(extras_json,'$.traded_amount_krw') AS REAL)>=?`);
     args.push(amount*100000000);}
   const setupRows=`json_each(CASE WHEN json_valid(stats_json) THEN stats_json
@@ -401,7 +403,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const daily_counts=audit.rows.map(r=>({day:String(r.trade_day),
       observed_stocks:Number(r.observed_stocks),signal_events:Number(r.signal_events),
       matched_stocks:Number(r.row_count)}));
-    if(watermelon==='1')await requireG80Scope(client,daily_counts.map(x=>x.day));
+    if(watermelon!=='0')await requireG80Scope(client,daily_counts.map(x=>x.day));
     // Compact basic requests need neither the count to decide ranking nor a second
     // ledger read. A window count accompanies the page; an empty/out-of-range
     // page still queries the exact count (never assume zero).

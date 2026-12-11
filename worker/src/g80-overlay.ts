@@ -44,3 +44,32 @@ export async function attachG80(c:Client,items:Item[]){
   }
  }
 }
+
+/** Same fixed 11-bar predicates as blueStateMatches; only allowlisted modes.
+ * Immutable audited G80 rows, no new tables or historical rewrites. */
+import type {BlueStateMode} from '../../web/src/blue-state-filter.ts';
+export function blueStateFilterSql(mode:BlueStateMode):string{
+ if(mode==='1')return G80_FILTER_SQL;
+ if(mode==='0')return '1=1';
+ const payload="(CASE WHEN json_valid(o.payload_json) THEN o.payload_json ELSE '{}' END)";
+ const field=(i:number,k:string)=>"json_extract("+payload+",'$.bars["+i+"]."+k+"')";
+ const c=(i:number)=>field(i,'c'),b=(i:number)=>field(i,'blue'),l=(i:number)=>field(i,'l'),h=(i:number)=>field(i,'h');
+ const cross=(i:number)=>"("+c(i)+">"+b(i)+" AND "+c(i-1)+"<="+b(i-1)+")";
+ const support=(i:number)=>"("+c(i-1)+">="+b(i-1)+" AND "+l(i)+"<="+b(i)+" AND "+b(i)+"<="+h(i)+" AND "+c(i)+">="+b(i)+")";
+ const seq=(a:number,z:number)=>Array.from({length:Math.max(0,z-a+1)},(_,i)=>a+i);
+ const guard=seq(0,10).flatMap(i=>[
+  ...['c','blue','l','h'].map(k=>"json_type("+payload+",'$.bars["+i+"]."+k+"') IN ('integer','real') AND "+field(i,k)+">0"),
+  h(i)+">="+c(i),c(i)+">="+l(i)
+ ]).join(' AND ');
+ let condition:string;
+ switch(mode){
+  case 'breakout':condition=cross(10);break;
+  case 'above':condition=c(9)+">"+b(9)+" AND "+c(10)+">"+b(10);break;
+  case 'support':condition=support(10);break;
+  case 'first_support':condition=support(10)+" AND ("+seq(1,9).map(i=>"("+[cross(i),...seq(i,9).map(j=>c(j)+">="+b(j)),...seq(i+1,9).flatMap(j=>["NOT "+cross(j),"NOT "+support(j)])].join(' AND ')+")").join(' OR ')+")";break;
+  case 'recross':condition=cross(10)+" AND ("+seq(0,8).map(i=>c(i)+">"+b(i)).join(' OR ')+")";break;
+  case 'breakdown':condition=c(9)+">="+b(9)+" AND "+c(10)+"<"+b(10);break;
+  default:throw Error('INVALID_BLUE_STATE');
+ }
+ return "EXISTS (SELECT 1 FROM blue_g80_overlay_v1 o WHERE o.trade_day=verified.day AND o.code=verified.code AND o.close_price=verified.close_price AND json_array_length("+payload+",'$.bars')=11 AND json_extract("+payload+",'$.day')=o.trade_day AND json_extract("+payload+",'$.code')=o.code AND json_extract("+payload+",'$.close')=o.close_price AND "+field(10,'t')+"=o.trade_day AND "+c(10)+"=o.close_price AND "+guard+" AND ("+condition+"))";
+}

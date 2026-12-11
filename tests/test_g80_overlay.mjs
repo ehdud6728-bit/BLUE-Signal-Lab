@@ -34,3 +34,43 @@ test('G81 uses audited 11-bar overlay if the legacy mini chart only has the disc
  const conflict={...bars.at(-1),o:102};assert.deepEqual(g80Prior(p,p.day,101,[conflict]),[{t:conflict.t,o:102,h:103,l:99,c:101}]);
  assert.equal(g80Prior(p,p.day,100,[]).length,0);
 });
+
+import {DatabaseSync} from 'node:sqlite';
+import {blueStateFilterSql} from '../worker/src/g80-overlay.ts';
+import {blueStateMatches,BLUE_STATE_MODES} from '../web/src/blue-state-filter.ts';
+test('G129 independent blue states: boundaries, recent first support, recross',()=>{
+ const make=(closes,lowAt=[])=>closes.map((c,i)=>({c,blue:100,l:lowAt.includes(i)?99:c-0.5,h:Math.max(c+0.5,100)}));
+ const b=make([99,99,99,99,99,99,99,99,99,99,101]);
+ assert.ok(blueStateMatches(b,'breakout'));assert.ok(!blueStateMatches(b,'recross'));assert.ok(!blueStateMatches(b,'support'));
+ const a=make([99,99,99,99,99,99,101,102,102,102,101],[10]);
+ assert.ok(blueStateMatches(a,'first_support'));assert.ok(blueStateMatches(a,'support'));assert.ok(blueStateMatches(a,'above'));
+ assert.ok(!blueStateMatches(make(a.map(x=>x.c),[8,10]),'first_support'));
+ assert.ok(blueStateMatches(make([101,101,101,101,101,101,101,99,99,100,101]),'recross'));
+ assert.ok(blueStateMatches(make([101,101,101,101,101,101,101,101,101,100,99]),'breakdown'));
+ assert.ok(!blueStateMatches(b.slice(1),'breakout'));
+});
+test('G129 SQL and TypeScript agree on 11-bar paths, exact identity and pagination',()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+ db.exec('CREATE TABLE blue_g80_overlay_v1(trade_day TEXT,code TEXT,close_price INTEGER,candidate INTEGER,payload_json TEXT); CREATE TABLE verified(day TEXT,code TEXT,close_price INTEGER)');
+ const rows=[];
+ let seed=42;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const ins=db.prepare('INSERT INTO blue_g80_overlay_v1 VALUES (?,?,?,?,?)'),base=db.prepare('INSERT INTO verified VALUES (?,?,?)');
+ for(let i=0;i<350;i++){
+  const code=String(i).padStart(6,'0'),day='2026-12-11',bars=Array.from({length:11},(_,j)=>{
+   const c=99+Math.floor(rnd()*3),blue=100;return {t:'2026-12-'+String(j+1).padStart(2,'0'),c,blue,l:Math.min(c,100)-(rnd()<.5?1:0),h:Math.max(c,100)+1};
+  }),close=bars.at(-1).c,candidate=i%17===0;
+  ins.run(day,code,close,Number(candidate),JSON.stringify({day,code,close,bars,candidate}));base.run(day,code,close);
+  rows.push({code,bars,candidate});
+ }
+ // A malformed payload and mismatched close must never count.
+ ins.run('2026-12-11','999999',101,0,'{');base.run('2026-12-11','999999',101);
+ ins.run('2026-12-11','999998',101,0,JSON.stringify({day:'2026-12-11',code:'999998',close:101,bars:rows[0].bars}));base.run('2026-12-11','999998',102);
+ for(const mode of BLUE_STATE_MODES.filter(x=>x!=='0')){
+  const sql=blueStateFilterSql(mode),expected=rows.filter(r=>mode==='1'?r.candidate:blueStateMatches(r.bars,mode)).map(r=>r.code);
+  const actual=db.prepare('SELECT code FROM verified WHERE '+sql+' ORDER BY code').all().map(x=>x.code);
+  assert.deepEqual(actual,expected,mode);
+  assert.deepEqual(db.prepare('SELECT code FROM verified WHERE '+sql+' ORDER BY code LIMIT 3 OFFSET 2').all().map(x=>x.code),expected.slice(2,5),mode);
+ }
+ }finally{db.close();}
+});

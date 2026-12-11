@@ -1,4 +1,5 @@
 import {g80MatchingBars,g80Prior} from './g80-mini-overlay.ts';
+import {BLUE_STATE_MODES,BLUE_STATE_LABELS,blueStateMatches} from './blue-state-filter';
 import {useState} from 'react';
 import {miniCloudPoints} from './mini-ichimoku';
 import {miniEmaPoints} from './mini-ema224';
@@ -19,6 +20,9 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
  const options=initial?miniLineOverlays(lineSeed,initial.candles,day,baseline):[];
  const active=options.find(x=>x.id===choice)||options[0];
  const g80Bars=initial&&g80Status==='READY'?g80MatchingBars(g80,day,baseline,initial.candles):[];
+ const fullG80=(g80 as {bars?:unknown;candidate?:unknown}|undefined);
+ const stateBars=g80Bars.length&&Array.isArray(fullG80?.bars)?g80MatchingBars(g80,day,baseline,fullG80.bars):[];
+ const blueLabels=stateBars.length===11?BLUE_STATE_MODES.filter(m=>m!=='0'&&(m==='1'?fullG80?.candidate===true:blueStateMatches(stateBars,m))).map(m=>BLUE_STATE_LABELS[m]):[];
  const g80Lines=g80Bars.flatMap(b=>[{day:b.t,price:b.blue},{day:b.t,price:b.green},{day:b.t,price:b.legacy}]);
  const cloud=initial?miniCloudPoints(cloudSeed,initial.candles,day,baseline):[];
  const cloudPrices=showCloud?cloud.flatMap(p=>[{day:p.day,price:p.upper},{day:p.day,price:p.lower}]):[];
@@ -80,7 +84,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    </g>)}
   </svg>
   <div className="observed-price-legend"><span>발견가 기준선</span><span><i className="observed-candle-up"/>양봉</span><span><i className="observed-candle-down"/>음봉</span><span>저장봉 기준</span>{plot.repeatHits.length>0&&<span>● 골드: 다른 검색일 · 파랑: 선택일</span>}{marker&&<span>● 최근 확인가{marker.provisional?' · 점선 잠정봉':''}</span>}</div>
-  {g80Points.length>0&&<div className="observed-price-legend"><span style={{color:'#e99132'}}>┄ 기존 B30</span><span style={{color:'#3265d8'}}>┄ 신규 파란점선</span><span style={{color:'#26864b'}}>━ EMA112</span><span style={{color:'#c79526'}}>◆ 도지·짧은 봉</span><span style={{color:'#26864b'}}>● 압축+거래량 감소</span><span>하단 녹색·빨강 수박 후보 · 발견일까지 검증된 값만 · 공구리 미확인</span></div>}
+  {g80Points.length>0&&<div className="observed-price-legend"><span style={{color:'#e99132'}}>┄ 기존 B30</span><span style={{color:'#3265d8'}}>┄ 신규 파란점선</span><span style={{color:'#26864b'}}>━ EMA112</span><span style={{color:'#c79526'}}>◆ 도지·짧은 봉</span><span style={{color:'#26864b'}}>● 압축+거래량 감소</span><span>하단 녹색·빨강 수박 후보 · 발견일까지 검증된 값만 · 공구리 미확인</span>{blueLabels.length>0&&<span title={'발견일 '+day+' · 연구용 관찰 · '+blueLabels.join(' · ')}>발견일: {blueLabels.join(' · ')}</span>}</div>}
   {!g80Points.length&&g80Status!=null&&<small className="price-summary-same-day">수박·파란점선: {g80Status==='READY'?'차트 가격 기준 불일치':g80Status==='PRICE_BASIS_MISMATCH'?'가격 기준 불일치':'검증 자료 미확보'}</small>}
   {active&&<div className="observed-line-status">
    <div><span>발견일 역할</span><b>{active.role==='RESISTANCE_BREAK'?'기존 저항 돌파':active.role==='SUPPORT_RECLAIM'?'지지선 회복':active.role==='SUPPORT_REACTION'?'지지 반응':'기준선 관찰'}</b></div>
