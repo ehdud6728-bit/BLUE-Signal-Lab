@@ -20,7 +20,7 @@ export default function Ema112Research({api,day:initialDay}:{api:string;day:stri
  useEffect(()=>{
   if(!open||!query)return;
   const ctrl=new AbortController(),q=query;
-  const timer=window.setTimeout(()=>ctrl.abort(),30000);
+  const timer=window.setTimeout(()=>{ctrl.abort();setError('조회 시간이 초과되었습니다. 다시 검색해 주세요.');setBusy(false)},30000);
   const params=new URLSearchParams({day:q.day,range:q.range,rising:q.rising?'1':'0',page:String(q.page),min_amount_eok:String(q.min_amount_eok)});
   void(async()=>{try{
    const r=await fetch(api+'/api/research/ema112?'+params,{credentials:'include',cache:'no-store',signal:ctrl.signal});
@@ -51,7 +51,7 @@ export default function Ema112Research({api,day:initialDay}:{api:string;day:stri
    {result.items.map(x=><div key={x.code} className="notice" style={{display:'block',marginTop:6}}>
     <div><strong>{x.name||x.code}</strong> <small>{x.code} · {x.market}</small></div>
     <div>종가 {fmt(x.close)}원 · EMA112 {fmt(x.ema)}원 · <strong>{pct(x.gap)}</strong></div>
-    <small>{x.gap>=-10?'0~10% 근접':x.gap>=-20?'10~20% 근접':'20~30% 근접'} · {x.rising?'주가 상승 접근':x.approaching?'주가 상승 없는 접근':'이격 축소 없음'} · 5봉 {pct(x.priceChange5)} · 거래대금 {fmt(x.amount/100000000)}억원</small>
+    <small>{x.gap>=-10-1e-9?'0~10% 근접':x.gap>=-20-1e-9?'10~20% 근접':'20~30% 근접'} · {x.rising?'주가 상승 접근':x.approaching?'주가 상승 없는 접근':'이격 축소 없음'} · 5봉 {pct(x.priceChange5)} · 거래대금 {fmt(x.amount/100000000)}억원</small>
    </div>)}
    <div className="gc-filter-options"><button type="button" disabled={busy||result.page<=1} onClick={()=>run(result.page-1)}>이전</button><span>{result.page} / {Math.max(1,Math.ceil(result.total/20))}</span><button type="button" disabled={busy||result.page*20>=result.total} onClick={()=>run(result.page+1)}>다음</button></div></>}
    <small>저장 이력 기준 EMA112 · 수정주가 및 실제 거래일 독립 검증 전 · 장중 잠정 미지원 · 원본 검색 신호/장바구니에는 자동 등록하지 않습니다.</small>
