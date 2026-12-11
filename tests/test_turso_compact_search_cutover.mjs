@@ -106,5 +106,17 @@ test('G81 basic search returns mini candles and G80 indicators before optional d
   }
   const filtered=await tursoResearchSearch(env,new URLSearchParams({date:day,basic:'1',g79_overlay:'1',watermelon:'1'}),x.factory,true);
   assert.equal(filtered.total,0);
+  // Same immutable source identity, synthetic breakout for this isolated fixture.
+  bars[10]={...bars[10],blue:bars[10].c-1,ripe:true};
+  const breakout=JSON.stringify({day,code:'100000',close:10000,candidate:false,bars});
+  x.db.prepare('UPDATE blue_g80_overlay_v1 SET payload_json=?,row_sha256=? WHERE trade_day=? AND code=?').run(breakout,createHash('sha256').update(breakout).digest('hex'),day,'100000');
+  for(const compact of [false,true]){
+   const hit=await tursoResearchSearch(env,new URLSearchParams({date:day,basic:'1',g79_overlay:'1',watermelon:'breakout',limit:'1'}),x.factory,compact);
+   assert.equal(hit.total,1);assert.equal(hit.items[0].code,'100000');assert.equal(hit.watermelon,'breakout');
+   const miss=await tursoResearchSearch(env,new URLSearchParams({date:day,basic:'1',watermelon:'above'}),x.factory,compact);
+   assert.equal(miss.total,0);
+  }
+  x.db.prepare('DELETE FROM blue_g80_overlay_audit_v1 WHERE trade_day=?').run(day);
+  await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:day,basic:'1',watermelon:'breakout'}),x.factory,true),/G80_OVERLAY_NOT_COLLECTED/);
  }finally{x.db.close();}
 });
