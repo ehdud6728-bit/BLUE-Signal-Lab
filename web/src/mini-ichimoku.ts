@@ -31,7 +31,7 @@ export function miniCloudPoints(seed:unknown,visible:unknown,day:string,baseline
  if(!s||s.version!==1||s.basis!=='DISCOVERY_STORED_UNADJUSTED'||s.day!==day||s.baseline!==baseline||s.shift!==SHIFT||!date(day)||!positive(baseline)||!Array.isArray(s.bars)||s.bars.length<MIN||s.bars.length>LIMIT||!Array.isArray(visible)||!visible.length||visible.length>31)return [];
  const bars:Bar[]=s.bars.map(x=>Array.isArray(x)&&x.length===5?{t:x[0],o:x[1],h:x[2],l:x[3],c:x[4]}:{t:'',o:0,h:0,l:0,c:0});
  if(!bars.every((b,i)=>valid(b)&&(!i||bars[i-1].t<b.t&&!jump(bars[i-1],b)))||bars.at(-1)!.t!==day||bars.at(-1)!.c!==baseline)return [];
- if(!visible.every((b,i)=>valid(b)&&Number.isInteger((b as Visible).offset)&&Math.abs((b as Visible).offset)<=30&&(!i||visible[i-1].offset<b.offset&&visible[i-1].t<b.t)))return [];
+ if(!visible.every((b,i)=>valid(b)&&Number.isInteger((b as Visible).offset)&&Math.abs((b as Visible).offset)<=30&&(!i||visible[i-1].offset<(b as Visible).offset&&visible[i-1].t<b.t)))return [];
  const rows=visible as Visible[],anchor=rows.find(b=>b.offset===0),last=bars.length-1;
  if(!anchor||!same(anchor,bars[last]))return [];
  for(const b of rows.filter(b=>b.offset<0)){
