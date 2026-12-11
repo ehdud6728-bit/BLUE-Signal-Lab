@@ -96,3 +96,25 @@ test('G139 shared workspace preserves independent routes and legacy G79 modes',(
  assert.ok(water.includes('/api/research/watermelon-state?'));
  assert.ok(water.includes("blueOnly?'lower_red':'upper_green'"));
 });
+
+import {toggleKind,collectUnion,mergeUnion,decodeUnionPage,unionRequest,BATCH} from '../web/src/search-union.ts';
+const uday='2026-12-10',uopt={day:uday,amount:0,kinds:['technical','blue','watermelon','ema112'],signals:[],logic:'any',emaRange:'20',rising:false,blueState:'on',waterColor:'upper_green',waterState:'on'};
+const urow=(i,k)=>({code:String(i).padStart(6,'0'),name:'n'+i,day:uday,close:100,amount:i*100000000,sources:[k],signals:k==='technical'?['BB20']:[],extras:{}});
+const ureader=(alter)=>async(k,p)=>{const indices=k==='technical'?Array.from({length:105},(_,i)=>i+1):k==='blue'?[1,106]:k==='watermelon'?[106,107]:[105,108];const v={total:indices.length,proof:(k==='technical'?'a':'b').repeat(64),observed:1700,eligible:k==='technical'?null:1600,items:indices.slice((p-1)*BATCH,p*BATCH).map(i=>urow(i,k))};return alter?alter(v,k,p):v;};
+test('G140 multi toggle and full union across pages, preserves original signals',async()=>{
+ assert.deepEqual(toggleKind(['technical'],'blue'),['technical','blue']);assert.deepEqual(toggleKind(['technical','blue'],'technical'),['blue']);assert.deepEqual(toggleKind(['blue'],'blue'),['blue']);
+ const result=await collectUnion(uopt,ureader(),new AbortController().signal);assert.equal(result.rows.length,108);assert.equal(result.counts.technical,105);assert.deepEqual(result.rows.find(r=>r.code==='000106').sources,['blue','watermelon']);assert.deepEqual(result.rows.find(r=>r.code==='000105').sources,['technical','ema112']);assert.deepEqual(result.rows.find(r=>r.code==='000105').signals,['BB20']);assert.equal(result.rows[0].code,'000108');
+ assert.match(unionRequest(uopt,'blue',1),/color=lower_red/);assert.match(unionRequest(uopt,'technical',2),/union_proof=1/);
+});
+test('G140 refuses changed receipts, duplicate page rows, missing source or conflicting stock prices',async()=>{
+ const run=alter=>collectUnion(uopt,ureader(alter),new AbortController().signal);
+ await assert.rejects(run((v,k,p)=>k==='technical'&&p===2?{...v,proof:'c'.repeat(64)}:v));
+ await assert.rejects(run((v,k,p)=>k==='technical'&&p===2?{...v,items:[urow(1,k),...v.items.slice(1)]}:v));
+ await assert.rejects(run((v,k)=>{if(k==='watermelon')throw Error('missing');return v;}));
+ await assert.rejects(run((v,k)=>k==='blue'?{...v,proof:'d'.repeat(64)}:v));
+ assert.throws(()=>mergeUnion([[urow(1,'technical')],[{...urow(1,'blue'),close:101}]]));
+});
+test('G140 validates receipt and missing-vs-empty technical response',()=>{
+ const v={storage:'TURSO',page:1,limit:BATCH,total:0,items:[],mode:'single',start:uday,end:uday,data_status:'AVAILABLE',basic:true,q:'',sort:'recent',union_source_sha256:'a'.repeat(64),daily_counts:[{day:uday,observed_stocks:1700,matched_stocks:0}]};
+ assert.equal(decodeUnionPage(v,uopt,'technical',1).total,0);assert.throws(()=>decodeUnionPage({...v,data_status:'NOT_IMPORTED',daily_counts:[]},uopt,'technical',1));assert.throws(()=>decodeUnionPage({...v,union_source_sha256:null},uopt,'technical',1));
+});

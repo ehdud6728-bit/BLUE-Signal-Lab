@@ -1,0 +1,128 @@
+/** G140: collect complete, immutable same-day source pages before OR/union. */
+import {responseMatchesSearchScope} from './search-date-scope.ts';
+import {watermelonFlags,watermelonObservation,WATERMELON_COLORS,WATERMELON_STATES,type WatermelonColor,type WatermelonState,type WatermelonPoint} from './watermelon-state.ts';
+export const SEARCH_KINDS=['technical','blue','watermelon','ema112'] as const;
+export type SearchKind=typeof SEARCH_KINDS[number];
+export const SEARCH_LABELS:Record<SearchKind,string>={technical:'기존 기술 검색',blue:'파란점선',watermelon:'수박지표',ema112:'EMA112 근접'};
+export type UnionOptions={day:string;amount:number;kinds:SearchKind[];signals:string[];logic:string;emaRange:string;rising:boolean;blueState:WatermelonState;waterColor:WatermelonColor;waterState:WatermelonState};
+export type UnionRow={code:string;name:string;day:string;close:number;amount:number|null;sources:SearchKind[];signals:string[];extras:Record<string,unknown>;ema?:number;blue?:number;gap?:number};
+type SourcePage={total:number;proof:string;observed:number;eligible:number|null;items:UnionRow[]};
+type ReadPage=(kind:SearchKind,page:number,signal:AbortSignal)=>Promise<SourcePage>;
+export const BATCH=100;
+const hash=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const validCode=(x:unknown):x is string=>typeof x==='string'&&/^[0-9A-Z]{6}$/.test(x);
+const num=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
+const count=(x:unknown):x is number=>num(x)&&Number.isSafeInteger(x)&&x>=0&&x<=10000;
+const check=(x:unknown,msg:string)=>{if(!x)throw Error(msg)};
+export function toggleKind(old:SearchKind[],k:SearchKind):SearchKind[]{
+ const next=old.includes(k)?old.filter(x=>x!==k):[...old,k];return next.length?SEARCH_KINDS.filter(x=>next.includes(x)):old;
+}
+export function validateOptions(o:UnionOptions){
+ check(/^20\d{2}-\d{2}-\d{2}$/.test(o.day)&&Number.isFinite(Date.parse(o.day))&&new Date(o.day).toISOString().slice(0,10)===o.day,'기준일 오류');
+ check(Number.isSafeInteger(o.amount)&&o.amount>=0&&o.amount<=50000,'거래대금은 0~50,000억원 정수');
+ check(o.kinds.length>=2&&o.kinds.length<=4&&new Set(o.kinds).size===o.kinds.length&&o.kinds.every(k=>SEARCH_KINDS.includes(k)),'검색 유형 오류');
+ check(['5','10','15','20','10-20','30'].includes(o.emaRange)&&WATERMELON_STATES.includes(o.blueState)&&WATERMELON_COLORS.includes(o.waterColor)&&WATERMELON_STATES.includes(o.waterState)&&['any','all'].includes(o.logic),'검색 조건 오류');
+}
+export function unionRequest(o:UnionOptions,k:SearchKind,page:number){
+ const p=new URLSearchParams({page:String(page),limit:String(BATCH),min_amount_eok:String(o.amount)});
+ if(k==='technical'){p.set('mode','single');p.set('date',o.day);p.set('signals',o.signals.join(','));p.set('logic',o.logic);p.set('sort','recent');p.set('basic','1');p.set('union_proof','1');return '/api/research/search?'+p;}
+ p.set('day',o.day);
+ if(k==='ema112'){p.set('range',o.emaRange);p.set('rising',o.rising?'1':'0');return '/api/research/ema112?'+p;}
+ p.set('color',k==='blue'?'lower_red':o.waterColor);p.set('state',k==='blue'?o.blueState:o.waterState);return '/api/research/watermelon-state?'+p;
+}
+export function decodeUnionPage(v:any,o:UnionOptions,k:SearchKind,page:number):SourcePage{
+ const invalid=SEARCH_LABELS[k]+' 응답 범위/데이터 검증 실패';
+ check(v&&v.storage==='TURSO'&&v.page===page&&v.limit===BATCH&&count(v.total)&&Array.isArray(v.items)&&v.items.length===Math.min(BATCH,Math.max(0,v.total-(page-1)*BATCH)),invalid);
+ const technical=k==='technical';
+ let observed:number,eligible:number|null,proof:string;
+ if(technical){
+  check(v.data_status==='AVAILABLE'&&v.basic===true&&v.q===''&&v.sort==='recent'&&responseMatchesSearchScope(v,{mode:'single',start:o.day,end:o.day})&&v.daily_counts.length===1&&hash(v.union_source_sha256),invalid);
+  observed=v.daily_counts[0].observed_stocks;eligible=null;proof=v.union_source_sha256;
+  check(count(observed)&&count(v.daily_counts[0].matched_stocks)&&v.total<=v.daily_counts[0].matched_stocks&&v.daily_counts[0].matched_stocks<=observed,invalid);
+ }else{
+  check(v.status==='READY'&&v.day===o.day&&v.min_amount_eok===o.amount&&hash(v.overlay_sha256)&&count(v.observed)&&count(v.eligible)&&v.total<=v.eligible&&v.eligible<=v.observed,invalid);
+  observed=v.observed;eligible=v.eligible;proof=v.overlay_sha256;
+  if(k==='ema112')check(v.basis==='G80_OVERLAY_V1'&&v.range===o.emaRange&&v.rising===o.rising,invalid);
+  else check(v.basis==='G111_CANDIDATE_G80_V1'&&v.color===(k==='blue'?'lower_red':o.waterColor)&&v.state===(k==='blue'?o.blueState:o.waterState),invalid);
+ }
+ const seen=new Set<string>();
+ const items=v.items.map((x:any):UnionRow=>{
+  check(x&&validCode(x.code)&&!seen.has(x.code),invalid);seen.add(x.code);
+  const close=technical?x.close_price:x.close;
+  check(num(close)&&close>0,invalid);
+  let amount:number|null=null;
+  let extras:Record<string,unknown>={},signals:string[]=[];
+  if(technical){
+   check(x.day===o.day&&Array.isArray(x.signals)&&x.signals.every((s:unknown)=>typeof s==='string')&&x.extras&&typeof x.extras==='object'&&!Array.isArray(x.extras),invalid);
+   const raw=x.extras.traded_amount_krw;
+   amount=raw===null||raw===undefined||raw===''?null:Number(raw);
+   check(amount===null?o.amount===0:num(amount)&&amount>=o.amount*100000000,invalid);
+   extras=x.extras;signals=x.signals;
+   // Confirm requested signals, including the legacy BLUE→BB alias.
+   const normalized=(s:string)=>s.trim().toUpperCase().replace(/^BLUE/,'BB');
+   const want=o.signals.map(normalized),have=signals.map(normalized);
+   if(want.length)check(o.logic==='all'?want.every(s=>have.includes(s)):want.some(s=>have.includes(s)),invalid);
+  }else{
+   amount=x.amount;check(num(amount)&&amount>=o.amount*100000000&&['KOSPI','KOSDAQ'].includes(x.market)&&typeof x.name==='string'&&num(x.ema)&&x.ema>0,invalid);
+  }
+  const r:UnionRow={code:x.code,name:typeof x.name==='string'&&x.name?x.name:x.code,day:o.day,close,amount,sources:[k],signals,extras};
+  if(k==='ema112'){
+   const max=o.emaRange==='10-20'?20:Number(o.emaRange);
+   check(num(x.gap)&&x.ema>close&&Math.abs(x.gap-100*(close/x.ema-1))<1e-8&&x.gap>=-max-1e-9&&(o.emaRange!=='10-20'||x.gap< -10-1e-9)&&typeof x.rising==='boolean'&&typeof x.approaching==='boolean'&&num(x.priceChange5)&&(!o.rising||x.rising),invalid);
+   r.ema=x.ema;r.gap=x.gap;
+  }else if(!technical){
+   const color=k==='blue'?'lower_red':o.waterColor,state=k==='blue'?o.blueState:o.waterState;
+   const points=x.points as WatermelonPoint[],obs=watermelonObservation(points,color),f=watermelonFlags(points[10]);
+   check(points[10][0]===close&&points[10][1]===x.blue&&points[10][2]===x.ema&&obs[state]&&WATERMELON_STATES.every(s=>obs[s]===x.observation?.[s])&&WATERMELON_COLORS.every(c=>f[c]===x.flags?.[c]),invalid);
+   r.ema=x.ema;r.blue=x.blue;
+  }
+  return r;
+ });
+ return {total:v.total,proof,observed,eligible,items};
+}
+export function mergeUnion(groups:UnionRow[][]):UnionRow[]{
+ const map=new Map<string,UnionRow>();
+ for(const group of groups)for(const r of group){
+  const old=map.get(r.code);
+  if(!old){map.set(r.code,{...r,sources:[...r.sources]});continue}
+  check(old.day===r.day&&old.close===r.close&&(old.amount===null||r.amount===null||old.amount===r.amount)&&(old.ema===undefined||r.ema===undefined||old.ema===r.ema)&&(old.blue===undefined||r.blue===undefined||old.blue===r.blue)&&!r.sources.some(k=>old.sources.includes(k)),'동일 종목의 기준일·종가·거래대금·지표 또는 출처 불일치: '+r.code);
+  const technical=r.sources.includes('technical');
+  map.set(r.code,{...old,name:old.name===old.code?r.name:old.name,amount:old.amount??r.amount,ema:old.ema??r.ema,blue:old.blue??r.blue,gap:old.gap??r.gap,sources:SEARCH_KINDS.filter(k=>old.sources.includes(k)||r.sources.includes(k)),signals:technical?r.signals:old.signals,extras:technical?r.extras:old.extras});
+ }
+ return [...map.values()].sort((a,b)=>(b.amount??-1)-(a.amount??-1)||a.code.localeCompare(b.code));
+}
+export async function collectUnion(o:UnionOptions,read:ReadPage,signal:AbortSignal,progress:(s:string)=>void=()=>{}){
+ validateOptions(o);
+ const counts:Partial<Record<SearchKind,number>>={},proofs:Partial<Record<SearchKind,{proof:string;observed:number;eligible:number|null}>>={};
+ const groups:UnionRow[][]=[];
+ // Sequential sources, bounded page batches; avoid flooding the API/DB.
+ for(const k of SEARCH_KINDS.filter(k=>o.kinds.includes(k))){
+  const seen=new Set<string>(),rows:UnionRow[]=[];
+  let first:SourcePage|null=null;
+  for(let p=1;;p++){
+   if(signal.aborted)throw Error('조회 취소');
+   progress(SEARCH_LABELS[k]+' '+p+'페이지 조회');
+   const cur=await read(k,p,signal);
+   if(!first){first=cur;check(count(cur.total)&&hash(cur.proof)&&count(cur.observed),SEARCH_LABELS[k]+' 원장 범위 오류');}
+   check(cur.total===first.total&&cur.proof===first.proof&&cur.observed===first.observed&&cur.eligible===first.eligible&&cur.items.length===Math.min(BATCH,Math.max(0,first.total-(p-1)*BATCH)),SEARCH_LABELS[k]+' 조회 중 원장 변경 또는 페이지 누락');
+   for(const row of cur.items){check(!seen.has(row.code)&&row.day===o.day&&row.sources.length===1&&row.sources[0]===k,SEARCH_LABELS[k]+' 중복 또는 날짜 오류');seen.add(row.code);rows.push(row);}
+   if(p*BATCH>=first.total)break;
+  }
+  check(first&&rows.length===first.total,SEARCH_LABELS[k]+' 전체 결과 불일치');
+  if(!first)throw Error('조회 실패');
+  counts[k]=rows.length;proofs[k]={proof:first.proof,observed:first.observed,eligible:first.eligible};groups.push(rows);
+ }
+ const independent=Object.entries(proofs).filter(([k])=>k!=='technical').map(([,v])=>v);
+ check(independent.every(v=>v.proof===independent[0].proof&&v.observed===independent[0].observed&&v.eligible===independent[0].eligible),'독립 검색 G80 원장 불일치');
+ // Technical and G80 have separately audited universes; their counts need not coincide.
+ if(signal.aborted)throw Error('조회 취소');
+ return {rows:mergeUnion(groups),counts,proofs};
+}
+export async function fetchUnion(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
+ return collectUnion(o,async(k,page,s)=>{
+  const r=await fetch(api+unionRequest(o,k,page),{credentials:'include',cache:'no-store',signal:s});
+  if(r.status===409)throw Error(SEARCH_LABELS[k]+' · 해당일 미수집/검증 불완전');
+  if(!r.ok)throw Error(SEARCH_LABELS[k]+' HTTP '+r.status);
+  return decodeUnionPage(await r.json(),o,k,page);
+ },signal,progress);
+}

@@ -79,3 +79,5 @@ test('G138 gateway GET only',()=>{
  assert.equal(allowedGatewayRequest(new Request(url)),true);
  assert.equal(allowedGatewayRequest(new Request(url,{method:'POST',headers:{Origin:'https://blue-signal-lab.ehdud6728.workers.dev'}})),false);
 });
+
+test('G140 watermelon bounded batch returns proof and all matches',async()=>{const {db,c,expected}=fixture();try{const r=await readWatermelonState(c,q({state:'active',limit:'100'}));assert.equal(r.limit,100);assert.match(r.overlay_sha256,/^[a-f0-9]{64}$/);assert.equal(r.items.length,expected.filter(x=>watermelonObservation(x.points,'upper_green').active).length);assert.throws(()=>watermelonStateQuery(q({limit:'101'})));}finally{db.close()}});

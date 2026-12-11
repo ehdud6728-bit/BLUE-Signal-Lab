@@ -10,11 +10,11 @@ export class InvalidEma112Query extends Error{constructor(){super('INVALID_EMA11
 const need=(v:unknown,m:string)=>{if(!v)throw Error(m)};
 const sha=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('');
 export function ema112Query(p:URLSearchParams){
- const day=p.get('day')||'',range=p.get('range')??'20',rising=p.get('rising')??'0',page=p.get('page')??'1',amount=p.get('min_amount_eok')??'0';
- const keys=['day','range','rising','page','min_amount_eok'];
+ const day=p.get('day')||'',range=p.get('range')??'20',rising=p.get('rising')??'0',page=p.get('page')??'1',amount=p.get('min_amount_eok')??'0',limit=p.get('limit')??'20';
+ const keys=['day','range','rising','page','min_amount_eok','limit'];
  if([...p.keys()].some(k=>!keys.includes(k))||keys.some(k=>p.getAll(k).length>1)||!DAY.test(day)||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||
- !Object.hasOwn(ranges,range)||!['0','1'].includes(rising)||!/^\d{1,3}$/.test(page)||Number(page)<1||Number(page)>500||!/^\d{1,5}$/.test(amount)||Number(amount)>50000)throw new InvalidEma112Query();
- return {day,range:range as keyof typeof ranges,rising:rising==='1',page:Number(page),min_amount_eok:Number(amount)};
+ !Object.hasOwn(ranges,range)||!['0','1'].includes(rising)||!/^\d{1,3}$/.test(page)||Number(page)<1||Number(page)>500||!/^\d{1,5}$/.test(amount)||Number(amount)>50000||!['20','100'].includes(limit))throw new InvalidEma112Query();
+ return {day,range:range as keyof typeof ranges,rising:rising==='1',page:Number(page),min_amount_eok:Number(amount),limit:Number(limit)};
 }
 export function ema112Metrics(close:number,ema:number,previousClose:number,previousEma:number){
  need([close,ema,previousClose,previousEma].every(x=>Number.isFinite(x)&&x>0),'G137_INVALID_PRICE');
@@ -26,7 +26,7 @@ export function ema112Within(close:number,ema:number,range:keyof typeof ranges){
  return close<ema&&distance<=max+1e-9&&(min===0||distance>min+1e-9);
 }
 export async function readEma112(c:Client,p:URLSearchParams){
- const query=ema112Query(p),{day,range,rising,page,min_amount_eok}=query,limit=20;
+ const query=ema112Query(p),{day,range,rising,page,min_amount_eok,limit}=query;
  await requireG80Scope(c,[day]);
  const proof=await c.execute({sql:'SELECT row_count,observed,overlay_sha256 FROM blue_g80_overlay_audit_v1 WHERE trade_day=?',args:[day]});
  const a=proof.rows[0],eligible=Number(a?.row_count),observed=Number(a?.observed);
@@ -75,7 +75,7 @@ export async function readEma112(c:Client,p:URLSearchParams){
     b.o===x.open&&b.h===x.high&&b.l===x.low&&b.v===x.volume&&b.green===x.ema&&p.c===x.previousClose&&p.green===x.previousEma,'G137_PAGE_PARITY');
   }
  }
- return {status:'READY',basis:'G80_OVERLAY_V1',storage:'TURSO',...query,limit,observed,eligible,total:matching.length,items:slice.map(({code,name,market,close,ema,amount,gap,rising,approaching,priceChange5})=>({code,name,market,close,ema,amount,gap,rising,approaching,priceChange5}))};
+ return {status:'READY',basis:'G80_OVERLAY_V1',storage:'TURSO',...query,limit,observed,eligible,overlay_sha256:String(a.overlay_sha256),total:matching.length,items:slice.map(({code,name,market,close,ema,amount,gap,rising,approaching,priceChange5})=>({code,name,market,close,ema,amount,gap,rising,approaching,priceChange5}))};
 }
 export async function tursoEma112(env:Config,p:URLSearchParams){
  ema112Query(p);

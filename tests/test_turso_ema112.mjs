@@ -74,3 +74,5 @@ test('G137 gateway allows GET only',()=>{
  assert.equal(allowedGatewayRequest(new Request(url)),true);
  assert.equal(allowedGatewayRequest(new Request(url,{method:'POST',headers:{Origin:'https://blue-signal-lab.ehdud6728.workers.dev'}})),false);
 });
+
+test('G140 EMA112 bounded page limit',()=>{assert.equal(ema112Query(q()).limit,20);assert.equal(ema112Query(q({limit:'100'})).limit,100);assert.throws(()=>ema112Query(q({limit:'101'})));});
