@@ -5,8 +5,7 @@ import argparse, hashlib, json, subprocess, sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import requests
-from marcap_history_recovery import read_year, ARCHIVE
-from market_scan import URL
+from marcap_history_recovery import read_pinned_year, ARCHIVE
 from market_scan_r11 import ensure_eod_request
 
 KST=timezone(timedelta(hours=9))
@@ -35,9 +34,9 @@ def cache_years(years,root):
     root.mkdir(parents=True,exist_ok=True)
     for y in years:
         p=root/f'marcap-{y}.parquet'
-        blob=read_year(y,URL,requests)
+        blob=read_pinned_year(y,requests)
         h=hashlib.sha256(blob).hexdigest()
-        if y in ARCHIVE and h!=ARCHIVE[y][2]: raise ValueError('G82_FROZEN_SOURCE_HASH_CHANGED:'+str(y))
+        if h!=ARCHIVE[y][2]: raise ValueError('G82_FROZEN_SOURCE_HASH_CHANGED:'+str(y))
         p.write_bytes(blob)
         print('G82_YEAR_CACHE',y,h,flush=True)
 
