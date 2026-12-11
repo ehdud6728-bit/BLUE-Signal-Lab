@@ -112,4 +112,28 @@ class R159(unittest.TestCase):
         cut=backtest(s.iloc[:-1],asof)
         self.assertEqual(full,cut)
 
+
+    def test_g127_ema224_uses_full_history_and_preserves_sma(self):
+        raw=sample(520)
+        raw['Close']=np.arange(100,620,dtype=float)
+        raw['Open']=raw.Close;raw['High']=raw.Close+1;raw['Low']=raw.Close-1
+        h=normalise(raw);day=str(h.date.iloc[-1].date())
+        bars=chart_rows(h,day)['bars']
+        self.assertEqual(len(bars),180)
+        expected=float(h.close.iloc[0])
+        for c in h.close.iloc[1:]:
+            expected+=(2/225)*(float(c)-expected)
+        self.assertAlmostEqual(bars[-1]['ema224_v1'][0],expected,places=9)
+        self.assertEqual(bars[-1]['ema224_v1'][1],520)
+        self.assertAlmostEqual(bars[-1]['ma224'],float(h.close.iloc[-224:].mean()),places=2)
+        self.assertNotAlmostEqual(expected,float(h.close.tail(180).ewm(span=224,adjust=False).mean().iloc[-1]),places=3)
+        cut=h.iloc[:-1];asof=str(cut.date.iloc[-1].date())
+        self.assertEqual(chart_rows(h,asof),chart_rows(cut,asof))
+        short=h.iloc[:223]
+        self.assertNotIn('ema224_v1',chart_rows(short,str(short.date.iloc[-1].date()))['bars'][-1])
+        # A large open jump invalidates old seed continuity.
+        jumped=h.copy()
+        jumped.loc[jumped.index[-2],['open','high','low','close']]*=2
+        self.assertNotIn('ema224_v1',chart_rows(jumped,day)['bars'][-1])
+
 if __name__=='__main__':unittest.main()
