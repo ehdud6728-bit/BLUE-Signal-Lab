@@ -103,7 +103,7 @@ export function mergeUnion(groups:UnionRow[][]):UnionRow[]{
 export function unionCardExtras(r:UnionRow):Record<string,unknown>{
  const extras={...r.extras};
  if(r.amount!==null)extras.traded_amount_krw=r.amount;
- if(r.overlay){const prior=g80Prior(r.overlay,r.day,r.close,extras.observed_discovery_candles_v1);if(prior.length===11){extras.g80_overlay_v1=r.overlay;extras.g80_overlay_status='READY';extras.observed_discovery_candles_v1=prior;}}
+ if(r.overlay){const prior=g80Prior(r.overlay,r.day,r.close,extras.observed_discovery_candles_v1);if(prior.length===11&&g80MatchingBars(r.overlay,r.day,r.close,prior).length===11){extras.g80_overlay_v1=r.overlay;extras.g80_overlay_status='READY';extras.observed_discovery_candles_v1=prior;}}
  return extras;
 }
 export async function collectUnion(o:UnionOptions,read:ReadPage,signal:AbortSignal,progress:(s:string)=>void=()=>{}){
