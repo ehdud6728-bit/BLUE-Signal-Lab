@@ -39,7 +39,7 @@ test('research tip selection travels to full server search and cannot silently f
  const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
  assert.match(main,/researchTipOnlyRef\.current=next;setResearchTipOnly\(next\)/);
  assert.match(main,/u\.searchParams\.set\('research_tip',researchTip\)/);
- assert.match(main,/!selectedResearchTip&&!selectedWatermelon&&!todaySearch&&!confirmedReadOnly/);
+ assert.match(main,/!selectedResearchTip&&!selectedWatermelon&&!selectedRotation&&!todaySearch&&!confirmedReadOnly/);
  assert.match(main,/d\.research_tip!==researchTip/);
  assert.match(main,/if\(selectedResearchTip\|\|selectedWatermelon\)throw Error\('연구 중 패턴 필터는 확정 일봉 전용/);
  assert.match(main,/연구 중 패턴 필터 적용/);
