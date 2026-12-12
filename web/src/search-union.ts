@@ -5,7 +5,7 @@ import {watermelonFlags,watermelonObservation,WATERMELON_COLORS,WATERMELON_STATE
 export const SEARCH_KINDS=['technical','blue','watermelon','ema112'] as const;
 export type SearchKind=typeof SEARCH_KINDS[number];
 export const SEARCH_LABELS:Record<SearchKind,string>={technical:'기존 기술 검색',blue:'파란점선',watermelon:'수박지표',ema112:'EMA112 근접'};
-export type UnionOptions={day:string;amount:number;kinds:SearchKind[];signals:string[];logic:string;emaRange:string;rising:boolean;blueState:WatermelonState;waterColor:WatermelonColor;waterState:WatermelonState};
+export type UnionOptions={day:string;amount:number;kinds:SearchKind[];signals:string[];logic:string;emaRange:string;rising:boolean;blueState:WatermelonState;waterColor:WatermelonColor;waterState:WatermelonState;patternFloor?:number;evidenceOnly?:boolean};
 export type UnionRow={code:string;name:string;day:string;close:number;amount:number|null;sources:SearchKind[];signals:string[];extras:Record<string,unknown>;ema?:number;blue?:number;gap?:number;overlay?:unknown;nameAsOf?:string};
 type SourcePage={total:number;proof:string;observed:number;eligible:number|null;items:UnionRow[]};
 type ReadPage=(kind:SearchKind,page:number,signal:AbortSignal)=>Promise<SourcePage>;
@@ -21,12 +21,14 @@ export function toggleKind(old:SearchKind[],k:SearchKind):SearchKind[]{
 export function validateOptions(o:UnionOptions){
  check(/^20\d{2}-\d{2}-\d{2}$/.test(o.day)&&Number.isFinite(Date.parse(o.day))&&new Date(o.day).toISOString().slice(0,10)===o.day,'기준일 오류');
  check(Number.isSafeInteger(o.amount)&&o.amount>=0&&o.amount<=50000,'거래대금은 0~50,000억원 정수');
- check(o.kinds.length>=2&&o.kinds.length<=4&&new Set(o.kinds).size===o.kinds.length&&o.kinds.every(k=>SEARCH_KINDS.includes(k)),'검색 유형 오류');
+ check(o.kinds.length>=1&&o.kinds.length<=4&&new Set(o.kinds).size===o.kinds.length&&o.kinds.every(k=>SEARCH_KINDS.includes(k)),'검색 유형 오류');
+ check(o.patternFloor===undefined||[3,4,5,6,7,8,10,15,20,30].includes(o.patternFloor),'표본 조건 오류');
+ check(!o.evidenceOnly||o.kinds.length===1&&o.kinds[0]==='technical'&&o.signals.length===0,'근거 조회 범위 오류');
  check(['5','10','15','20','10-20','30'].includes(o.emaRange)&&WATERMELON_STATES.includes(o.blueState)&&WATERMELON_COLORS.includes(o.waterColor)&&WATERMELON_STATES.includes(o.waterState)&&['any','all'].includes(o.logic),'검색 조건 오류');
 }
 export function unionRequest(o:UnionOptions,k:SearchKind,page:number){
  const p=new URLSearchParams({page:String(page),limit:String(BATCH),min_amount_eok:String(o.amount)});
- if(k==='technical'){p.set('mode','single');p.set('date',o.day);p.set('signals',o.signals.join(','));p.set('logic',o.logic);p.set('sort','recent');p.set('basic','1');p.set('union_proof','1');p.set('g79_overlay','1');return '/api/research/search?'+p;}
+ if(k==='technical'){p.set('mode','single');p.set('date',o.day);p.set('signals',o.signals.join(','));p.set('logic',o.logic);p.set('sort','recent');p.set('basic','1');p.set('union_proof','1');p.set('g79_overlay',o.evidenceOnly?'0':'1');if(o.patternFloor!==undefined)p.set('min_pattern_n',String(o.patternFloor));return '/api/research/search?'+p;}
  p.set('day',o.day);
  if(k==='ema112'){p.set('range',o.emaRange);p.set('rising',o.rising?'1':'0');return '/api/research/ema112?'+p;}
  p.set('color',k==='blue'?'lower_red':o.waterColor);p.set('state',k==='blue'?o.blueState:o.waterState);return '/api/research/watermelon-state?'+p;
