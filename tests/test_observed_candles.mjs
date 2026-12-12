@@ -60,7 +60,7 @@ test('rendered date labels consume the shared candle coordinates rather than fix
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../web/src/ObservedPriceMiniChart.tsx',import.meta.url),'utf8');
  assert.match(source,/plot\.dateLabels\.map\(label=>/);
- assert.match(source,/<text x=\{label\.x\} y=\{label\.row===0\?126:138\} textAnchor="middle"/);
+ assert.match(source,/<text x=\{label\.x\} y=\{label\.row===0\?126\+extra:138\+extra\} textAnchor="middle"/);
  assert.doesNotMatch(source,/plot\.(firstDay|lastDay)\.slice/);
 });
 
