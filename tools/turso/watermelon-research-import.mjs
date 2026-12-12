@@ -46,7 +46,17 @@ if(process.argv[1]&&process.argv[1].endsWith('/watermelon-research-import.mjs'))
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
  ok(file&&url&&authToken,'G79_CONFIGURATION_MISSING');
  const client=createClient({url,authToken,intMode:'string'});
- try{const snapshot=validateSnapshot(JSON.parse(await readFile(file,'utf8'))),overlay=JSON.parse(await readFile(join(dirname(file),'overlay.json'),'utf8'));validateOverlay(overlay,snapshot);console.log(JSON.stringify(await saveSnapshot(client,snapshot,mode)));console.log(JSON.stringify(await saveOverlay(client,overlay,snapshot,mode)));const w03File=process.argv.find(x=>x.startsWith('--w03-file='))?.slice(11);
- if(w03File){const {buildW03Snapshot,saveW03Snapshot}=await import('./w03-snapshot-import.mjs');const input=JSON.parse(await readFile(w03File,'utf8'));const v=await buildW03Snapshot(client,input,overlay,snapshot);console.log(JSON.stringify(await saveW03Snapshot(client,v,mode)));}}
+ try{
+  const snapshot=validateSnapshot(JSON.parse(await readFile(file,'utf8'))),overlay=JSON.parse(await readFile(join(dirname(file),'overlay.json'),'utf8'));
+  validateOverlay(overlay,snapshot);
+  const w03File=process.argv.find(x=>x.startsWith('--w03-file='))?.slice(11),w03Only=process.argv.includes('--w03-only');
+  ok(!w03Only||w03File,'G150_W03_INPUT_REQUIRED');
+  if(!w03Only){console.log(JSON.stringify(await saveSnapshot(client,snapshot,mode)));console.log(JSON.stringify(await saveOverlay(client,overlay,snapshot,mode)));}
+  if(w03File){
+   const {buildW03Snapshot,saveW03Snapshot}=await import('./w03-snapshot-import.mjs');
+   const input=JSON.parse(await readFile(w03File,'utf8')),v=await buildW03Snapshot(client,input,overlay,snapshot);
+   console.log(JSON.stringify(await saveW03Snapshot(client,v,mode,w03Only)));
+  }
+ }
  finally{client.close();}
 }
