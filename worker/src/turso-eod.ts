@@ -1,3 +1,5 @@
+import {readMiniContexts} from './mini-chart-context.ts';
+import type {MiniChartContext} from '../../web/src/mini-chart-context.ts';
 import {CLOUD_LOOKBACK,buildCloudPoints,type CloudBar} from '../../web/src/cloud-sequence.ts';
 /** Read-only, audited KRX daily candles from Turso. Never synthesize signals. */
 import {createClient} from '@libsql/client/web';
@@ -245,6 +247,8 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         rows.push({day,price,high,low,at,market,open});quotesByCode.set(code,rows);
       }catch{/* A corrupt or unverified snapshot does not invalidate audited EOD. */}
     }
+    let contexts=new Map<string,MiniChartContext>();
+    if(params.get('include_chart_context')==='1'){try{contexts=await readMiniContexts(client,pairs,miniPath)}catch{/* Display enrichment is optional. */}}
     const items=pairs.map(({code,day})=>{
       const later=(byCode.get(code)||[]).filter(r=>r.day>day);
       // A same-day KIS observation may fill today's "recent price" while
@@ -287,10 +291,11 @@ export async function tursoEodCompare(env:TursoConfig,params:URLSearchParams,
         // coverage for arbitrary older local basket discovery dates.
         high_complete:false,low_complete:false,
         mini_path:miniPath(code,day),
+        ...(params.get('include_chart_context')==='1'?{chart_context_v1:contexts.get(code+':'+day)??null}:{}),
         ...(params.get('include_repeats')==='1'?{repeat_mini_path:repeats.get(code+':'+day)??null}:{}),
         latest_plot:useQuote&&quoteLatest!.open!==null?{t:quoteLatest!.day,o:quoteLatest!.open,h:quoteLatest!.high,l:quoteLatest!.low,c:quoteLatest!.price,market:quoteLatest!.market,at:quoteLatest!.at,basis:'KIS_SAVED_OHLC_PROVISIONAL' as const}:null,
         ...(includeRhythm?{rhythm_path:rhythmPath(code,day)}:{})} satisfies PriceCompareRow & {
-          high_coverage_from:string|null;low_coverage_from:string|null;mini_path:MiniPath|null;repeat_mini_path?:RepeatMiniPath|null;latest_plot:import('../../web/src/observed-candles.ts').LatestPlot|null;rhythm_path?:ReturnType<typeof rhythmPath>};
+          high_coverage_from:string|null;low_coverage_from:string|null;mini_path:MiniPath|null;chart_context_v1?:MiniChartContext|null;repeat_mini_path?:RepeatMiniPath|null;latest_plot:import('../../web/src/observed-candles.ts').LatestPlot|null;rhythm_path?:ReturnType<typeof rhythmPath>};
     });
     const hasSavedQuotes=[...quotesByCode.values()].some(rows=>rows.length>0);
     return {status:'OK',storage:'TURSO',
