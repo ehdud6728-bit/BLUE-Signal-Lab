@@ -74,7 +74,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
      <rect x={marker.x-4.5} y={marker.provisional.top} width="9" height={Math.max(1.3,marker.provisional.bottom-marker.provisional.top)} fill="none"/>
     </g>}
     <circle cx={marker.x} cy={marker.y} r="3.8" fill="#d97706" stroke="#fff" strokeWidth="1"/>
-    {marker.detached&&<><text x={marker.x} y="114" fontSize="9" textAnchor="middle" fill="#b56b08">{marker.quote?'잠정':'최근'}</text><text x={marker.x} y="138" fontSize="10" textAnchor="middle" fill="#64748b">{marker.day.slice(5).replace('-','/')}</text></>}
+    {marker.detached&&<><text x={marker.x} y="114" fontSize="9" textAnchor="middle" fill="#b56b08">{marker.quote?'잠정':'최근'}</text><text x={marker.x} y="138" fontSize="9" textAnchor="middle" fill="#64748b">{marker.day.slice(5).replace('-','/')}</text></>}
    </g>}
    <path d={`M${plot.discoveryX-4} 6 L${plot.discoveryX+4} 6 L${plot.discoveryX} 12 Z`} fill="#245fe2"/>
    <text x={plot.discoveryX} y="114" textAnchor="middle" fontSize="9" fill="#245fe2">발견</text>
@@ -91,11 +91,11 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    {active.firstOpen&&<div><span>{active.firstOpen.day.slice(5)} 최초 올라타기</span><b>{openPosition(active.firstOpen.position)} · {shape(active.firstOpen.shape)}</b></div>}
    {active.supportDay&&<div><span>{active.supportDay.slice(5)} 지지 반응</span><b>{active.role==='RESISTANCE_BREAK'?'저항 → 지지':'지지 반응 확인'}</b></div>}
    {active.failedDay&&<div><span>{active.failedDay.slice(5)} 재이탈</span><b>종가 기준 이탈 · 전환 관찰 종료</b></div>}
-   <small>기준선 {active.asof} 확정 저장봉까지{active.partial?' · 이후 연속 자료 미확인':''}. 기존 BB 점선은 주황 고정 · 이벤트 표식은 주황 발견 전 / 파랑 돌파 후 / 녹색 지지 / 자주 재이탈. 안착과 지지는 별개이며 예측력 미검증.</small>
-   <small>시가 위치는 당일 확정 기준선과 비교(이평·ENV는 당일 종가 포함). 거래일 연속성·기업행위 독립 검증 전.</small>
+   <details className="g142-help" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>기준선 계산 및 표식 설명 ⓘ</summary><small>기준선 {active.asof} 확정 저장봉까지{active.partial?' · 이후 연속 자료 미확인':''}. 기존 BB 점선은 주황 고정 · 이벤트 표식은 주황 발견 전 / 파랑 돌파 후 / 녹색 지지 / 자주 재이탈. 안착과 지지는 별개이며 예측력 미검증.</small>
+   <small>시가 위치는 당일 확정 기준선과 비교(이평·ENV는 당일 종가 포함). 거래일 연속성·기업행위 독립 검증 전.</small></details>
   </div>}
   {!active&&lineSeed!=null&&<small className="price-summary-same-day">기준선 계산 이력 또는 일치 근거 부족</small>}
-  {marker&&<small className="price-summary-same-day">{marker.day} {marker.price.toLocaleString('ko-KR')}원 · {marker.quote?'KIS 저장 잠정 시세':'확정 종가'}{marker.at?' · 수신 '+new Date(marker.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}):''}{marker.detached?' · 별도 관측 (연속봉 아님)':''}</small>}
+  {marker&&<small className="price-summary-same-day">{marker.day} {marker.price.toLocaleString('ko-KR')}원 · {marker.quote?'KIS 저장 잠정 시세':'확정 종가'}{marker.at?' · 수신 '+new Date(marker.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}):''}{marker.detached?' · 별도 관측 (확정 연속봉 아님)':''}</small>}
   {plot.missing>0&&<small className="price-summary-same-day">{plot.repeatHits.length?'기간 내':'이후'} 미확보 {plot.missing}봉 · 빈 칸 유지</small>}
   {plot.repeatHits.length>0&&<details className="repeat-mini-history" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>검색 이력 {plot.repeatHits.length}회 · {plot.repeatStart}~{plot.repeatEnd}</summary>
    {plot.repeatHits.map(h=><div key={h.day} className={h.selected?'repeat-mini-selected':''}><span>{h.index}. {h.day}{h.selected?' · 선택일':''}</span><strong>{h.price.toLocaleString('ko-KR')}원</strong><small>{h.signals.join(' · ')}</small></div>)}
