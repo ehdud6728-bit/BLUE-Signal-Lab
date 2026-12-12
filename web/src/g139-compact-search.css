@@ -54,3 +54,10 @@
 .g142-more-states .g142-chip-grid{margin-top:6px}
 .g142-more-states button{margin:0!important}
 .g142-help>small{display:block;font-size:11px;line-height:1.6;color:#60758b;padding:2px 4px 6px}
+
+/* G148: distinguish selection from execution, keep actual scope visible. */
+.g148-kind-heading{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;color:#24456f}
+.g148-kind-heading span{font-size:12px;color:#607799;font-weight:650}
+.g148-search-error{display:flex;flex-direction:column;gap:7px;padding:10px;border:1px solid #e3d3c9;border-radius:9px;background:#fffaf6;color:#805331;overflow-wrap:anywhere}
+.g148-search-error small{line-height:1.5}
+.g148-search-error button{align-self:flex-start}
