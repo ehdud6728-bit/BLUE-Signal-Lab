@@ -1478,7 +1478,7 @@ function App(){
                   <button type="button" className={techLogic==='any'?'active':''} disabled={busy} onClick={()=>changeTech(techFields,'any')}>하나라도 (OR)</button>
                   <button type="button" className={techLogic==='all'?'active':''} disabled={busy} onClick={()=>changeTech(techFields,'all')}>모두 (AND)</button>
                 </div>}
-                <small className="r15116-tech-note">50·60일선 돌파는 신규 분석부터 저장합니다. 신호가 저장되지 않은 과거 종목은 해당 조건에 포함하지 않습니다. 기존 패턴 검색 결과에 GC·거래대금 조건과 함께 적용됩니다.</small>
+                <details className="g142-help"><summary>추세·돌파 적용 기준 ⓘ</summary><small>50·60일선 돌파는 신규 분석부터 저장합니다. 신호가 저장되지 않은 과거 종목은 해당 조건에 포함하지 않습니다. 기존 패턴 검색 결과에 GC·거래대금 조건과 함께 적용됩니다.</small></details>
               </div></details>
             {(researchTipOnly||watermelonOnly||storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso')&&
               <details className="g139-filter-group"><summary>연구 패턴 <span>{researchTipOnly||watermelonOnly?'적용 중':'전체'}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="연구 중 패턴 필터">
@@ -1488,18 +1488,18 @@ function App(){
                     Stoch 12·5·5 GC · 연구 중
                   </label>
                   <div className="g139-blue-states" role="group" aria-label="파란점선 관찰 조건">
-                    <small>기존 검색에 추가 적용</small>
-                    {(['0','breakout','first_support','recross'] as const).map(v=><button type="button" key={v} className={blueMode===v?'active':''} aria-pressed={blueMode===v} disabled={busy||(v!=='0'&&!!activeProvisional)} onClick={()=>changeWatermelon(v)}>{v==='breakout'?'당일 상향 돌파':BLUE_STATE_LABELS[v]}</button>)}
-                    <details className="ai-search-help"><summary>기타 상태{!(['0','breakout','first_support','recross'] as BlueStateMode[]).includes(blueMode)?' · '+BLUE_STATE_LABELS[blueMode]:''}</summary>
+                    <div className="g142-filter-heading"><strong>파란점선 조건</strong><small>기존 기술 검색 결과에 추가 적용 (AND)</small></div>
+                    {(['0','breakout','first_support','recross'] as const).map(v=><button type="button" key={v} className={blueMode===v?'active':''} aria-pressed={blueMode===v} disabled={busy||(v!=='0'&&!!activeProvisional)} onClick={()=>changeWatermelon(v)}>{v==='0'?'조건 없음':v==='breakout'?'당일 상향 돌파':v==='first_support'?'첫 지지 (최근 10봉)':v==='recross'?'재돌파 (최근 10봉)':BLUE_STATE_LABELS[v]}</button>)}
+                    <details className="g142-more-states"><summary>파란점선 기타 조건 <span>{!(['0','breakout','first_support','recross'] as BlueStateMode[]).includes(blueMode)?BLUE_STATE_LABELS[blueMode]:'4개 조건'}</span></summary><div className="g142-chip-grid">
                       {BLUE_STATE_MODES.filter(v=>!(['0','breakout','first_support','recross'] as BlueStateMode[]).includes(v)).map(v=><button type="button" key={v} className={blueMode===v?'active':''} aria-pressed={blueMode===v} disabled={busy||!!activeProvisional} onClick={()=>changeWatermelon(v)}>{BLUE_STATE_LABELS[v]}</button>)}
-                    </details>
+                    </div></details>
                   </div>
                 </div>
-                <small className="r15116-tech-note">기존 검색과 AND 결합 · 상향 돌파는 전일 이하→당일 초과(재돌파 포함) · 첫 지지/재돌파는 저장된 최근 10봉 범위 · G79 그대로 유지 · 확정 일봉 연구용 · 미수집일은 0건과 구분</small>
+                <details className="g142-help"><summary>파란점선 조건 설명 ⓘ</summary><small>당일 상향 돌파: 전일 종가가 점선 이하 → 당일 종가가 점선 초과(재돌파 포함). 첫 지지: 최근 10봉 내 돌파 후 이탈·이전 지지 없이 당일 첫 접촉. 재돌파: 최근 10봉 내 점선 위 이력 후 당일 재돌파. 기타 조건 및 기존 G79 수식 유지. 확정 일봉 연구용 · 미수집일은 0건과 구분.</small></details>
               </div></details>}
             {(storageMode==='turso'&&searchSource==='patterns'||rotationFilter!=='off')&&<details className="g139-filter-group"><summary>순환매 <span>{ROTATION_LABELS[rotationFilter]}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="순환매 관찰 필터">
-                <div className="gc-filter-options">{ROTATION_FILTERS.map(v=><button type="button" key={v} className={rotationFilter===v?'active':''} disabled={busy||(v!=='off'&&!rotationReady)} aria-pressed={rotationFilter===v} onClick={()=>changeRotation(v)}>{ROTATION_LABELS[v]}</button>)}</div>
-                <small className="r15116-tech-note">{rotationReady?'기준일 '+rotationMeta?.day+' · 수신일 '+rotationMeta?.receipt_day+(rotationMeta?.partial?' · 부분 매핑':''):'동일 기준일 순환매 후보 자료 미확인 또는 잠정/기간 검색'} · 기존 후보 목록과 교집합 · 미등록은 조건 불충족 아님 · 추천 신호 아님</small>
+                <div className="g142-filter-heading"><strong>순환매 후보 유형</strong><small role="status">{rotationReady?'기준일 '+rotationMeta?.day+' 자료 확인':'선택 기준일 자료 미확인 · 후보 필터 사용 불가'}</small></div><div className="g142-chip-grid g142-rotation">{ROTATION_FILTERS.map(v=><button type="button" key={v} className={rotationFilter===v?'active':''} disabled={busy||(v!=='off'&&!rotationReady)} aria-pressed={rotationFilter===v} onClick={()=>changeRotation(v)}>{v==='off'?'조건 없음':ROTATION_LABELS[v]}</button>)}</div>
+                <details className="g142-help"><summary>순환매 자료 및 조건 설명 ⓘ</summary><small>{rotationReady?'기준일 '+rotationMeta?.day+' · 수신일 '+rotationMeta?.receipt_day+(rotationMeta?.partial?' · 부분 매핑':''):'동일 기준일 순환매 후보 자료 미확인 또는 잠정/기간 검색'} · 기존 후보 목록과 교집합 · 미등록은 조건 불충족 아님 · 추천 신호 아님</small></details>
               </div></details>}
              {(!activeProvisional||activeProvisional.history_ready)&&<details className="g139-filter-group"><summary>토마토 기준 <span>{patternThreshold==='off'?'꺼짐':patternThreshold+'% · '+patternSampleMin+'건'}</span></summary><div className="r15102-tomato-inline" role="group" aria-label="토마토색 과거 패턴 기준">
               <label htmlFor="r1599-pattern">토마토 기준</label>

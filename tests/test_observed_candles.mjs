@@ -167,3 +167,14 @@ test('G127 EMA224 uses archived full-history seed, rejects old records, mismatch
  assert.equal(miniEmaPoints(seed,visible,d,base+1).length,0);
  assert.equal(miniEmaPoints(seed,visible.map(b=>b.offset===2?{...b,o:b.o*2,h:b.h*2,l:b.l*2,c:b.c*2}:b),d,base).at(-1).offset,1);
 });
+
+test('G142 latest observation occupies the next visual slot, preserves actual missing slots and never adds fake OHLC',()=>{
+ const qday=dates[15],q={day,latest_day:qday,latest_price:125,latest_source:'KIS_TURSO_SNAPSHOT',latest_at:qday+'T02:30:00Z',latest_market:'J'};
+ const ordinary=observedCandleWindow(day,base,today,prior,path(4),q);
+ assert.equal(ordinary.marker.x-ordinary.candles.at(-1).x,21);assert.equal(ordinary.marker.x-ordinary.boundary,10.5);assert.equal(ordinary.marker.detached,true);assert.equal(ordinary.marker.provisional,null);
+ const missing=observedCandleWindow(day,base,today,prior,path(4,[4]),q);
+ assert.equal(missing.missing,1);assert.equal(missing.marker.x-missing.candles.at(-1).x,42);
+ const days=dates.slice(0,15),repeat={basis:'AUDITED_REPEAT_SESSIONS',start:days[0],end:days.at(-1),days,bars:bars.slice(0,15),hits:[0,10].map(i=>({day:dates[i],price:bars[i].c,signals:['BB20']}))};
+ const p=observedCandleWindow(day,base,today,prior,path(4),q,repeat),step=p.candles[1].x-p.candles[0].x;
+ assert.equal(p.candles.length,15);assert.ok(Math.abs(p.marker.x-p.candles.at(-1).x-step)<1e-9);assert.ok(p.marker.x<p.viewWidth);assert.equal(p.marker.detached,true);
+});

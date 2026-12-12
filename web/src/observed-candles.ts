@@ -108,8 +108,9 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
   dateLabels.push({day:b.t,x:b.x,row,discovery:b.offset===0});
  }
  // The separate lane does not claim consecutive trading dates or intraday sequence.
- const boundary=x(afterSlots)+10,markerX=detached?Math.max(boundary+20,60):existing?x(existing.offset):null;
- const viewWidth=detached?Math.max(320,markerX!+32):320;
+ // Adjacent visual slot, while retaining known missing session slots and separate observation semantics.
+ const boundary=x(afterSlots)+step/2,markerX=detached?x(afterSlots+1):existing?x(existing.offset):null;
+ const viewWidth=detached?Math.max(320,markerX!+20):320;
  const marker=valid&&!conflict&&markerX!==null?{day:qday as string,price:price as number,x:markerX,y:y(price as number),detached,quote,at:typeof at==='string'?at:null,market:typeof q?.latest_market==='string'?q.latest_market:null,provisional:provisional?{...provisional,top:y(Math.max(provisional.o,provisional.c)),bottom:y(Math.min(provisional.o,provisional.c)),wickTop:y(provisional.h),wickBottom:y(provisional.l)}:null}:null;
  return {candles,dateLabels,marker,boundary,viewWidth,scaleMin:min,scaleMax:max,
   zeroY:y(baseline),discoveryX:x(0),before:repeated?bars.filter(b=>b.offset<0).length:before.length,after:repeated?bars.filter(b=>b.offset>0).length:after.length,afterSlots,firstDay:bars[0].bar.t,lastDay:bars.at(-1)!.bar.t,

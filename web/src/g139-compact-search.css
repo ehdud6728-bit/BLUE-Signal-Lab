@@ -35,3 +35,22 @@
 .g141-union-values{display:block;margin-top:3px;color:#607799;overflow-wrap:anywhere}
 .g139-independent-result .mobile-results,.g139-independent-result .blue-desktop-results{min-width:0;width:100%}
 .g139-independent-result>.search-submit{background:#245dc7;color:#fff;border-radius:9px;border:0;min-height:42px;font-weight:750}
+
+/* G142: uniform, compact mobile research filters */
+.g142-filter-heading{grid-column:1/-1;width:100%;display:flex;flex-direction:column;gap:3px;color:#213e68;margin:4px 0 2px}
+.g142-filter-heading>strong{font-size:13px;font-weight:800}
+.g142-filter-heading>small{font-size:11px;color:#60758b;line-height:1.45}
+.g139-blue-states,.g142-chip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%;min-width:0}
+.g139-blue-states>button,.g142-chip-grid>button{width:100%;min-width:0;min-height:38px;padding:7px 5px;border:1px solid #d6e0ef;border-radius:8px;background:#fff;color:#24456f;font-family:inherit;font-size:12px;font-weight:750;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.g139-blue-states>button.active,.g142-chip-grid>button.active{background:#245dc7;border-color:#245dc7;color:#fff}
+.g139-blue-states>button:disabled,.g142-chip-grid>button:disabled{background:#edf1f6;color:#8492a6;border-color:#e0e6ee;opacity:1;cursor:not-allowed}
+.g142-more-states,.g142-help{grid-column:1/-1;width:100%;min-width:0;margin:4px 0;border:0}
+.g142-more-states>summary,.g142-help>summary{display:flex;align-items:center;gap:6px;min-height:32px;color:#536e91;font-size:12px;font-weight:650;cursor:pointer;list-style:none}
+.g142-more-states>summary::-webkit-details-marker,.g142-help>summary::-webkit-details-marker{display:none}
+.g142-more-states>summary{padding:4px 9px;border:1px solid #d6e0ef;background:#fff;border-radius:8px}
+.g142-more-states>summary span{margin-left:auto;font-size:11px;font-weight:500}
+.g142-more-states>summary::after,.g142-help>summary::after{content:'⌄';margin-left:auto}
+.g142-more-states[open]>summary::after,.g142-help[open]>summary::after{content:'⌃'}
+.g142-more-states .g142-chip-grid{margin-top:6px}
+.g142-more-states button{margin:0!important}
+.g142-help>small{display:block;font-size:11px;line-height:1.6;color:#60758b;padding:2px 4px 6px}
