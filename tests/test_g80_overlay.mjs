@@ -433,3 +433,52 @@ test('G149 W03 outage is shown as incomplete, not zero or all-source success',()
  assert.ok(src.includes('w03Failure:ctrl.signal.aborted'));
  assert.ok(ui.includes('W03 미완료'));assert.ok(ui.includes('W03는 0건으로 간주하지 않으며'));assert.ok(ui.includes("result.counts[k]===undefined?'미완료'"));
 });
+
+
+import {buildW03Snapshot,saveW03Snapshot,seed as g150Seed} from '../tools/turso/w03-snapshot-import.mjs';
+import {readW03Snapshot,W03SnapshotMissing,w03SnapshotDay} from '../worker/src/turso-w03-snapshot.ts';
+import {decodeW03Snapshot} from '../web/src/w03-source.ts';
+test('G150 materialization uses complete source history even when Turso lacks earlier EOD; dry run and immutable readback',async()=>{
+ const bars=Array.from({length:225},(_,i)=>g147Bar(i));bars.at(-1).l=100;
+ const code='000001',source='a'.repeat(64),lines=w03Lines(bars);
+ // Use real calendar-like ordered source labels and fixed archive start.
+ for(let i=0;i<bars.length;i++){bars[i].t=new Date(Date.UTC(2024,0,i+2)).toISOString().slice(0,10);bars[i].market='KOSDAQ';}
+ const d=bars.at(-1).t;
+ const o={code,day:d,close:100,history_start:bars[0].t,candidate:false,bars:bars.slice(-11).map((b,i)=>({t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,blue:lines.blue[214+i],green:lines.green[214+i],legacy:lines.old[214+i],active:false,ripe:false,short:false,narrow:false,doji:false,quiet:false}))};
+ const a={day:d,observed:1700,eligible:1,source:'KRX_TEST',source_day_sha256:source,source_sha256_by_year:{2024:source}};
+ const snapshot={day:d,audit:a,items:[]},overlay={version:'G80_OVERLAY_V1',day:d,audit:a,rows:[o]};
+ const input={version:'G150_W03_INPUT_V1',day:d,source_day_sha256:source,source_sha256_by_year:a.source_sha256_by_year,calendar:bars.map(b=>b.t),segments:[{code,bars}]};
+ const digest=g143Hash('sha256').update(JSON.stringify([[code,g143Hash('sha256').update(JSON.stringify(o)).digest('hex')]])).digest('hex');
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec('CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,market TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,amount INTEGER,PRIMARY KEY(trade_day,code)); CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT PRIMARY KEY,row_count INTEGER,source TEXT,day_sha256 TEXT); CREATE TABLE blue_g80_overlay_v1(trade_day TEXT,code TEXT,candidate INTEGER); CREATE TABLE blue_g80_overlay_audit_v1(trade_day TEXT PRIMARY KEY,row_count INTEGER,candidate_count INTEGER,observed INTEGER,source_day_sha256 TEXT,overlay_sha256 TEXT,version TEXT)');
+  db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES(?,?,?,?)').run(d,1700,a.source,source);
+  db.prepare('INSERT INTO blue_g80_overlay_v1 VALUES(?,?,?)').run(d,code,0);
+  db.prepare('INSERT INTO blue_g80_overlay_audit_v1 VALUES(?,?,?,?,?,?,?)').run(d,1,0,1700,source,digest,'G80_OVERLAY_V1');
+  const put=db.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?,?,?,?)');
+  for(let i=1;i<=1700;i++)put.run(d,String(i).padStart(6,'0'),'test','KOSDAQ',100,101,100,100,100,100);
+  const c={execute:async q=>{const sql=typeof q==='string'?q:q.sql,args=typeof q==='string'?[]:q.args||[];const st=db.prepare(sql);if(/^SELECT/i.test(sql))return {rows:st.all(...args)};st.run(...args);return {rows:[]};},close(){}};
+  assert.equal(g150Seed(o),true);
+  const p=await buildW03Snapshot(c,input,overlay,snapshot);assert.equal(p.items.length,1);assert.equal(p.items[0].verdict,'NO_MATCH');assert.equal(p.overlay_sha256,digest);
+  const dry=await saveW03Snapshot(c,p,'dry_run');assert.equal(dry.status,'G150_DRY_RUN_VERIFIED');
+  await assert.rejects(readW03Snapshot(c,d),W03SnapshotMissing);
+  const missing=await buildW03Snapshot(c,{...input,segments:[{code,bars:bars.slice(1)}]},overlay,snapshot);assert.equal(missing.items[0].reason,'HISTORY_INCOMPLETE');
+  await assert.rejects(saveW03Snapshot(c,missing,'apply'),/ALL_UNKNOWN/);
+  await assert.rejects(buildW03Snapshot(c,{...input,segments:[]},overlay,snapshot),/INPUT_CANDIDATE_SCOPE/);
+  const stored=await saveW03Snapshot(c,p,'apply');assert.equal(stored.status,'G150_STORED_VERIFIED');
+  assert.equal((await saveW03Snapshot(c,p,'apply')).sha,stored.sha);
+  const v=await readW03Snapshot(c,d);assert.equal(v.proof,stored.sha);assert.equal(decodeW03Snapshot(v,{...uopt,day:d,amount:0}).audit.rejected.size,1);
+  assert.equal(decodeW03Snapshot(v,{...uopt,day:d,amount:1}).audit.seeds,0);
+  await assert.rejects(saveW03Snapshot(c,{...p,input_sha256:'b'.repeat(64)},'apply'),/IMMUTABLE_CONFLICT/);
+  db.prepare('UPDATE blue_w03_snapshot_v1 SET payload_json=? WHERE trade_day=?').run('{}',d);
+  await assert.rejects(readW03Snapshot(c,d),/PAYLOAD_HASH/);
+ }finally{db.close()}
+});
+test('G150 stored API is exact-day, GET-only and browser does not recompute history',()=>{
+ assert.equal(w03SnapshotDay(new URLSearchParams({day:'2026-12-11'}),'2026-12-12'),'2026-12-11');
+ assert.throws(()=>w03SnapshotDay(new URLSearchParams({day:'2026-12-13'}),'2026-12-12'));
+ const url='https://blue-signal-lab.ehdud6728.workers.dev/api/research/w03-snapshot';
+ assert.equal(g143Allowed(new Request(url)),true);assert.equal(g143Allowed(new Request(url,{method:'POST'})),false);
+ const src=readG139Source(new URL('../web/src/w03-source.ts',import.meta.url),'utf8');
+ assert.ok(src.includes("api+'/api/research/w03-snapshot?'"));assert.ok(!src.includes("phase:'check'"));
+});

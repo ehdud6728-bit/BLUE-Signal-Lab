@@ -1,0 +1,55 @@
+name: BLUE W03 snapshot recovery (G150, explicit)
+on:
+  workflow_dispatch:
+    inputs:
+      trade_days:
+        description: 'Comma-separated exact audited dates (1..5)'
+        required: true
+        default: '2026-12-07,2026-12-11'
+        type: string
+      mode:
+        description: 'dry_run verifies; apply inserts W03 only'
+        type: choice
+        options: [dry_run, apply]
+        default: dry_run
+        required: true
+      confirm_write:
+        description: 'For apply enter blue-w03-snapshot-apply'
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: blue-turso-eod-research-writer
+  cancel-in-progress: false
+jobs:
+  recovery:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install pandas numpy pyarrow requests 'cryptography>=43,<48' 'pykrx==1.2.9' 'exchange-calendars>=4.5,<5'
+      - run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+        working-directory: tools/turso
+      - name: Verify exact source and recover only W03 snapshots
+        env:
+          TRADE_DAYS: ${{ inputs.trade_days }}
+          MODE: ${{ inputs.mode }}
+          CONFIRM_WRITE: ${{ inputs.confirm_write }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/w03_snapshot_recovery.py

@@ -1,3 +1,4 @@
+import {InvalidW03SnapshotQuery,W03SnapshotMissing,tursoW03Snapshot} from './turso-w03-snapshot.ts';
 import {InvalidW03Query,tursoW03,w03FailureCode} from './turso-w03.ts';
 import {InvalidUnionIndicatorsQuery,tursoUnionIndicators} from './turso-union-indicators.ts';
 import {G80Missing} from './g80-overlay.ts';
@@ -299,6 +300,13 @@ export default {
       // Basket discovery dates stay in the browser. Read only Turso's
       // independently audited later candles; if unavailable, the client may
       // explicitly use its existing Access-protected D1 comparison endpoint.
+      if(p==='/api/research/w03-snapshot'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoW03Snapshot(env,u.searchParams,todayKST()));}
+        catch(e){if(e instanceof InvalidW03SnapshotQuery)return respond({error:e.message},400);
+          if(e instanceof W03SnapshotMissing||e instanceof G80Missing)return respond({error:e.message},409);
+          return respond({error:'W03_SNAPSHOT_VALIDATION_FAILED'},503);}
+      }
       if(p==='/api/research/w03'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
         try{return respond(await tursoW03(env,u.searchParams,todayKST()));}

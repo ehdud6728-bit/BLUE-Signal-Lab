@@ -1,12 +1,6 @@
-name: BLUE W03 operational read-only diagnosis (G149)
+name: BLUE W03 operational read-only stored snapshot diagnosis (G150)
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'worker/src/turso-w03.ts'
-      - 'worker/scripts/w03-live-readonly.mjs'
-      - '.github/workflows/blue_w03_readonly_diagnostic.yml'
 permissions:
   contents: read
 concurrency:
@@ -27,7 +21,7 @@ jobs:
       - name: Install existing API dependencies
         working-directory: worker
         run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
-      - name: Real Turso read-only W03 coverage for December 7 and 11
+      - name: Real Turso stored W03 coverage for December 7 and 11
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}

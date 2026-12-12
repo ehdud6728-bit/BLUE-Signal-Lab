@@ -1,3 +1,4 @@
+import {validateW03Stored,w03Sha} from './w03-snapshot.ts';
 import {g80MatchingBars} from './g80-mini-overlay.ts';
 import {w03Matches,type W03Metrics,type W03Preset} from './w03-research.ts';
 import type {UnionOptions,UnionRow} from './search-union.ts';
@@ -39,50 +40,25 @@ export async function mapW03Four<T,R>(items:T[],signal:AbortSignal,fn:(item:T,si
   return output;
  }finally{ctrl.abort();signal.removeEventListener('abort',abort)}
 }
-export async function fetchW03(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
- const read=async(p:URLSearchParams,requestSignal=signal)=>{
-  for(let attempt=0;attempt<2;attempt++){
-   if(requestSignal.aborted)throw Error('조회 취소');
-   const r=await fetch(api+'/api/research/w03?'+p,{credentials:'include',cache:'no-store',signal:requestSignal});
-   if(r.ok)return r.json();
-   const body=await r.json().catch(()=>null);
-   const code=typeof body?.reason==='string'&&/^(G147_[A-Z_]+|W03_STORAGE_READ_FAILED)$/.test(body.reason)?body.reason:typeof body?.error==='string'&&/^(GATEWAY_API_UNAVAILABLE|GATEWAY_UNEXPECTED_RESPONSE|ACCESS_REQUIRED_API_[A-Z0-9_]+|G80_OVERLAY_NOT_COLLECTED|W03_RESEARCH_UNAVAILABLE)$/.test(body.error)?body.error:'';
-   const retryable=[429,502,503,504].includes(r.status)&&(!code||['GATEWAY_API_UNAVAILABLE','GATEWAY_UNEXPECTED_RESPONSE','W03_STORAGE_READ_FAILED','W03_RESEARCH_UNAVAILABLE'].includes(code));
-   if(attempt===0&&retryable&&p.get('phase')==='check'){await new Promise(resolve=>setTimeout(resolve,250));continue}
-   const stage=p.get('phase')==='check'?'과거 이력 검증':'후보 원장 조회';
-   const pair=p.get('pairs')?.split(':')[0];
-   throw Error('W03 '+stage+' 실패 · HTTP '+r.status+(code?' · '+code:'')+(pair?' · 종목 '+pair:''));
-  }
-  throw Error('W03 조회 실패');
- };
- const params=new URLSearchParams({day:o.day,phase:'seed',min_amount_eok:String(o.amount)});
- progress('W03 두 점선 수렴 후보 확인');
- const s=await read(params);
- const identity=(v:any)=>v?.storage==='TURSO'&&v.basis==='G147_W03_CAUSAL_V1'&&v.status==='READY'&&v.day===o.day&&v.min_amount_eok===o.amount&&sha(v.overlay_sha256)&&count(v.observed)&&v.observed>=1700&&count(v.eligible)&&v.eligible<=v.observed&&Array.isArray(v.items);
- need(identity(s)&&s.phase==='seed'&&Array.isArray(s.eligible_anchors)&&s.eligible_anchors.length===s.eligible&&s.eligible_anchors.every((v:any,i:number)=>Array.isArray(v)&&v.length===2&&validCode(v[0])&&num(v[1])&&Number.isSafeInteger(v[1])&&v[1]>0&&(i===0||v[0]>s.eligible_anchors[i-1][0])));
- const eligibleAnchors=new Map<string,number>(s.eligible_anchors);
- const expected=new Map<string,number>();
- for(const x of s.items){need(x&&validCode(x.code)&&eligibleAnchors.get(x.code)===x.close&&!expected.has(x.code)&&num(x.close)&&Number.isSafeInteger(x.close)&&x.close>0);expected.set(x.code,x.close);}
- need(expected.size<=s.eligible);
- const audit:W03Audit={observed:s.observed,eligible:s.eligible,seeds:expected.size,unknown:new Set(),rejected:new Set(),eligibleAnchors,proof:s.overlay_sha256,historyProof:null};
- const pairs=[...expected.entries()],rows:UnionRow[]=[];
- progress('W03 전체 이력 확인 0/'+pairs.length+' · 4개 병렬');
- const responses=await mapW03Four(pairs,signal,([c,p],requestSignal)=>read(new URLSearchParams({day:o.day,phase:'check',min_amount_eok:String(o.amount),proof:audit.proof,pairs:c+':'+p}),requestSignal),(done,total)=>progress('W03 전체 이력 확인 '+done+'/'+total+' · 4개 병렬'));
- for(let i=0;i<pairs.length;i++){
-  const chunk=[pairs[i]],wanted=new Map(chunk),v=responses[i];
-  need(identity(v)&&v.phase==='check'&&v.observed===audit.observed&&v.eligible===audit.eligible&&v.overlay_sha256===audit.proof&&sha(v.history_proof)&&(audit.historyProof===null||audit.historyProof===v.history_proof)&&v.items.length===chunk.length);
-  audit.historyProof=v.history_proof;
-  for(const x of v.items){
-   need(x&&validCode(x.code)&&wanted.get(x.code)===x.close);
-   wanted.delete(x.code);
-   if(x.verdict==='UNKNOWN'){need(typeof x.reason==='string'&&x.reason.startsWith('HISTORY_')||x.reason==='LINE_PARITY_FAILED');audit.unknown.add(x.code);continue;}
-   if(x.verdict==='NO_MATCH'){audit.rejected.add(x.code);continue;}
-   const raw=x.g80_overlay;
-   need(x.verdict==='MATCH'&&num(x.amount)&&Number.isSafeInteger(x.amount)&&x.amount>=o.amount*100000000&&['KOSPI','KOSDAQ'].includes(x.market)&&typeof x.name==='string'&&num(x.ema)&&x.ema>0&&num(x.blue)&&x.blue>0&&raw?.code===x.code&&Array.isArray(raw.bars)&&g80MatchingBars(raw,o.day,x.close,raw.bars).length===11&&raw.bars[10].green===x.ema&&raw.bars[10].blue===x.blue&&w03MetricsValid(x.metrics,o.day)&&Math.abs(x.metrics.gap-Math.abs(x.blue/raw.bars[10].legacy-1)*100)<1e-7&&(x.name_asof===undefined||dayOK(x.name_asof)));
-   rows.push({code:x.code,name:x.name||x.code,day:o.day,close:x.close,amount:x.amount,sources:['w03'],signals:[],extras:{},ema:x.ema,blue:x.blue,overlay:raw,nameAsOf:x.name_asof,w03:x.metrics});
-  }
-  need(wanted.size===0);
+/** Read the precomputed W03 day once. No online historical calculation or fallback. */
+export function decodeW03Snapshot(v:any,o:UnionOptions){
+ need(v?.storage==='TURSO'&&v.status==='READY'&&typeof v.proof==='string'&&w03Sha(v.proof));
+ const p=validateW03Stored(v.snapshot,o.day),items=p.items.filter(x=>x.amount>=o.amount*100000000);
+ const audit:W03Audit={observed:p.observed,eligible:p.eligible,seeds:items.length,unknown:new Set(),rejected:new Set(),eligibleAnchors:new Map(p.eligible_anchors),proof:p.overlay_sha256,historyProof:p.input_sha256};
+ const rows:UnionRow[]=[];
+ for(const x of items){
+  if(x.verdict==='UNKNOWN'){audit.unknown.add(x.code);continue}
+  if(x.verdict==='NO_MATCH'){audit.rejected.add(x.code);continue}
+  need(w03MetricsValid(x.metrics,o.day));
+  rows.push({code:x.code,name:x.name||x.code,day:o.day,close:x.close,amount:x.amount,sources:['w03'],signals:[],extras:{},ema:x.ema,blue:x.blue,overlay:x.g80_overlay,w03:x.metrics});
  }
  need(rows.length+audit.unknown.size+audit.rejected.size===audit.seeds);
  return {rows,audit};
+}
+export async function fetchW03(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
+ progress('W03 저장된 연구 결과 조회');
+ const r=await fetch(api+'/api/research/w03-snapshot?'+new URLSearchParams({day:o.day}),{credentials:'include',cache:'no-store',signal});
+ if(r.status===409)throw Error('W03 · 해당일 사전 계산 결과 미수집');
+ if(!r.ok)throw Error('W03 저장 원장 조회 실패 · HTTP '+r.status);
+ return decodeW03Snapshot(await r.json(),o);
 }

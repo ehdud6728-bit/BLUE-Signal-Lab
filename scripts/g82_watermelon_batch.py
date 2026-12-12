@@ -54,7 +54,7 @@ def process_day(day,root,cache,mode,provided=None):
     years=','.join(str(y) for y in range(2024,int(day[:4])+1))
     out=folder/'snapshot.json'
     run([sys.executable,'scripts/market_scan_r11.py','--date',day,'--years',years,'--local-data-dir',str(cache),'--reuse-target-eod-dir',str(eod),'--daily-provider','auto','--watermelon-only-out',str(out)])
-    run(['node','tools/turso/watermelon-research-import.mjs','--mode='+mode,'--file='+str(out)])
+    run(['node','--experimental-strip-types','tools/turso/watermelon-research-import.mjs','--mode='+mode,'--file='+str(out),'--w03-file='+str(folder/'w03-input.json')])
     p=json.loads(out.read_text());a=p['audit']
     overlay=json.loads((folder/'overlay.json').read_text())
     excluded=a['observed']-a['eligible']
