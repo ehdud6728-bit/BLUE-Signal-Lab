@@ -58,7 +58,7 @@ export async function readW03(c:Client,p:URLSearchParams,today:string){
   }
   need(await sha(JSON.stringify(r.rows.map(x=>[String(x.code),String(x.row_sha256)])))===a.proof,'SEED_DIGEST');
   need(JSON.stringify(await receipt(c,day))===JSON.stringify(a),'SEED_CHANGED');
-  return {...identity,status:'READY',phase:'seed',eligible_codes:r.rows.map(x=>String(x.code)),items:seeds};
+  return {...identity,status:'READY',phase:'seed',eligible_anchors:r.rows.map(x=>[String(x.code),Number(x.close)]),items:seeds};
  }
  need(q.proof===a.proof,'SOURCE_CHANGED');
  const codes=q.requested.map(x=>x.code),rows=await c.execute({sql:currentSql+' AND o.code IN ('+codes.map(()=>'?').join(',')+') ORDER BY o.code',args:[day,...codes]});
