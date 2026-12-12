@@ -1,3 +1,4 @@
+import {CLOUD_LOOKBACK,buildCloudPoints,type CloudBar} from '../../web/src/cloud-sequence.ts';
 /** Read-only, audited KRX daily candles from Turso. Never synthesize signals. */
 import {createClient} from '@libsql/client/web';
 import {decodePairs,type PriceCompareRow} from './price-compare.ts';
@@ -372,5 +373,51 @@ export async function tursoDiscoveryChart(env:TursoConfig,p:URLSearchParams,toda
   return {status:'READY',storage:'TURSO',code,day,baseline,basis:'AUDITED_STORED_EOD_DISPLAY_ONLY',truncatedAtGap,
     chart:{asof:day,bars,price_adjusted:false,corporate_action_status:'UNVERIFIED_DISPLAY_ONLY'},
     message:'정밀분석 기록 없이 저장된 확정 일봉 '+bars.length+'개를 표시합니다. 거래일 연속성·기업행위 독립 검증 전이며, 미계산 지표 및 과거 성과는 생성하지 않습니다.'};
+ },factory);
+}
+
+
+/** G145: on-demand, bounded history of only selected event candidates.
+ * No write or future-day data; no assumptions about missing exchange sessions.
+ */
+export async function tursoCloudSequence(env:TursoConfig,p:URLSearchParams,today:string,factory?:ClientFactory){
+ const day=p.get('day')??'',raw=p.get('pairs')??'';
+ if(!validDay(day)||day>today||raw.length>1100||[...p.keys()].some(k=>!['day','pairs'].includes(k))||['day','pairs'].some(k=>p.getAll(k).length!==1))throw new InvalidEodQuery();
+ const pairs=raw.split(',').map(v=>v.split(':'));
+ if(!pairs.length||pairs.length>40||pairs.some(v=>v.length!==2||! /^[0-9A-Z]{6}$/.test(v[0])||! /^[1-9]\d{0,11}$/.test(v[1])||!Number.isSafeInteger(Number(v[1])))||new Set(pairs.map(v=>v[0])).size!==pairs.length)throw new InvalidEodQuery();
+ return withTurso(env,async c=>{
+  const audit=async()=>c.execute({sql:`SELECT trade_day,row_count,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day<=? AND row_count>=1700 ORDER BY trade_day DESC LIMIT ${CLOUD_LOOKBACK}`,args:[day]});
+  const a=await audit();
+  const absent=()=>({status:'NOT_AVAILABLE',storage:'TURSO',day,reason:'CLOUD_HISTORY_NOT_VERIFIED',items:[]});
+  if(a.rows.length!==CLOUD_LOOKBACK||a.rows[0]?.trade_day!==day)return absent();
+  const days=a.rows.map(v=>String(v.trade_day)).reverse();
+  if(days.some((d,i)=>!validDay(d)||d>day||(i>0&&d<=days[i-1]))||a.rows.some(v=>!Number.isSafeInteger(Number(v.row_count))||Number(v.row_count)<1700||Number(v.row_count)>10000||! /^[a-f0-9]{64}$/.test(String(v.day_sha256))))throw Error('G145_AUDIT_CONFLICT');
+  const snapshot=JSON.stringify(a.rows.map(v=>[v.trade_day,Number(v.row_count),v.day_sha256]));
+  const proof=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(snapshot))),v=>v.toString(16).padStart(2,'0')).join('');
+  const codes=pairs.map(v=>v[0]);
+  const history=await c.execute({sql:`SELECT trade_day,code,market,open,high,low,close FROM blue_eod_daily_v1 WHERE trade_day IN (${days.map(()=>'?').join(',')}) AND code IN (${codes.map(()=>'?').join(',')}) ORDER BY code,trade_day LIMIT ${CLOUD_LOOKBACK*40+1}`,args:[...days,...codes]});
+  if(history.rows.length>CLOUD_LOOKBACK*codes.length)throw Error('G145_HISTORY_COUNT');
+  const by=new Map<string,typeof history.rows>();
+  const dates=new Set(days),wanted=new Set(codes);
+  for(const x of history.rows){
+   const code=String(x.code),d=String(x.trade_day);
+   if(!wanted.has(code)||!dates.has(d))throw Error('G145_HISTORY_SCOPE');
+   const list=by.get(code)??[];
+   if(list.length&&String(list.at(-1)!.trade_day)>=d)throw Error('G145_HISTORY_DUPLICATE');
+   list.push(x);by.set(code,list);
+  }
+  const items=pairs.map(([code,close])=>{
+   const baseline=Number(close),rows=by.get(code)??[];
+   const missing={code,baseline,points:null};
+   if(rows.length!==CLOUD_LOOKBACK||rows.some((x,i)=>String(x.trade_day)!==days[i]))return missing;
+   if(Number(rows.at(-1)!.close)!==baseline)return missing;
+   const market=rows[0].market;
+   if(!['KOSPI','KOSDAQ'].includes(String(market))||rows.some(x=>x.market!==market))return missing;
+   const bars:CloudBar[]=rows.map(x=>({t:String(x.trade_day),o:Number(x.open),h:Number(x.high),l:Number(x.low),c:Number(x.close)}));
+   if(bars.some(b=>![b.o,b.h,b.l,b.c].every(Number.isSafeInteger)))return missing;
+   return {code,baseline,points:buildCloudPoints(bars)};
+  });
+  if(JSON.stringify((await audit()).rows.map(v=>[v.trade_day,Number(v.row_count),v.day_sha256]))!==snapshot)throw Error('G145_AUDIT_CHANGED');
+  return {status:'READY',storage:'TURSO',basis:'G145_STORED_SESSIONS_CLOUD_9_26_52_SHIFT25',day,proof,items};
  },factory);
 }
