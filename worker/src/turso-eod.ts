@@ -335,3 +335,42 @@ export async function tursoRhythmPath(env:TursoConfig,p:URLSearchParams,today:st
    ...(structure?{scope:'structure'}:{}),truncated:rows.length===cap+1,basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR',bars};
  },factory);
 }
+
+
+/** G144: display-only exact discovery-day OHLCV. No research record is required.
+ * Audit dates are stored sessions, not proof of a continuous exchange calendar.
+ * Never fill missing bars, synthesize indicators or use future dates.
+ */
+export async function tursoDiscoveryChart(env:TursoConfig,p:URLSearchParams,today:string,factory?:ClientFactory){
+ const code=p.get('code')??'',day=p.get('day')??'',baseline=Number(p.get('close'));
+ if(!/^[0-9A-Z]{6}$/.test(code)||!validDay(day)||day>today||
+    !Number.isSafeInteger(baseline)||baseline<=0||
+    [...p.keys()].some(k=>!['code','day','close'].includes(k))||
+    ['code','day','close'].some(k=>p.getAll(k).length!==1))throw new InvalidEodQuery();
+ return withTurso(env,async client=>{
+  const result=await client.execute({sql:`SELECT a.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close,e.volume
+   FROM (SELECT trade_day FROM blue_eod_ingest_audit_v1
+         WHERE trade_day<=? AND row_count>=1700 ORDER BY trade_day DESC LIMIT 250) a
+   LEFT JOIN blue_eod_daily_v1 e ON e.trade_day=a.trade_day AND e.code=?
+   ORDER BY a.trade_day DESC`,args:[day,code]});
+  const rows=result.rows;
+  const missing=()=>({status:'NOT_AVAILABLE',storage:'TURSO',code,day,reason:'DISCOVERY_OHLC_NOT_VERIFIED',message:'선택일 확정 일봉을 확인하지 못했습니다.'});
+  if(!rows.length||rows[0].day!==day||rows[0].code!==code)return missing();
+  if(rows.length>250||rows.some((x,i)=>!validDay(String(x.day))||String(x.day)>day||(i>0&&String(rows[i-1].day)<=String(x.day))))throw Error('G144_DATE_CONFLICT');
+  if(Number(rows[0].close)!==baseline)throw Error('G144_DISCOVERY_PRICE_CONFLICT');
+  const market=String(rows[0].market);
+  if(!['KOSPI','KOSDAQ'].includes(market))return missing();
+  const bars=[];
+  let truncatedAtGap=false;
+  for(const x of rows){
+   if(x.code!==code||x.market!==market){truncatedAtGap=true;break;}
+   const o=Number(x.open),h=Number(x.high),l=Number(x.low),c=Number(x.close),v=Number(x.volume);
+   if(![o,h,l,c].every(n=>Number.isSafeInteger(n)&&n>0)||h<Math.max(o,l,c)||l>Math.min(o,h,c)||x.volume==null||!Number.isSafeInteger(v)||v<0)throw Error('G144_OHLCV_CONFLICT');
+   bars.push({t:String(x.day),o,h,l,c,v,r:null,rs:null,sk:null,sd:null,m:null,ms:null,env20:null,env40:null,bb40:null});
+  }
+  bars.reverse();
+  return {status:'READY',storage:'TURSO',code,day,baseline,basis:'AUDITED_STORED_EOD_DISPLAY_ONLY',truncatedAtGap,
+    chart:{asof:day,bars,price_adjusted:false,corporate_action_status:'UNVERIFIED_DISPLAY_ONLY'},
+    message:'정밀분석 기록 없이 저장된 확정 일봉 '+bars.length+'개를 표시합니다. 거래일 연속성·기업행위 독립 검증 전이며, 미계산 지표 및 과거 성과는 생성하지 않습니다.'};
+ },factory);
+}
