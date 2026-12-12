@@ -1,7 +1,7 @@
 import {g80MatchingBars} from './g80-mini-overlay.ts';
 import {w03Matches,type W03Metrics,type W03Preset} from './w03-research.ts';
 import type {UnionOptions,UnionRow} from './search-union.ts';
-export type W03Audit={observed:number;eligible:number;seeds:number;unknown:Set<string>;rejected:Set<string>;eligibleCodes:Set<string>;proof:string;historyProof:string|null};
+export type W03Audit={observed:number;eligible:number;seeds:number;unknown:Set<string>;rejected:Set<string>;eligibleAnchors:Map<string,number>;proof:string;historyProof:string|null};
 const validCode=(x:unknown):x is string=>typeof x==='string'&&/^[0-9A-Z]{6}$/.test(x);
 const sha=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const num=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
@@ -18,7 +18,7 @@ export function w03MetricsValid(m:any,day:string):m is W03Metrics{
 export function w03Filter(row:UnionRow,preset:'all'|W03Preset,audit:W03Audit|null):boolean|null{
  if(preset==='all')return true;
  if(row.w03)return w03Matches(row.w03,preset);
- if(!audit||audit.unknown.has(row.code)||!audit.eligibleCodes.has(row.code))return null;
+ if(!audit||audit.unknown.has(row.code)||audit.eligibleAnchors.get(row.code)!==row.close)return null;
  return false;
 }
 export async function fetchW03(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
@@ -31,12 +31,12 @@ export async function fetchW03(api:string,o:UnionOptions,signal:AbortSignal,prog
  progress('W03 두 점선 수렴 후보 확인');
  const s=await read(params);
  const identity=(v:any)=>v?.storage==='TURSO'&&v.basis==='G147_W03_CAUSAL_V1'&&v.status==='READY'&&v.day===o.day&&v.min_amount_eok===o.amount&&sha(v.overlay_sha256)&&count(v.observed)&&v.observed>=1700&&count(v.eligible)&&v.eligible<=v.observed&&Array.isArray(v.items);
- need(identity(s)&&s.phase==='seed'&&Array.isArray(s.eligible_codes)&&s.eligible_codes.length===s.eligible&&s.eligible_codes.every((v:unknown,i:number)=>validCode(v)&&(i===0||v>s.eligible_codes[i-1])));
- const eligibleCodes=new Set<string>(s.eligible_codes);
+ need(identity(s)&&s.phase==='seed'&&Array.isArray(s.eligible_anchors)&&s.eligible_anchors.length===s.eligible&&s.eligible_anchors.every((v:any,i:number)=>Array.isArray(v)&&v.length===2&&validCode(v[0])&&num(v[1])&&Number.isSafeInteger(v[1])&&v[1]>0&&(i===0||v[0]>s.eligible_anchors[i-1][0])));
+ const eligibleAnchors=new Map<string,number>(s.eligible_anchors);
  const expected=new Map<string,number>();
- for(const x of s.items){need(x&&validCode(x.code)&&eligibleCodes.has(x.code)&&!expected.has(x.code)&&num(x.close)&&Number.isSafeInteger(x.close)&&x.close>0);expected.set(x.code,x.close);}
+ for(const x of s.items){need(x&&validCode(x.code)&&eligibleAnchors.get(x.code)===x.close&&!expected.has(x.code)&&num(x.close)&&Number.isSafeInteger(x.close)&&x.close>0);expected.set(x.code,x.close);}
  need(expected.size<=s.eligible);
- const audit:W03Audit={observed:s.observed,eligible:s.eligible,seeds:expected.size,unknown:new Set(),rejected:new Set(),eligibleCodes,proof:s.overlay_sha256,historyProof:null};
+ const audit:W03Audit={observed:s.observed,eligible:s.eligible,seeds:expected.size,unknown:new Set(),rejected:new Set(),eligibleAnchors,proof:s.overlay_sha256,historyProof:null};
  const pairs=[...expected.entries()],rows:UnionRow[]=[];
  for(let i=0;i<pairs.length;i+=8){
   if(signal.aborted)throw Error('조회 취소');
