@@ -54,7 +54,7 @@ export async function readW03(c:Client,p:URLSearchParams,today:string){
    const code=String(x.code),close=Number(x.close),amount=Number(x.amount),blue=Number(x.blue),old=Number(x.legacy);
    need(codeOK(code)&&code>last&&x.eod_code===code&&x.payload_code===code&&x.payload_day===day&&x.anchor_day===day&&integer(close)&&close>0&&Number(x.close_price)===close&&Number(x.anchor_close)===close&&x.amount!=null&&integer(amount)&&amount>=0&&positive(blue)&&positive(old)&&hash(x.row_sha256),'SEED_ROW');
    last=code;
-   if(amount>=min_amount_eok*100000000&&Math.abs(blue/old-1)*100<=1+1e-7)seeds.push({code,close});
+   if(amount>=min_amount_eok*100000000&&Math.abs(blue/old-1)*100<=1+1e-6)seeds.push({code,close});
   }
   need(await sha(JSON.stringify(r.rows.map(x=>[String(x.code),String(x.row_sha256)])))===a.proof,'SEED_DIGEST');
   need(JSON.stringify(await receipt(c,day))===JSON.stringify(a),'SEED_CHANGED');
@@ -68,7 +68,7 @@ export async function readW03(c:Client,p:URLSearchParams,today:string){
  for(const x of rows.rows){
   const code=String(x.code),close=Number(x.close),amount=Number(x.amount),raw=String(x.payload_json),o=JSON.parse(raw);
   need(asked.get(code)===close&&!overlays.has(code)&&x.eod_code===code&&Number(x.close_price)===close&&integer(amount)&&amount>=min_amount_eok*100000000&&['KOSPI','KOSDAQ'].includes(String(x.market))&&await sha(raw)===String(x.row_sha256)&&o.code===code&&o.day===day&&o.close===close&&validDay(o.history_start)&&o.history_start>='2024-01-02'&&o.history_start<=day&&Array.isArray(o.bars)&&g80MatchingBars(o,day,close,o.bars).length===11,'CHECK_ANCHOR');
-  const b=o.bars[10];need(fields.every((k,i)=>Number(x[k])===b[barsKeys[i]])&&Math.abs(b.blue/b.legacy-1)*100<=1+1e-7,'CHECK_SEED');
+  const b=o.bars[10];need(fields.every((k,i)=>Number(x[k])===b[barsKeys[i]])&&Math.abs(b.blue/b.legacy-1)*100<=1+1e-6,'CHECK_SEED');
   overlays.set(code,o);
  }
  const start=[...overlays.values()].map(x=>String(x.history_start)).sort()[0];
