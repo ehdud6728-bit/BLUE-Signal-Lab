@@ -132,3 +132,8 @@ test('G141 union card extras retain original signals evidence and amount, no inv
  assert.equal(x.traded_amount_krw,123456789);assert.equal(x.rsi,undefined);assert.equal(x.g80_overlay_v1,undefined);
  const t={...urow(1,'technical'),extras:{rsi:55}};assert.equal(unionCardExtras(t).rsi,55);
 });
+
+test('G142 filter labels identify blue line and rotation, preserve original selection controls',()=>{
+ const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ assert.ok(main.includes('파란점선 조건'));assert.ok(main.includes('파란점선 기타 조건'));assert.ok(main.includes('순환매 후보 유형'));assert.ok(main.includes("onClick={()=>changeWatermelon(v)}"));assert.ok(main.includes("onClick={()=>changeRotation(v)}"));assert.ok(main.includes("v!=='off'&&!rotationReady"));
+});
