@@ -1,3 +1,5 @@
+import {W03_PRESETS,type W03Preset} from './w03-research';
+import {w03Filter} from './w03-source';
 import {SEQUENCE_PRESETS,type SequenceMode} from './cloud-sequence';
 import {fetchSequenceEvidence,sequenceDecision} from './cloud-sequence-filter';
 import {G135_GROUPS,g135Matches,type ComboMode} from './g135-combo-filter';
@@ -25,6 +27,8 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
  const [ind,setInd]=useState<IndicatorEvidence>(emptyIndicators),[indLoading,setIndLoading]=useState(false);
  const [rot,setRot]=useState<RotationSnapshot|null>(null),[tomato,setTomato]=useState<Map<string,UnionRow>|null>(null),[tomatoLoading,setTomatoLoading]=useState(false);
  const [combo,setCombo]=useState<ComboMode>('all');
+ const [w03Preset,setW03Preset]=useState<'all'|W03Preset>(kinds.length===1&&kinds[0]==='w03'?'base':'all');
+ const w03Audit=result?.w03Audit??null;
  const [sequence,setSequence]=useState<SequenceMode>('all');
  const [seqRead,setSeqRead]=useState<{source:NonNullable<typeof result>;mode:SequenceMode;status:'loading'|'ready'|'failed';done:number;total:number;evidence:Awaited<ReturnType<typeof fetchSequenceEvidence>>|null}|null>(null);
  const [seqRetry,setSeqRetry]=useState(0);
@@ -67,16 +71,16 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   }).catch(()=>{}).finally(()=>{if(!ctrl.signal.aborted)setTomatoLoading(false)});
   return ()=>ctrl.abort();
  },[api,result,query,filters.floor,filters.threshold===null]);
- const filterKey=JSON.stringify([filters,combo,sequence]);
+ const filterKey=JSON.stringify([filters,combo,sequence,w03Preset]);
  const classified=useMemo(()=>{
   const yes:UnionRow[]=[],unknown:UnionRow[]=[];let no=0;
   for(const row of result?.rows??[]){
-   const decision=triGroup([filterUnionRow(row,filters,ind,rot,tomato),g135Matches(row,combo),sequenceDecision(row,sequence,sequenceEvidence)],'all');
+   const decision=triGroup([filterUnionRow(row,filters,ind,rot,tomato),g135Matches(row,combo),sequenceDecision(row,sequence,sequenceEvidence),w03Filter(row,w03Preset,w03Audit)],'all');
    if(decision===false){no++;continue}
    (decision===true?yes:unknown).push(withUnionEvidence(row,ind,tomato,rot));
   }
   return {yes,unknown,no};
- },[result,filterKey,ind,rot,tomato,sequenceEvidence]);
+ },[result,filterKey,ind,rot,tomato,sequenceEvidence,w03Audit]);
  const filtered=useMemo(()=>{
   const q=nameQuery.trim().toLowerCase(),a=(showUnknown?classified.unknown:classified.yes).filter(r=>!q||r.code.includes(q.toUpperCase())||r.name.toLowerCase().includes(q));
   const ratio=(r:UnionRow)=>{const v=r.extras.amount_ratio20;return v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null};
@@ -101,7 +105,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   {busy&&<p role="status">{progress} · 모든 페이지 확인 후 결과 표시</p>}
   {error&&<p role="alert">{error} · 일부 검색 결과를 전체 결과로 표시하지 않습니다.</p>}
   {commonFilters}
-  <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'&&sequence==='all'?'조건 없음':((combo!=='all'?1:0)+(sequence!=='all'?1:0))+'개 적용'}</span></summary>
+  <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'&&sequence==='all'&&w03Preset==='all'?'조건 없음':((combo!=='all'?1:0)+(sequence!=='all'?1:0)+(w03Preset!=='all'?1:0))+'개 적용'}</span></summary>
    <div className="g139-filter-body">
     <strong>파란점선·수박 발생 조합 (G135)</strong>
     <div className="g142-chip-grid"><button type="button" className={combo==='all'?'active':''} aria-pressed={combo==='all'} onClick={()=>setCombo('all')}>조건 없음</button>{G135_GROUPS.map(x=><button key={x.id} type="button" className={combo===x.id?'active':''} aria-pressed={combo===x.id} onClick={()=>setCombo(x.id)}>{x.label}</button>)}</div>
@@ -117,10 +121,19 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
      {SEQUENCE_PRESETS.filter(x=>x.id===sequence).map(x=><div key={x.id} className="g140-union-summary"><strong>G131 과거 성과표 참고 · D+20</strong><small>완료 {x.n.toLocaleString()}건 · 평균 {x.mean.toFixed(2)}% · 중앙 {x.median.toFixed(2)}% · 양수 {x.positive.toFixed(2)}%</small><small>+20% 도달 {x.hit20.toFixed(2)}% · 2026년 평균 {x.y2026.toFixed(2)}%</small><small>이전 연구의 유사 조건 통계이며 G145 운영 판정과 전수 일치 검증 전입니다.</small></div>)}
     </>}
     <details className="g142-help"><summary>구름대 판정식 및 한계 ⓘ</summary><small>일목 9/26/52, +25봉 이동. 선행: 1~20개 저장 거래일 전에 종가가 구름 상단 이하에서 초과하고 당일까지 계속 상단 초과. 동시: 당일 최초 상향 교차와 선택한 G111 상단 빨강 신규 발생 또는 파란점선 당일 돌파가 함께 발생. G80 보관 11봉과 OHLC 일치 확인, 98봉 필요. 거래일 달력·수정주가·기업행위 독립 검증 전. G131 원본 실행 코드 확보 전이므로 기존 성과를 그대로 재현했다고 보지 않습니다. 모두 탐색용이며 매수 추천 아님.</small></details>
+    <hr className="g139-filter-divider"/>
+    <strong>두 점선 수렴 연구 (G147 / W03)</strong>
+    {!kinds.includes('w03')?<small>상단 검색 유형에서 ‘두 점선 수렴 연구’를 선택하면 기존 후보와 독립적으로 조회한 뒤 이 필터를 사용할 수 있습니다.</small>:<>
+     <div className="g142-chip-grid"><button type="button" className={w03Preset==='all'?'active':''} aria-pressed={w03Preset==='all'} onClick={()=>setW03Preset('all')}>조건 없음 · 선택 유형 전체</button>{W03_PRESETS.map(x=><button type="button" key={x.id} className={w03Preset===x.id?'active':''} aria-pressed={w03Preset===x.id} onClick={()=>setW03Preset(x.id)}>{x.label}</button>)}</div>
+     {W03_PRESETS.filter(x=>x.id===w03Preset).map(x=><div key={x.id} className="g140-union-summary"><strong>G103/G146 과거 W03 참고 성과</strong><small>{x.n}건 · 양수 순수익 {x.win.toFixed(2)}% · 평균 {x.mean.toFixed(2)}% · 중앙 {x.median.toFixed(2)}%</small><small>엄격 G106 눌림목 충족 0/{x.n}건. 매수 추천이나 원래 목표 패턴의 성과가 아닙니다.</small></div>)}
+     {w03Audit&&<div className="g140-union-summary"><strong>W03 관찰 원장</strong><small>G80 적격 {w03Audit.eligible.toLocaleString()} / 관측 {w03Audit.observed.toLocaleString()} · 수렴 선별 {w03Audit.seeds} · W03 일치 {result?.counts.w03??0} · 불일치 {w03Audit.rejected.size} · 이력 미판정 {w03Audit.unknown.size}</small><small>G80 미적격 {w03Audit.observed-w03Audit.eligible}건은 W03 미판정. 이력 미판정 후보를 일치 종목에 포함하지 않습니다.</small></div>}
+     <details className="g142-help"><summary>정확한 조건 및 연구 한계 ⓘ</summary><small>W03 신규/기존 점선별 225봉 준비, 상향 돌파 앵커 간 40봉, 20봉 이내 최초 엄격 지지, 발견일 저가&gt;EMA112·종가&gt;해당 점선. 두 점선 이격 1% 이하, 당일 대금/직전 20봉 평균 1 이상. 저점 대비 상승률은 발견일 포함 61봉, 15% 이상 30% 미만. 가격·기간 비율은 국소 3/3 확정 피벗의 조정/상승 0.8~1.2. 관측 조정 저점은 확정 피벗이 아닙니다. G80 시작일부터 확정 일봉 이력과 선의 일치를 확인하며 미수집·불일치는 미판정. 미래 40봉 조건 없음. 과거 550종목의 동일 표본 재현이며 수정주가·기업행위·독립 거래일 달력·OOS·운영 데이터 전수 일치 미검증. 기존 10% 익절/5% 손절/20거래일/비용 0.25%p 성과는 참고만 합니다.</small></details>
+    </>}
+
    </div>
   </details>
   {result&&<>
-   <div className="g140-union-summary"><strong>{classified.yes.length.toLocaleString()}종목 일치 / {result.rows.length.toLocaleString()}종목</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]?.toLocaleString()}건</span>)}</div><small>전 시장 기술지표: {indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
+   <div className="g140-union-summary"><strong>{classified.yes.length.toLocaleString()}종목 일치 / {result.rows.length.toLocaleString()}종목</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수{w03Audit?' · W03 원천 이력 미판정 '+w03Audit.unknown.size+'건 별도':''}</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]?.toLocaleString()}건</span>)}</div><small>전 시장 기술지표: {indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
    <div className="gc-quick-actions"><button type="button" className={!showUnknown?'active':''} onClick={()=>setShowUnknown(false)}>조건 일치</button><button type="button" className={showUnknown?'active':''} onClick={()=>setShowUnknown(true)}>미판정 {classified.unknown.length}건</button></div>
    <div className="r15125-result-tools"><label className="result-quick-search"><input type="search" placeholder="전체 결과에서 종목명·코드 찾기" value={nameQuery} onChange={e=>setNameQuery(e.target.value)}/></label><label className="r15125-result-sort"><span>전체 결과 정렬</span><select value={sort} onChange={e=>setSort(e.target.value)}><option value="amount">거래대금순</option><option value="surge">20일 평균 대비 거래대금 증가율순</option><option value="decline">20일 평균 대비 거래대금 감소율순</option><option value="name">종목명순</option></select></label></div>
    {total===0&&<p>{showUnknown?'미판정 종목 없음':'선택 조건에 확인된 일치 종목 없음'}</p>}
