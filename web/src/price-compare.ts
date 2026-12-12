@@ -1,3 +1,4 @@
+import type {MiniChartContext} from './mini-chart-context';
 import type {MiniPath,LatestPlot,RepeatMiniPath} from './observed-candles';
 import type {RhythmBar} from './rhythm-observation.mjs';
 export type AuditedRhythmPath={basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR';asof:string;truncated:boolean;bars:RhythmBar[]};
@@ -12,6 +13,7 @@ export type PriceCompare = {
  low_coverage_to?:string|null;low_complete?:boolean;low_coverage_from?:string|null;
  rhythm_path?:AuditedRhythmPath|null;
  mini_path?:MiniPath|null;
+ chart_context_v1?:MiniChartContext|null;
  repeat_mini_path?:RepeatMiniPath|null;
  latest_plot?:LatestPlot|null;
  quote_status?:string|null;quote_checked_at?:string|null;quote_error?:string|null;
@@ -82,6 +84,7 @@ async function fetchComparedTursoInternal(items:{code:string;day:string}[],signa
   const batch=unique.slice(i,i+8), keys=new Set(batch.map(comparisonKey));
   const url=new URL(API+'/api/eod/prices/compare');
   url.searchParams.set('items',batch.map(comparisonKey).join(','));
+  url.searchParams.set('include_chart_context','1');
   if(includeRhythm)url.searchParams.set('include_rhythm','1');
   if(includeRepeats)url.searchParams.set('include_repeats','1');
   let turso:Record<string,PriceCompare>|null=null;
