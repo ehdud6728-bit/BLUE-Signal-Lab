@@ -1,4 +1,5 @@
-import {decodeIndicators,emptyIndicators,filterUnionRow,withUnionEvidence,type CommonFilters,type IndicatorEvidence} from './union-common-filters';
+import {G135_GROUPS,g135Matches,type ComboMode} from './g135-combo-filter';
+import {decodeIndicators,emptyIndicators,filterUnionRow,withUnionEvidence,triGroup,type CommonFilters,type IndicatorEvidence} from './union-common-filters';
 import {rotationSnapshot,type RotationSnapshot,type RotationMeta} from './rotation-search';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {fetchUnion,SEARCH_LABELS,type SearchKind,type UnionOptions,type UnionRow} from './search-union';
@@ -21,6 +22,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
  },[api,query]);
  const [ind,setInd]=useState<IndicatorEvidence>(emptyIndicators),[indLoading,setIndLoading]=useState(false);
  const [rot,setRot]=useState<RotationSnapshot|null>(null),[tomato,setTomato]=useState<Map<string,UnionRow>|null>(null),[tomatoLoading,setTomatoLoading]=useState(false);
+ const [combo,setCombo]=useState<ComboMode>('all');
  const [nameQuery,setNameQuery]=useState(''),[sort,setSort]=useState('amount'),[showUnknown,setShowUnknown]=useState(false);
  useEffect(()=>{
   setRot(null);onRotationMeta(null);
@@ -43,11 +45,11 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   }).catch(()=>{}).finally(()=>{if(!ctrl.signal.aborted)setTomatoLoading(false)});
   return ()=>ctrl.abort();
  },[api,result,query,filters.floor,filters.threshold===null]);
- const filterKey=JSON.stringify(filters);
+ const filterKey=JSON.stringify([filters,combo]);
  const classified=useMemo(()=>{
   const yes:UnionRow[]=[],unknown:UnionRow[]=[];let no=0;
   for(const row of result?.rows??[]){
-   const decision=filterUnionRow(row,filters,ind,rot,tomato);
+   const decision=triGroup([filterUnionRow(row,filters,ind,rot,tomato),g135Matches(row,combo)],'all');
    if(decision===false){no++;continue}
    (decision===true?yes:unknown).push(withUnionEvidence(row,ind,tomato,rot));
   }
@@ -77,6 +79,13 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   {busy&&<p role="status">{progress} · 모든 페이지 확인 후 결과 표시</p>}
   {error&&<p role="alert">{error} · 일부 검색 결과를 전체 결과로 표시하지 않습니다.</p>}
   {commonFilters}
+  <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'?'조건 없음':G135_GROUPS.find(x=>x.id===combo)?.label}</span></summary>
+   <div className="g139-filter-body">
+    <div className="g142-chip-grid"><button type="button" className={combo==='all'?'active':''} aria-pressed={combo==='all'} onClick={()=>setCombo('all')}>조건 없음</button>{G135_GROUPS.map(x=><button key={x.id} type="button" className={combo===x.id?'active':''} aria-pressed={combo===x.id} onClick={()=>setCombo(x.id)}>{x.label}</button>)}</div>
+    {combo!=='all'&&G135_GROUPS.filter(x=>x.id===combo).map(x=><div key={x.id} className="g140-union-summary"><strong>G135 과거 관측 · D+20</strong><small>완료 {x.n.toLocaleString()}건 · 평균 {x.mean.toFixed(2)}% · 중앙 {x.median.toFixed(2)}%</small><small>기간 중 +20% 도달 {x.hit20.toFixed(2)}% · -10% 도달 {x.down10.toFixed(2)}%</small></div>)}
+    <details className="g142-help"><summary>연구 근거 및 한계 ⓘ</summary><small>G135: 550종목, 2024-01-02~2026-12-02 자료, 다음 거래일 시가 기준 D+20 종가, 비용 미반영. 중첩 관측 포함, 별도 미사용 기간 검증 전. 모든 집단 중앙 수익률 음수. 상단 수박은 상단 녹색 또는 상단 빨간색의 신규 발생이며 하단 빨강은 파란점선 돌파와 중복됩니다. 원형 공식 미확정. 현재 선택 검색 결과 내 교집합이며, 보관 G80 11봉이 없으면 미판정. 연구 원본과 운영 데이터의 완전한 수치 일치 미검증. 매수 추천 아님.</small></details>
+   </div>
+  </details>
   {result&&<>
    <div className="g140-union-summary"><strong>{classified.yes.length.toLocaleString()}종목 일치 / {result.rows.length.toLocaleString()}종목</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]?.toLocaleString()}건</span>)}</div><small>전 시장 기술지표: {indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
    <div className="gc-quick-actions"><button type="button" className={!showUnknown?'active':''} onClick={()=>setShowUnknown(false)}>조건 일치</button><button type="button" className={showUnknown?'active':''} onClick={()=>setShowUnknown(true)}>미판정 {classified.unknown.length}건</button></div>
