@@ -43,7 +43,7 @@ export async function buildW03Snapshot(c,input,overlay,snapshot){
  const v={version:W03_SNAPSHOT_VERSION,day:d,observed:a.observed,eligible:a.eligible,overlay_sha256:sha(JSON.stringify(records.map(x=>[x.code,x.hash]))),source_day_sha256:a.source_day_sha256,source_sha256_by_year:a.source_sha256_by_year,input_sha256:sha(JSON.stringify(input)),eligible_anchors:overlay.rows.map(o=>[o.code,o.close]),items};
  return validateW03Stored(v,d);
 }
-export async function saveW03Snapshot(c,v,mode){
+export async function saveW03Snapshot(c,v,mode,requireStoredScope=false){
  validateW03Stored(v,v.day);ok(['dry_run','apply'].includes(mode),'MODE');
  const payload=JSON.stringify(v),digest=sha(payload),counts={MATCH:0,NO_MATCH:0,UNKNOWN:0};
  for(const x of v.items)counts[x.verdict]++;
@@ -51,10 +51,11 @@ export async function saveW03Snapshot(c,v,mode){
  const info={day:v.day,observed:v.observed,eligible:v.eligible,seeds:v.items.length,counts,sha:digest};
  // Unknown candidates are preserved, not silently called no-match. Reject all-unknown publications.
  ok(!v.items.length||counts.MATCH+counts.NO_MATCH>0,'ALL_UNKNOWN');
- if(mode==='dry_run')return {status:'G150_DRY_RUN_VERIFIED',...info};
+ if(mode==='dry_run'&&!requireStoredScope)return {status:'G150_DRY_RUN_VERIFIED',...info};
  const a=await c.execute({sql:'SELECT a.overlay_sha256,a.source_day_sha256,a.observed,a.row_count,e.day_sha256,e.row_count AS eod_count FROM blue_g80_overlay_audit_v1 a JOIN blue_eod_ingest_audit_v1 e ON e.trade_day=a.trade_day WHERE a.trade_day=?',args:[v.day]});
  const x=a.rows[0];
  ok(a.rows.length===1&&x.overlay_sha256===v.overlay_sha256&&x.source_day_sha256===v.source_day_sha256&&x.day_sha256===v.source_day_sha256&&Number(x.observed)===v.observed&&Number(x.eod_count)===v.observed&&Number(x.row_count)===v.eligible,'PUBLISHED_G80_SCOPE');
+ if(mode==='dry_run')return {status:'G150_DRY_RUN_VERIFIED',...info};
  await c.execute('CREATE TABLE IF NOT EXISTS blue_w03_snapshot_v1 (trade_day TEXT PRIMARY KEY,payload_json TEXT NOT NULL,payload_sha256 TEXT NOT NULL,captured_at_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)');
  await c.execute({sql:'INSERT INTO blue_w03_snapshot_v1(trade_day,payload_json,payload_sha256) VALUES(?,?,?) ON CONFLICT(trade_day) DO NOTHING',args:[v.day,payload,digest]});
  const read=await c.execute({sql:'SELECT payload_json,payload_sha256 FROM blue_w03_snapshot_v1 WHERE trade_day=?',args:[v.day]});
