@@ -1,12 +1,15 @@
+import {fetchW03,type W03Audit} from './w03-source.ts';
+import type {W03Metrics} from './w03-research.ts';
 import {g80MatchingBars,g80Prior} from './g80-mini-overlay.ts';
 /** G140: collect complete, immutable same-day source pages before OR/union. */
 import {responseMatchesSearchScope} from './search-date-scope.ts';
 import {watermelonFlags,watermelonObservation,WATERMELON_COLORS,WATERMELON_STATES,type WatermelonColor,type WatermelonState,type WatermelonPoint} from './watermelon-state.ts';
-export const SEARCH_KINDS=['technical','blue','watermelon','ema112'] as const;
+export const CORE_SEARCH_KINDS=['technical','blue','watermelon','ema112'] as const;
+export const SEARCH_KINDS=[...CORE_SEARCH_KINDS,'w03'] as const;
 export type SearchKind=typeof SEARCH_KINDS[number];
-export const SEARCH_LABELS:Record<SearchKind,string>={technical:'기존 기술 검색',blue:'파란점선',watermelon:'수박지표',ema112:'EMA112 근접'};
+export const SEARCH_LABELS:Record<SearchKind,string>={technical:'기존 기술 검색',blue:'파란점선',watermelon:'수박지표',ema112:'EMA112 근접',w03:'두 점선 수렴 연구'};
 export type UnionOptions={day:string;amount:number;kinds:SearchKind[];signals:string[];logic:string;emaRange:string;rising:boolean;blueState:WatermelonState;waterColor:WatermelonColor;waterState:WatermelonState;patternFloor?:number;evidenceOnly?:boolean};
-export type UnionRow={code:string;name:string;day:string;close:number;amount:number|null;sources:SearchKind[];signals:string[];extras:Record<string,unknown>;ema?:number;blue?:number;gap?:number;overlay?:unknown;nameAsOf?:string};
+export type UnionRow={code:string;name:string;day:string;close:number;amount:number|null;sources:SearchKind[];signals:string[];extras:Record<string,unknown>;ema?:number;blue?:number;gap?:number;overlay?:unknown;nameAsOf?:string;w03?:W03Metrics};
 type SourcePage={total:number;proof:string;observed:number;eligible:number|null;items:UnionRow[]};
 type ReadPage=(kind:SearchKind,page:number,signal:AbortSignal)=>Promise<SourcePage>;
 export const BATCH=100;
@@ -21,12 +24,13 @@ export function toggleKind(old:SearchKind[],k:SearchKind):SearchKind[]{
 export function validateOptions(o:UnionOptions){
  check(/^20\d{2}-\d{2}-\d{2}$/.test(o.day)&&Number.isFinite(Date.parse(o.day))&&new Date(o.day).toISOString().slice(0,10)===o.day,'기준일 오류');
  check(Number.isSafeInteger(o.amount)&&o.amount>=0&&o.amount<=50000,'거래대금은 0~50,000억원 정수');
- check(o.kinds.length>=1&&o.kinds.length<=4&&new Set(o.kinds).size===o.kinds.length&&o.kinds.every(k=>SEARCH_KINDS.includes(k)),'검색 유형 오류');
+ check(o.kinds.length>=1&&o.kinds.length<=SEARCH_KINDS.length&&new Set(o.kinds).size===o.kinds.length&&o.kinds.every(k=>SEARCH_KINDS.includes(k)),'검색 유형 오류');
  check(o.patternFloor===undefined||[3,4,5,6,7,8,10,15,20,30].includes(o.patternFloor),'표본 조건 오류');
  check(!o.evidenceOnly||o.kinds.length===1&&o.kinds[0]==='technical'&&o.signals.length===0,'근거 조회 범위 오류');
  check(['5','10','15','20','10-20','30'].includes(o.emaRange)&&WATERMELON_STATES.includes(o.blueState)&&WATERMELON_COLORS.includes(o.waterColor)&&WATERMELON_STATES.includes(o.waterState)&&['any','all'].includes(o.logic),'검색 조건 오류');
 }
 export function unionRequest(o:UnionOptions,k:SearchKind,page:number){
+ if(k==='w03')throw Error('W03 uses a complete seed/check read, not a single API page');
  const p=new URLSearchParams({page:String(page),limit:String(BATCH),min_amount_eok:String(o.amount)});
  if(k==='technical'){p.set('mode','single');p.set('date',o.day);p.set('signals',o.signals.join(','));p.set('logic',o.logic);p.set('sort','recent');p.set('basic','1');p.set('union_proof','1');p.set('g79_overlay',o.evidenceOnly?'0':'1');if(o.patternFloor!==undefined)p.set('min_pattern_n',String(o.patternFloor));return '/api/research/search?'+p;}
  p.set('day',o.day);
@@ -34,6 +38,7 @@ export function unionRequest(o:UnionOptions,k:SearchKind,page:number){
  p.set('color',k==='blue'?'lower_red':o.waterColor);p.set('state',k==='blue'?o.blueState:o.waterState);return '/api/research/watermelon-state?'+p;
 }
 export function decodeUnionPage(v:any,o:UnionOptions,k:SearchKind,page:number):SourcePage{
+ if(k==='w03')throw Error('W03 response must use its dedicated verified reader');
  const invalid=SEARCH_LABELS[k]+' 응답 범위/데이터 검증 실패';
  check(v&&v.storage==='TURSO'&&v.page===page&&v.limit===BATCH&&count(v.total)&&Array.isArray(v.items)&&v.items.length===Math.min(BATCH,Math.max(0,v.total-(page-1)*BATCH)),invalid);
  const technical=k==='technical';
@@ -98,12 +103,13 @@ export function mergeUnion(groups:UnionRow[][]):UnionRow[]{
   if(!old){map.set(r.code,{...r,sources:[...r.sources]});continue}
   check(old.day===r.day&&old.close===r.close&&(old.amount===null||r.amount===null||old.amount===r.amount)&&(old.ema===undefined||r.ema===undefined||old.ema===r.ema)&&(old.blue===undefined||r.blue===undefined||old.blue===r.blue)&&!r.sources.some(k=>old.sources.includes(k)),'동일 종목의 기준일·종가·거래대금·지표 또는 출처 불일치: '+r.code);
   const technical=r.sources.includes('technical');
-  map.set(r.code,{...old,name:old.name===old.code?r.name:old.name,amount:old.amount??r.amount,ema:old.ema??r.ema,blue:old.blue??r.blue,gap:old.gap??r.gap,overlay:old.overlay??r.overlay,nameAsOf:old.name===old.code?r.nameAsOf:old.nameAsOf,sources:SEARCH_KINDS.filter(k=>old.sources.includes(k)||r.sources.includes(k)),signals:technical?r.signals:old.signals,extras:technical?r.extras:old.extras});
+  map.set(r.code,{...old,name:old.name===old.code?r.name:old.name,amount:old.amount??r.amount,ema:old.ema??r.ema,blue:old.blue??r.blue,gap:old.gap??r.gap,w03:old.w03??r.w03,overlay:old.overlay??r.overlay,nameAsOf:old.name===old.code?r.nameAsOf:old.nameAsOf,sources:SEARCH_KINDS.filter(k=>old.sources.includes(k)||r.sources.includes(k)),signals:technical?r.signals:old.signals,extras:technical?r.extras:old.extras});
  }
  return [...map.values()].sort((a,b)=>(b.amount??-1)-(a.amount??-1)||a.code.localeCompare(b.code));
 }
 export function unionCardExtras(r:UnionRow):Record<string,unknown>{
  const extras={...r.extras};
+ if(r.w03)extras.g147_w03_observation=r.w03;
  if(r.amount!==null)extras.traded_amount_krw=r.amount;
  if(r.overlay){const prior=g80Prior(r.overlay,r.day,r.close,extras.observed_discovery_candles_v1);if(prior.length===11&&g80MatchingBars(r.overlay,r.day,r.close,prior).length===11){extras.g80_overlay_v1=r.overlay;extras.g80_overlay_status='READY';extras.observed_discovery_candles_v1=prior;}}
  return extras;
@@ -136,10 +142,18 @@ export async function collectUnion(o:UnionOptions,read:ReadPage,signal:AbortSign
  return {rows:mergeUnion(groups),counts,proofs};
 }
 export async function fetchUnion(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
- return collectUnion(o,async(k,page,s)=>{
+ let w03:Awaited<ReturnType<typeof fetchW03>>|null=null;
+ const result=await collectUnion(o,async(k,page,s)=>{
+  if(k==='w03'){
+   if(!w03)w03=await fetchW03(api,o,s,progress);
+   const {rows,audit}=w03;
+   return {total:rows.length,proof:audit.proof,observed:audit.observed,eligible:audit.eligible,items:rows.slice((page-1)*BATCH,page*BATCH)};
+  }
   const r=await fetch(api+unionRequest(o,k,page),{credentials:'include',cache:'no-store',signal:s});
   if(r.status===409)throw Error(SEARCH_LABELS[k]+' · 해당일 미수집/검증 불완전');
   if(!r.ok)throw Error(SEARCH_LABELS[k]+' HTTP '+r.status);
   return decodeUnionPage(await r.json(),o,k,page);
  },signal,progress);
+ const w03Audit:W03Audit|null=(w03 as Awaited<ReturnType<typeof fetchW03>>|null)?.audit??null;
+ return {...result,w03Audit};
 }

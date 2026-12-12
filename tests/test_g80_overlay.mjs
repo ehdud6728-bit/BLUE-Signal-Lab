@@ -298,3 +298,66 @@ test('G145 source integration is opt-in, full-result before paging, and identity
  assert.ok(union.includes('seqRead?.source===result&&seqRead?.mode===sequence'));
  assert.ok(union.includes("setWaterColor('upper_red')"));
 });
+
+
+import {w03Lines,w03Evaluate,w03Matches,W03_PRESETS} from '../web/src/w03-research.ts';
+import {w03Filter,w03MetricsValid} from '../web/src/w03-source.ts';
+import {readW03,w03Query} from '../worker/src/turso-w03.ts';
+const g147Day=i=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10);
+const g147Bar=(i,c=100)=>({t:g147Day(i),o:c,h:c+1,l:c-1,c,v:100,amount:100});
+test('G147 causal W03 first support, strict gate consumption and frozen feature boundaries',()=>{
+ const bars=Array.from({length:227},(_,i)=>g147Bar(i,99));
+ bars[224]={...g147Bar(224,110),o:99,l:99};bars[225]={...g147Bar(225,112),l:105};bars[226]={...g147Bar(226,108),l:99,amount:200};
+ const line={blue:bars.map(()=>100),old:bars.map(()=>100),green:bars.map(()=>90)};
+ const m=w03Evaluate(bars,line);
+ assert.deepEqual(m.lanes,['new','old']);assert.equal(m.anchorNew,bars[224].t);assert.equal(m.relativeAmount,2);assert.equal(m.gap,0);assert.ok(w03Matches(m,'base'));
+ assert.equal(w03Matches({...m,rise61:15},'lowrise'),true);assert.equal(w03Matches({...m,rise61:30},'lowrise'),false);
+ assert.equal(w03Matches({...m,priceRatio:.8,timeRatio:1.2},'symmetry'),true);assert.equal(w03Matches({...m,priceRatio:1.20001,timeRatio:1},'symmetry'),false);
+ assert.equal(w03Matches({...m,priceRatio:null},'price'),false);
+ bars[225]={...bars[225],l:99};line.green[225]=100;
+ assert.deepEqual(w03Evaluate(bars,line).lanes,[]);
+ assert.ok(W03_PRESETS.every(x=>x.n>0));
+ const stable=Array.from({length:225},(_,i)=>g147Bar(i));
+ const stableLines=w03Lines(stable);assert.equal(stableLines.blue.at(-1),100);assert.equal(stableLines.old.at(-1),100);assert.equal(stableLines.green.at(-1),100);
+ const invalid=stable.slice();invalid[40]={...g147Bar(40,150)};assert.equal(w03Lines(invalid),null);
+});
+test('G147 W03 common filter preserves true/false/unknown and merge evidence',()=>{
+ const r=urow(1,'blue'),m={lanes:['new'],anchorNew:'2026-12-09',anchorOld:null,gap:.5,relativeAmount:1.5,rise61:20,timeRatio:1,priceRatio:1,shape:'NOT_STRICT'};
+ assert.equal(w03MetricsValid(m,r.day),true);assert.equal(w03MetricsValid({...m,anchorNew:r.day},r.day),false);
+ const a={observed:1700,eligible:1,seeds:1,unknown:new Set(),rejected:new Set(),eligibleAnchors:new Map([[r.code,r.close]]),proof:'a'.repeat(64),historyProof:null};
+ assert.equal(w03Filter(r,'all',null),true);assert.equal(w03Filter(r,'base',null),null);assert.equal(w03Filter(r,'base',a),false);
+ a.unknown.add(r.code);assert.equal(w03Filter(r,'base',a),null);
+ a.unknown.clear();assert.equal(w03Filter({...r,close:r.close+1},'base',a),null);
+ const merged=mergeUnion([[r],[{...r,sources:['w03'],w03:m}]]);assert.equal(merged.length,1);assert.deepEqual(merged[0].sources,['blue','w03']);assert.equal(w03Filter(merged[0],'lowrise',a),true);
+ assert.equal(unionCardExtras(merged[0]).g147_w03_observation,m);
+});
+test('G147 W03 authenticated reader uses full audited history and distinguishes missing from nonmatch',async()=>{
+ const bars=Array.from({length:225},(_,i)=>g147Bar(i)),day=bars.at(-1).t,code='000001',source='a'.repeat(64),lines=w03Lines(bars);
+ const overlay={code,day,history_start:bars[0].t,close:100,candidate:false,bars:bars.slice(-11).map((b,i)=>({...b,blue:lines.blue[214+i],legacy:lines.old[214+i],green:lines.green[214+i],active:false,ripe:false,short:false,narrow:false,doji:false,quiet:false}))};
+ const raw=JSON.stringify(overlay),h=g143Hash('sha256').update(raw).digest('hex'),proof=g143Hash('sha256').update(JSON.stringify([[code,h]])).digest('hex');
+ const current={code,close_price:100,row_sha256:h,payload_json:raw,eod_code:code,name:'test',market:'KOSDAQ',open:100,high:101,low:99,close:100,volume:100,amount:100,payload_code:code,payload_day:day,anchor_day:day,anchor_close:100,blue:100,legacy:100};
+ const audit={row_count:1,observed:1700,overlay_sha256:proof,source_day_sha256:source};
+ const history=bars.map(b=>({code,market:'KOSDAQ',trade_day:b.t,open:b.o,high:b.h,low:b.l,close:b.c,volume:b.v,amount:b.amount}));
+ const client=(bad='')=>({execute:async q=>{
+  const sql=typeof q==='string'?q:q.sql;
+  if(sql.includes('sqlite_master'))return {rows:sql.includes('blue_symbol_directory_v1')?[]:[{},{}]};
+  if(sql.includes('AS actual'))return {rows:[{trade_day:day,row_count:1,candidate_count:0,observed:1700,source_day_sha256:source,version:'G80_OVERLAY_V1',eod_count:1700,day_sha256:source,actual:1,hits:0}]};
+  if(sql.includes('SELECT row_count,observed,overlay_sha256'))return {rows:[audit]};
+  if(sql.includes('COUNT(*) AS n FROM blue_eod_daily_v1'))return {rows:[{n:1700}]};
+  if(sql.includes('blue_g80_overlay_v1 o LEFT JOIN'))return {rows:[current]};
+  if(sql.includes('SELECT trade_day,row_count,day_sha256'))return {rows:bars.map(b=>({trade_day:b.t,row_count:1700,day_sha256:source}))};
+  if(sql.includes('SELECT code,market,trade_day'))return {rows:bad==='missing'?history.slice(1):history};
+  throw Error('unexpected '+sql);
+ },close(){}});
+ const seed=await readW03(client(),new URLSearchParams({day,phase:'seed',min_amount_eok:'0'}),day);assert.deepEqual(seed.items,[{code,close:100}]);assert.deepEqual(seed.eligible_anchors,[[code,100]]);
+ const p=new URLSearchParams({day,phase:'check',min_amount_eok:'0',proof,pairs:code+':100'});
+ assert.equal((await readW03(client(),p,day)).items[0].verdict,'NO_MATCH');
+ assert.equal((await readW03(client('missing'),p,day)).items[0].verdict,'UNKNOWN');
+ await assert.rejects(readW03(client(),new URLSearchParams({...Object.fromEntries(p),proof:'b'.repeat(64)}),day));
+ assert.throws(()=>w03Query(new URLSearchParams({...Object.fromEntries(p),pairs:code+':100,'+code+':100'}),day));
+ const url='https://blue-signal-lab.ehdud6728.workers.dev/api/research/w03';assert.equal(g143Allowed(new Request(url)),true);assert.equal(g143Allowed(new Request(url,{method:'POST'})),false);
+});
+test('G147 research filter applies before paging and existing four-type query is opt-in',()=>{
+ const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(main.includes('CORE_SEARCH_KINDS.every'));assert.ok(main.includes('w03Card(r)'));assert.ok(union.indexOf('w03Filter(row,w03Preset,w03Audit)')<union.indexOf('filtered.slice('));assert.ok(union.includes('엄격 G106 눌림목 충족 0/'));
+});

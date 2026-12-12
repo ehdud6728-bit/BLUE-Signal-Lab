@@ -1,3 +1,4 @@
+import {InvalidW03Query,tursoW03} from './turso-w03.ts';
 import {InvalidUnionIndicatorsQuery,tursoUnionIndicators} from './turso-union-indicators.ts';
 import {G80Missing} from './g80-overlay.ts';
 import {InvalidEma112Query,tursoEma112} from './turso-ema112.ts';
@@ -298,6 +299,13 @@ export default {
       // Basket discovery dates stay in the browser. Read only Turso's
       // independently audited later candles; if unavailable, the client may
       // explicitly use its existing Access-protected D1 comparison endpoint.
+      if(p==='/api/research/w03'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoW03(env,u.searchParams,todayKST()));}
+        catch(e){if(e instanceof InvalidW03Query)return respond({error:e.message},400);
+          if(e instanceof G80Missing)return respond({error:e.message},409);
+          return respond({error:'W03_RESEARCH_UNAVAILABLE'},503);}
+      }
       if(p==='/api/eod/cloud-sequence'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
         try{return respond(await tursoCloudSequence(env,u.searchParams,todayKST()));}

@@ -1,3 +1,4 @@
+import {w03MetricsValid} from './w03-source';
 import LineRoleSummary from './LineRoleSummary';
 import {responseMatchesSearchScope,provisionalMatchesDay,showConfirmedFallback,provisionalSearchSummary} from './search-date-scope';
 import QuickSearchDate from './QuickSearchDate';
@@ -14,7 +15,7 @@ import StockCardClassification from './StockCardClassification';
 import RotationSearchCard from './RotationSearchCard';
 import {BLUE_STATE_MODES,BLUE_STATE_LABELS,type BlueStateMode} from './blue-state-filter';
 import UnionResearch from './UnionResearch';
-import {SEARCH_KINDS,SEARCH_LABELS,toggleKind,unionCardExtras,type SearchKind,type UnionRow} from './search-union';
+import {CORE_SEARCH_KINDS,SEARCH_KINDS,SEARCH_LABELS,toggleKind,unionCardExtras,type SearchKind,type UnionRow} from './search-union';
 import {ROTATION_FILTERS,ROTATION_LABELS,type RotationFilter,type RotationMeta} from './rotation-search';
 import SearchMarketStrength, {useSearchMarketStrength} from './SearchMarketStrength';
 import MovingAverageSummary from './MovingAverageSummary';
@@ -166,7 +167,7 @@ function App(){
   const [searchKinds,setSearchKinds]=useState<SearchKind[]>(['technical']);
   const searchKind=searchKinds[0];
   const multiSearch=searchKinds.length>1;
-  const searchKindRef=useRef<'technical'|'ema112'|'watermelon'|'blue'|'union'>('technical');
+  const searchKindRef=useRef<SearchKind|'union'>('technical');
   const [researchRun,setResearchRun]=useState(0);
   const independentAvailable=storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso';
   const independentMode=independentAvailable&&(multiSearch||searchKind!=='technical');
@@ -1139,7 +1140,8 @@ function App(){
   },[selected]);
 
   const unionTags=(r:Signal)=>r.unionSources?.map(k=><span className="tag g141-source-tag" key={'source:'+k}>{SEARCH_LABELS[k]}</span>);
-  const unionValues=(r:Signal)=>r.unionSources&&<small className="g141-union-values">{r.unionEma===undefined?'':' · EMA112 '+money(r.unionEma)}{r.unionGap===undefined?'':' ('+r.unionGap.toFixed(2)+'%)'}{r.unionBlue===undefined?'':' · 파란점선 '+money(r.unionBlue)}</small>;
+  const w03Card=(r:Signal)=>{const x=r.extras?.g147_w03_observation;if(!r.unionSources?.includes('w03')||!w03MetricsValid(x,r.day))return null;return <small className="g141-union-values">W03 {x.lanes.map(v=>v==='new'?'신규선':'기존선').join('·')} 첫 지지 · 이격 {x.gap.toFixed(2)}% · 대금 {x.relativeAmount.toFixed(2)}배 · 61봉 저점 대비 {x.rise61.toFixed(2)}% · {x.shape==='STRICT'?'G106 엄격 형태 충족':x.shape==='OLD_ONLY'?'신규선 형태 별도 미판정':'G106 엄격 형태 미충족'}</small>};
+  const unionValues=(r:Signal)=>r.unionSources&&<><small className="g141-union-values">{r.unionEma===undefined?'':' · EMA112 '+money(r.unionEma)}{r.unionGap===undefined?'':' ('+r.unionGap.toFixed(2)+'%)'}{r.unionBlue===undefined?'':' · 파란점선 '+money(r.unionBlue)}</small>{w03Card(r)}</>;
   const renderStockResults=(cardRows:Signal[],union=false)=><>
           <div className="desktop-results blue-desktop-results" aria-label="PC 종목 검색 결과">
             {cardRows.length?cardRows.map((r,i)=><article key={`${r.code}-${r.day}-${i}`} className={'clickable'+stockHighlight(r)}>
@@ -1373,8 +1375,8 @@ function App(){
             <button type="button" onClick={()=>setSearchSource('daily')}>전체 종목 보기</button>
           </div>}
         {activeView==='research'&&independentAvailable&&<div className="g139-search-kinds" role="group" aria-label="검색 유형">
-          <button type="button" className={'g140-all '+(searchKinds.length===4?'active':'')} aria-pressed={searchKinds.length===4} disabled={busy||requestBusy} onClick={()=>chooseSearchKinds(searchKinds.length===4?['technical']:[...SEARCH_KINDS])}>전체 통합 검색 {searchKinds.length===4?'✓':''}</button>
-          {SEARCH_KINDS.map(k=><button key={k} type="button" className={searchKinds.includes(k)?'active':''} aria-pressed={searchKinds.includes(k)} disabled={busy||requestBusy} onClick={()=>chooseSearchKind(k)}>{searchKinds.includes(k)?'✓ ':''}{SEARCH_LABELS[k]}</button>)}
+          <button type="button" className={'g140-all '+(CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))?'active':'')} aria-pressed={CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))} disabled={busy||requestBusy} onClick={()=>chooseSearchKinds(CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))?(searchKinds.includes('w03')?['w03']:['technical']):[...CORE_SEARCH_KINDS,...(searchKinds.includes('w03')?['w03' as const]:[])])}>기본 4개 통합 검색 {CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))?'✓':''}</button>
+          {SEARCH_KINDS.map(k=><button key={k} type="button" className={(k==='w03'?'g140-all ':'')+(searchKinds.includes(k)?'active':'')} aria-pressed={searchKinds.includes(k)} disabled={busy||requestBusy} onClick={()=>chooseSearchKind(k)}>{searchKinds.includes(k)?'✓ ':''}{SEARCH_LABELS[k]}{k==='w03'?' · W03 관찰':''}</button>)}
         </div>}
         <div className="filter-body" id="filter-body">
           {activeView==='research'&&storageMode==='turso'&&searchSource==='patterns'&&
@@ -1480,7 +1482,7 @@ function App(){
 
 
         {independentMode?<section className="panel result g139-result" ref={resultRef} id="results-panel">
-          <div className="result-heading"><h2><BarChart3 size={18}/> {multiSearch?'통합':searchKind==='ema112'?'EMA112 근접':searchKind==='blue'?'파란점선':'수박지표'} 검색</h2><span className="eod-pill">EOD</span></div>
+          <div className="result-heading"><h2><BarChart3 size={18}/> {multiSearch?'통합':SEARCH_LABELS[searchKind]} 검색</h2><span className="eod-pill">EOD</span></div>
           <p className="r1599-active-filters">{date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 복수 선택 시 각 검색의 전체 결과를 OR로 결합하고 종목코드 중복을 제거합니다. 공통 필터는 중복 제거 후 전체 결과에 적용합니다. 미판정과 불충족은 구분하며 AI 추천은 단일 기술 검색에서 사용합니다.</p></details>
           {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,date,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta}/>}
