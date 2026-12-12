@@ -49,7 +49,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   for(const row of result?.rows??[]){
    const decision=filterUnionRow(row,filters,ind,rot,tomato);
    if(decision===false){no++;continue}
-   (decision===true?yes:unknown).push(withUnionEvidence(row,ind,tomato));
+   (decision===true?yes:unknown).push(withUnionEvidence(row,ind,tomato,rot));
   }
   return {yes,unknown,no};
  },[result,filterKey,ind,rot,tomato]);
@@ -64,7 +64,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
  useEffect(()=>setPage(1),[filterKey,nameQuery,sort,showUnknown]);
  const visible=useMemo(()=>filtered.slice((activePage-1)*limit,activePage*limit),[filtered,activePage]);
  useEffect(()=>{onVisibleRows(visible);return ()=>onVisibleRows([])},[visible,onVisibleRows]);
- return <div className="g139-independent-result" aria-label="복수 유형 통합 검색">
+ return <div className="g139-independent-result" aria-label="독립 및 통합 검색">
   <details className="g139-filter-group" open><summary>선택 유형 세부 조건</summary>
    <div className="g139-filter-body gc-filter-options">
     {kinds.includes('blue')&&<label className="gc-filter-chip"><span>파란점선</span><select value={blueState} onChange={e=>{clear();setBlueState(e.target.value as WatermelonState)}}>{WATERMELON_STATES.map(v=><option key={v} value={v}>{blueLabels[v]}</option>)}</select></label>}
@@ -73,7 +73,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
    </div>
   </details>
   <small>선택 유형의 합집합(OR) → 공통 필터 → 페이지 분할</small>
-  <button type="button" className="primary search-submit" disabled={busy} onClick={run}>{busy?'조회 중…':kinds.length+'개 유형 통합 검색'}</button>
+  <button type="button" className="primary search-submit" disabled={busy} onClick={run}>{busy?'조회 중…':kinds.length===1?SEARCH_LABELS[kinds[0]]+' 검색':kinds.length+'개 유형 통합 검색'}</button>
   {busy&&<p role="status">{progress} · 모든 페이지 확인 후 결과 표시</p>}
   {error&&<p role="alert">{error} · 일부 검색 결과를 전체 결과로 표시하지 않습니다.</p>}
   {commonFilters}
