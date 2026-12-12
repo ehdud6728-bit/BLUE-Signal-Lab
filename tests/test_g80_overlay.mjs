@@ -439,7 +439,8 @@ import {buildW03Snapshot,saveW03Snapshot,seed as g150Seed} from '../tools/turso/
 import {readW03Snapshot,W03SnapshotMissing,w03SnapshotDay} from '../worker/src/turso-w03-snapshot.ts';
 import {decodeW03Snapshot} from '../web/src/w03-source.ts';
 test('G150 materialization uses complete source history even when Turso lacks earlier EOD; dry run and immutable readback',async()=>{
- const bars=Array.from({length:225},(_,i)=>g147Bar(i)),day=bars.at(-1).t,code='000001',source='a'.repeat(64),lines=w03Lines(bars);
+ const bars=Array.from({length:225},(_,i)=>g147Bar(i));bars.at(-1).l=100;
+ const code='000001',source='a'.repeat(64),lines=w03Lines(bars);
  // Use real calendar-like ordered source labels and fixed archive start.
  for(let i=0;i<bars.length;i++)bars[i].t=new Date(Date.UTC(2024,0,i+2)).toISOString().slice(0,10);
  const d=bars.at(-1).t;
@@ -455,7 +456,7 @@ test('G150 materialization uses complete source history even when Turso lacks ea
   db.prepare('INSERT INTO blue_g80_overlay_v1 VALUES(?,?,?)').run(d,code,0);
   db.prepare('INSERT INTO blue_g80_overlay_audit_v1 VALUES(?,?,?,?,?,?,?)').run(d,1,0,1700,source,digest,'G80_OVERLAY_V1');
   const put=db.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?,?,?,?)');
-  for(let i=1;i<=1700;i++)put.run(d,String(i).padStart(6,'0'),'test','KOSDAQ',100,101,99,100,100,100);
+  for(let i=1;i<=1700;i++)put.run(d,String(i).padStart(6,'0'),'test','KOSDAQ',100,101,100,100,100,100);
   const c={execute:async q=>{const sql=typeof q==='string'?q:q.sql,args=typeof q==='string'?[]:q.args||[];const st=db.prepare(sql);if(/^SELECT/i.test(sql))return {rows:st.all(...args)};st.run(...args);return {rows:[]};},close(){}};
   assert.equal(g150Seed(o),true);
   const p=await buildW03Snapshot(c,input,overlay,snapshot);assert.equal(p.items.length,1);assert.equal(p.items[0].verdict,'NO_MATCH');assert.equal(p.overlay_sha256,digest);
