@@ -125,5 +125,6 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
   missing:extended?Math.max(0,leftSlots+afterSlots+1-bars.length):useRepeat?repeated!.days.length-bars.length:Math.max(0,afterSlots-after.length),discoveryDay:discovery,extended,priceHeight,
   bodyWidth:extended||useRepeat?Math.min(9,step*.58):9,
   repeatHits:repeated?repeated.hits.flatMap((h,i)=>{const b=bars.find(v=>v.bar.t===h.day&&v.bar.c===h.price);return b?[{...h,index:i+1,x:x(b.offset),selected:h.day===discovery}]:[]}):[],
+  repeatHistory:repeated?repeated.hits.map((h,i)=>({...h,index:i+1,selected:h.day===discovery})):[],
   repeatStart:repeated?.start,repeatEnd:repeated?.end};
 }
