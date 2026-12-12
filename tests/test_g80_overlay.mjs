@@ -442,7 +442,7 @@ test('G150 materialization uses complete source history even when Turso lacks ea
  const bars=Array.from({length:225},(_,i)=>g147Bar(i));bars.at(-1).l=100;
  const code='000001',source='a'.repeat(64),lines=w03Lines(bars);
  // Use real calendar-like ordered source labels and fixed archive start.
- for(let i=0;i<bars.length;i++)bars[i].t=new Date(Date.UTC(2024,0,i+2)).toISOString().slice(0,10);
+ for(let i=0;i<bars.length;i++){bars[i].t=new Date(Date.UTC(2024,0,i+2)).toISOString().slice(0,10);bars[i].market='KOSDAQ';}
  const d=bars.at(-1).t;
  const o={code,day:d,close:100,history_start:bars[0].t,candidate:false,bars:bars.slice(-11).map((b,i)=>({t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,blue:lines.blue[214+i],green:lines.green[214+i],legacy:lines.old[214+i],active:false,ripe:false,short:false,narrow:false,doji:false,quiet:false}))};
  const a={day:d,observed:1700,eligible:1,source:'KRX_TEST',source_day_sha256:source,source_sha256_by_year:{2024:source}};
