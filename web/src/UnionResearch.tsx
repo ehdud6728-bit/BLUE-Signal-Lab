@@ -20,7 +20,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
  useEffect(()=>{
   if(!query)return;
   const ctrl=new AbortController();
-  const timer=window.setTimeout(()=>{ctrl.abort();setError('통합 검색 시간 초과 · 일부 자료를 결과로 표시하지 않습니다.');setBusy(false);setProgress('')},120000);
+  const timer=window.setTimeout(()=>{ctrl.abort();setError('통합 검색 시간 초과 · 일부 자료를 결과로 표시하지 않습니다.');setBusy(false);setProgress('')},240000);
   void fetchUnion(api,query,ctrl.signal,s=>{if(!ctrl.signal.aborted)setProgress(s)}).then(v=>{if(!ctrl.signal.aborted)setResult(v)}).catch(e=>{if(!ctrl.signal.aborted){setError(e instanceof Error?e.message:'통합 조회 실패');ctrl.abort();setBusy(false);setProgress('')}}).finally(()=>{window.clearTimeout(timer);if(!ctrl.signal.aborted){setBusy(false);setProgress('')}});
   return ()=>{window.clearTimeout(timer);ctrl.abort()};
  },[api,query]);
@@ -104,6 +104,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   <button type="button" className="primary search-submit" disabled={busy} onClick={run}>{busy?'조회 중…':kinds.length+'개 검색'}</button>
   {busy&&<p role="status">{progress} · 모든 페이지 확인 후 결과 표시</p>}
   {error&&<div className="g148-search-error" role="alert"><strong>검색을 완료하지 못했습니다.</strong><small>{error}</small><small>선택한 전체 유형의 결과가 확인되지 않았습니다. 미완료 결과는 표시하지 않습니다.</small>{kinds.includes('w03')&&<button type="button" className="filter-toggle" onClick={onExcludeW03}>W03 제외하고 검색 조건 변경</button>}<small>{kinds.includes('w03')?'제외 후 검색 버튼을 누르면 남은 유형만 새로 조회합니다.':''}</small></div>}
+  {result?.w03Failure&&<div className="g148-search-error" role="alert"><strong>W03 미완료 · 나머지 {kinds.length-1}개 유형 결과</strong><small>{result.w03Failure}</small><small>아래 종목은 확인된 유형의 결과입니다. W03는 0건으로 간주하지 않으며 전체 5개 검색 완료가 아닙니다.</small><button type="button" className="filter-toggle" disabled={busy} onClick={run}>선택한 유형 다시 검색</button></div>}
   {commonFilters}
   <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'&&sequence==='all'&&w03Preset==='all'?'조건 없음':((combo!=='all'?1:0)+(sequence!=='all'?1:0)+(w03Preset!=='all'?1:0))+'개 적용'}</span></summary>
    <div className="g139-filter-body">
@@ -126,6 +127,7 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
     {!kinds.includes('w03')?<small>상단 검색 유형에서 ‘두 점선 수렴 연구’를 선택하면 기존 후보와 독립적으로 조회한 뒤 이 필터를 사용할 수 있습니다.</small>:<>
      <div className="g142-chip-grid"><button type="button" className={w03Preset==='all'?'active':''} aria-pressed={w03Preset==='all'} onClick={()=>setW03Preset('all')}>조건 없음 · 선택 유형 전체</button>{W03_PRESETS.map(x=><button type="button" key={x.id} className={w03Preset===x.id?'active':''} aria-pressed={w03Preset===x.id} onClick={()=>setW03Preset(x.id)}>{x.label}</button>)}</div>
      {W03_PRESETS.filter(x=>x.id===w03Preset).map(x=><div key={x.id} className="g140-union-summary"><strong>G103/G146 과거 W03 참고 성과</strong><small>{x.n}건 · 양수 순수익 {x.win.toFixed(2)}% · 평균 {x.mean.toFixed(2)}% · 중앙 {x.median.toFixed(2)}%</small><small>엄격 G106 눌림목 충족 0/{x.n}건. 매수 추천이나 원래 목표 패턴의 성과가 아닙니다.</small></div>)}
+     {result?.w03Failure&&<small>W03 판정 자료가 없으므로 해당 필터는 미판정 처리됩니다.</small>}
      {w03Audit&&<div className="g140-union-summary"><strong>W03 관찰 원장</strong><small>G80 적격 {w03Audit.eligible.toLocaleString()} / 관측 {w03Audit.observed.toLocaleString()} · 수렴 선별 {w03Audit.seeds} · W03 일치 {result?.counts.w03??0} · 불일치 {w03Audit.rejected.size} · 이력 미판정 {w03Audit.unknown.size}</small><small>G80 미적격 {w03Audit.observed-w03Audit.eligible}건은 W03 미판정. 이력 미판정 후보를 일치 종목에 포함하지 않습니다.</small></div>}
      <details className="g142-help"><summary>정확한 조건 및 연구 한계 ⓘ</summary><small>W03 신규/기존 점선별 225봉 준비, 상향 돌파 앵커 간 40봉, 20봉 이내 최초 엄격 지지, 발견일 저가&gt;EMA112·종가&gt;해당 점선. 두 점선 이격 1% 이하, 당일 대금/직전 20봉 평균 1 이상. 저점 대비 상승률은 발견일 포함 61봉, 15% 이상 30% 미만. 가격·기간 비율은 국소 3/3 확정 피벗의 조정/상승 0.8~1.2. 관측 조정 저점은 확정 피벗이 아닙니다. G80 시작일부터 확정 일봉 이력과 선의 일치를 확인하며 미수집·불일치는 미판정. 미래 40봉 조건 없음. 과거 550종목의 동일 표본 재현이며 수정주가·기업행위·독립 거래일 달력·OOS·운영 데이터 전수 일치 미검증. 기존 10% 익절/5% 손절/20거래일/비용 0.25%p 성과는 참고만 합니다.</small></details>
     </>}
@@ -133,10 +135,10 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
    </div>
   </details>
   {result&&<>
-   <div className="g140-union-summary"><strong>{classified.yes.length.toLocaleString()}종목 일치 / {result.rows.length.toLocaleString()}종목</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수{w03Audit?' · W03 원천 이력 미판정 '+w03Audit.unknown.size+'건 별도':''}</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]?.toLocaleString()}건</span>)}</div><small>전 시장 기술지표: {indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
+   <div className="g140-union-summary"><strong>{result.w03Failure?'확인된 유형 · ':''}{classified.yes.length.toLocaleString()}종목 일치 / {result.rows.length.toLocaleString()}종목</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수{w03Audit?' · W03 원천 이력 미판정 '+w03Audit.unknown.size+'건 별도':''}</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]===undefined?'미완료':result.counts[k]?.toLocaleString()+'건'}</span>)}</div><small>전 시장 기술지표: {indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
    <div className="gc-quick-actions"><button type="button" className={!showUnknown?'active':''} onClick={()=>setShowUnknown(false)}>조건 일치</button><button type="button" className={showUnknown?'active':''} onClick={()=>setShowUnknown(true)}>미판정 {classified.unknown.length}건</button></div>
    <div className="r15125-result-tools"><label className="result-quick-search"><input type="search" placeholder="전체 결과에서 종목명·코드 찾기" value={nameQuery} onChange={e=>setNameQuery(e.target.value)}/></label><label className="r15125-result-sort"><span>전체 결과 정렬</span><select value={sort} onChange={e=>setSort(e.target.value)}><option value="amount">거래대금순</option><option value="surge">20일 평균 대비 거래대금 증가율순</option><option value="decline">20일 평균 대비 거래대금 감소율순</option><option value="name">종목명순</option></select></label></div>
-   {total===0&&<p>{showUnknown?'미판정 종목 없음':'선택 조건에 확인된 일치 종목 없음'}</p>}
+   {total===0&&<p>{result.w03Failure?'현재 확인된 유형에서 표시할 종목 없음 · W03 결과는 미확인':showUnknown?'미판정 종목 없음':'선택 조건에 확인된 일치 종목 없음'}</p>}
    {renderRows(visible)}
    {total>limit&&<div className="pager"><button type="button" disabled={activePage<=1} onClick={()=>setPage(activePage-1)}>이전</button><span>{activePage} / {Math.ceil(total/limit)}</span><button type="button" disabled={activePage*limit>=total} onClick={()=>setPage(activePage+1)}>다음</button></div>}
   </>}
