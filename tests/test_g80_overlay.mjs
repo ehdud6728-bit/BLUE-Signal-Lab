@@ -172,3 +172,26 @@ test('G143 common filtering occurs before page and same UI on both modes',async(
  assert.ok(main.includes('commonFilters={renderCommonFilters()}'));assert.ok(main.includes('{renderCommonFilters()}'));assert.ok(union.indexOf('filterUnionRow(row')<union.indexOf('filtered.slice('));
  assert.equal(decodeIndicators({storage:'TURSO',day:uday,status:'NOT_IMPORTED',items:[]},uday).status,'NOT_IMPORTED');
 });
+
+import {readUnionIndicators,indicatorDay} from '../worker/src/turso-union-indicators.ts';
+import {createHash as g143Hash} from 'node:crypto';
+import {allowedGatewayRequest as g143Allowed} from '../worker/src/gateway-policy.mjs';
+test('G143 indicator reader rechecks full payload, exact universe, missing audit, and GET-only gateway',async()=>{
+ const h=s=>g143Hash('sha256').update(s).digest('hex');
+ const records=Array.from({length:1700},(_,i)=>({trade_day:uday,code:String(i+1).padStart(6,'0'),market:'KOSDAQ',close_price:100+i,history_bars:260,eligibility:'ELIGIBLE',indicators:{rsi:55,rsi_signal:50},crosses:{rsi_gc:true},signal_names:[]}));
+ const raw=records.map(x=>JSON.stringify(x)),proof=h(raw.join('\n')+'\n'),audit={row_count:1700,matched_stocks:0,source_payload_sha256:proof,source_audit_sha256:'a'.repeat(64)};
+ const fixture=(bad='',missing=false)=>({execute:async q=>{
+  const sql=typeof q==='string'?q:q.sql;
+  if(sql.includes('sqlite_master'))return {rows:[{},{}]};
+  if(sql.includes('blue_indicators_audit_v1'))return {rows:missing?[]:[audit]};
+  if(sql.includes('blue_eod_ingest_audit_v1'))return {rows:[{row_count:1700}]};
+  if(sql.includes('blue_eod_daily_v1'))return {rows:records.map((r,i)=>({code:r.code,market:r.market,close:r.close_price+(bad==='price'&&i===0?1:0)}))};
+  const cursor=q.args[1];
+  return {rows:records.map((r,i)=>({code:r.code,close_price:r.close_price,record_json:bad==='hash'&&i===0?raw[i].replace('"rsi":55','"rsi":56'):raw[i],row_sha256:h(raw[i]),source_payload_sha256:proof})).filter(r=>r.code>cursor).slice(0,250)};
+ }});
+ const v=await readUnionIndicators(fixture(),uday);assert.equal(v.status,'READY');assert.equal(v.items.length,1700);assert.equal(v.items[0].crosses.rsi_gc,true);
+ await assert.rejects(readUnionIndicators(fixture('price'),uday));await assert.rejects(readUnionIndicators(fixture('hash'),uday));assert.equal((await readUnionIndicators(fixture('',true),uday)).status,'NOT_IMPORTED');
+ assert.equal(indicatorDay(new URLSearchParams('day='+uday)),uday);assert.throws(()=>indicatorDay(new URLSearchParams('day='+uday+'&extra=1')));
+ const url='https://blue-signal-lab.ehdud6728.workers.dev/api/research/union-indicators';
+ assert.equal(g143Allowed(new Request(url)),true);assert.equal(g143Allowed(new Request(url,{method:'POST'})),false);
+});
