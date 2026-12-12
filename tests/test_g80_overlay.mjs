@@ -83,7 +83,7 @@ test('G139 shared workspace preserves independent routes and legacy G79 modes',(
  assert.ok(main.includes('g139-search-kinds'));
  assert.ok(main.includes("if(searchKindRef.current!=='technical')return;"));
  assert.ok(main.includes('independentMode?<section'));
- assert.ok(main.includes("blueOnly={searchKind==='blue'}"));
+ assert.ok(main.includes("commonFilters={renderCommonFilters()}"));
  assert.ok(main.includes("['0','breakout','first_support','recross']"));
  assert.ok(main.includes('BLUE_STATE_MODES.filter'));
  for(const source of [ema,water]){
@@ -123,7 +123,7 @@ import {unionCardExtras} from '../web/src/search-union.ts';
 test('G141 shared stock renderer used for both result modes, no second simple card',()=>{
  const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
  assert.ok(main.includes('renderStockResults(visibleRows)'));assert.ok(main.includes('renderStockResults(items.map(unionCardRow),true)'));
- assert.ok(main.includes('const priceRows=multiSearch&&independentMode?unionVisible:rows'));
+ assert.ok(main.includes('const priceRows=independentMode?unionVisible:rows'));
  assert.equal((main.match(/className="stock-card" role="button"/g)||[]).length,1);
  assert.ok(union.includes('renderRows(visible)'));assert.ok(!union.includes('className="g140-union-card"'));
 });
@@ -136,4 +136,39 @@ test('G141 union card extras retain original signals evidence and amount, no inv
 test('G142 filter labels identify blue line and rotation, preserve original selection controls',()=>{
  const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8');
  assert.ok(main.includes('파란점선 조건'));assert.ok(main.includes('파란점선 기타 조건'));assert.ok(main.includes('순환매 후보 유형'));assert.ok(main.includes("onClick={()=>changeWatermelon(v)}"));assert.ok(main.includes("onClick={()=>changeRotation(v)}"));assert.ok(main.includes("v!=='off'&&!rotationReady"));
+});
+
+import {filterUnionRow,triGroup,withUnionEvidence,emptyIndicators,decodeIndicators} from '../web/src/union-common-filters.ts';
+const cf={gc:[],gcLogic:'any',tech:[],techLogic:'any',tip:false,blue:'0',rotation:'off',tomato:false,threshold:70,floor:4};
+const indicator=(r,over={})=>({code:r.code,close:r.close,eligibility:'ELIGIBLE',history:260,values:{rsi:55,rsi_signal:50,macd_12_26_9:1,macd_signal_9:2,ma20:90,ma40:95,ma60:100},crosses:{rsi_gc:true,macd_gc:false},...over});
+const ev=(r,over)=>({status:'READY',items:new Map([[r.code,indicator(r,over)]])});
+test('G143 independent stock GC, OR/AND and unknown are distinct',()=>{
+ const r=urow(9,'ema112'),f={...cf,gc:['rsi','macd']};
+ assert.equal(filterUnionRow(r,f,ev(r),null,null),true);assert.equal(filterUnionRow(r,{...f,gcLogic:'all'},ev(r),null,null),false);
+ assert.equal(filterUnionRow(r,{...cf,gc:['rsi']},emptyIndicators(),null,null),null);
+ assert.equal(filterUnionRow(r,{...cf,gc:['rsi']},ev(r,{close:101}),null,null),null);
+ assert.equal(filterUnionRow(r,{...cf,gc:['rsi']},ev(r,{eligibility:'SUSPICIOUS_GAP'}),null,null),null);
+ assert.equal(filterUnionRow({...r,extras:{rsi_gc:false}},{...cf,gc:['rsi']},ev(r),null,null),null);
+ assert.equal(triGroup([false,null],'any'),null);assert.equal(triGroup([false,null],'all'),false);
+ assert.equal(filterUnionRow(r,{...cf,tech:['inverse']},ev(r),null,null),true);
+ assert.equal(filterUnionRow(r,{...cf,tech:['ma224']},ev(r),null,null),null);
+ const enriched=withUnionEvidence(r,ev(r),null);assert.equal(enriched.extras.rsi_gc,true);assert.deepEqual(enriched.signals,[]);assert.equal(enriched.extras.diagnostic_status,undefined);
+});
+test('G143 tomato evidence and rotation require exact day/price; unknown is not no-match',()=>{
+ const r=urow(9,'blue'),t={...r,extras:{r159_pattern_n_10d:4,r159_pattern_up_10d:75}},m=new Map([[r.code,t]]);
+ assert.equal(filterUnionRow(r,{...cf,tomato:true},emptyIndicators(),null,m),true);
+ assert.equal(filterUnionRow(r,{...cf,tomato:true,floor:8},emptyIndicators(),null,m),null);
+ assert.equal(filterUnionRow(r,{...cf,tomato:true,threshold:80},emptyIndicators(),null,m),false);
+ assert.equal(filterUnionRow(r,{...cf,rotation:'leader'},emptyIndicators(),{meta:{status:'READY',day:r.day},rows:[]},null),null);
+ assert.equal(filterUnionRow(r,{...cf,rotation:'leader'},emptyIndicators(),{meta:{status:'READY',day:r.day},rows:[{code:r.code,close:r.close,role:'leader'}]},null),true);
+ assert.equal(withUnionEvidence(t,emptyIndicators(),null).extras.r159_pattern_up_10d,undefined);
+ assert.match(unionRequest({...uopt,kinds:['technical'],patternFloor:4,evidenceOnly:true},'technical',1),/min_pattern_n=4/);
+});
+test('G143 common filtering occurs before page and same UI on both modes',async()=>{
+ const all=await collectUnion(uopt,ureader(),new AbortController().signal);
+ const last=all.rows.at(-1),known=new Map([[last.code,indicator(last)]]);
+ assert.deepEqual(all.rows.filter(r=>filterUnionRow(r,{...cf,gc:['rsi']},{status:'READY',items:known},null,null)===true).map(r=>r.code),[last.code]);
+ const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(main.includes('commonFilters={renderCommonFilters()}'));assert.ok(main.includes('{renderCommonFilters()}'));assert.ok(union.indexOf('filterUnionRow(row')<union.indexOf('filtered.slice('));
+ assert.equal(decodeIndicators({storage:'TURSO',day:uday,status:'NOT_IMPORTED',items:[]},uday).status,'NOT_IMPORTED');
 });
