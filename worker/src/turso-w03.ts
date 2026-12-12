@@ -13,6 +13,13 @@ const validDay=(x:string)=>/^20\d{2}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date
 const codeOK=(x:string)=>/^[0-9A-Z]{6}$/.test(x);
 const hash=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const positive=(x:unknown)=>typeof x==='number'&&Number.isFinite(x)&&x>0;
+/** Necessary D0 gates only; deliberately wider than the line parity tolerance. */
+export function w03SeedPossible(v:{low:number;high:number;close:number;previousClose:number;blue:number;old:number;green:number;previousBlue:number;previousOld:number}){
+ const eps=(x:number,y:number)=>Math.max(1e-7,Math.abs(x)*1e-7,Math.abs(y)*1e-7);
+ const ge=(x:number,y:number)=>x>=y-eps(x,y);
+ // Keep boundary cases; exact strict inequalities are evaluated from full history.
+ return ge(v.low,v.green)&&([['blue','previousBlue'],['old','previousOld']] as const).some(([k,p])=>ge(v[k],v.low)&&ge(v.high,v[k])&&ge(v.close,v[k])&&ge(v.previousClose,v[p]));
+}
 const integer=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x);
 const need=(x:unknown,m:string)=>{if(!x)throw Error('G147_'+m)};
 const sha=async(x:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -45,10 +52,14 @@ export async function readW03(c:Client,p:URLSearchParams,today:string){
  if(q.phase==='seed'){
   // Reuse the G80 immutable all-eligible digest. Only compact fields are read here;
   // every shortlisted overlay is separately rehashed before its history is evaluated.
-  const r=await c.execute({sql:`SELECT o.code,o.close_price,o.row_sha256,e.code AS eod_code,e.close,e.amount,
+  const r=await c.execute({sql:`SELECT o.code,o.close_price,o.row_sha256,e.code AS eod_code,e.open,e.high,e.low,e.close,e.volume,e.amount,
   json_extract(o.payload_json,'$.code') AS payload_code,json_extract(o.payload_json,'$.day') AS payload_day,
   json_extract(o.payload_json,'$.bars[10].t') AS anchor_day,json_extract(o.payload_json,'$.bars[10].c') AS anchor_close,
-  json_extract(o.payload_json,'$.bars[10].blue') AS blue,json_extract(o.payload_json,'$.bars[10].legacy') AS legacy
+  json_extract(o.payload_json,'$.bars[10].blue') AS blue,json_extract(o.payload_json,'$.bars[10].legacy') AS legacy,
+  json_extract(o.payload_json,'$.bars[10].green') AS green,
+  json_extract(o.payload_json,'$.bars[10].o') AS anchor_open,json_extract(o.payload_json,'$.bars[10].h') AS anchor_high,
+  json_extract(o.payload_json,'$.bars[10].l') AS anchor_low,json_extract(o.payload_json,'$.bars[10].v') AS anchor_volume,
+  json_extract(o.payload_json,'$.bars[9].c') AS previous_close,json_extract(o.payload_json,'$.bars[9].blue') AS previous_blue,json_extract(o.payload_json,'$.bars[9].legacy') AS previous_old
   FROM blue_g80_overlay_v1 o LEFT JOIN blue_eod_daily_v1 e ON e.trade_day=o.trade_day AND e.code=o.code WHERE o.trade_day=? ORDER BY o.code LIMIT 10001`,args:[day]});
   need(r.rows.length===a.eligible,'SEED_COUNT');
   let last='';const seeds:{code:string;close:number}[]=[];
@@ -56,7 +67,11 @@ export async function readW03(c:Client,p:URLSearchParams,today:string){
    const code=String(x.code),close=Number(x.close),amount=Number(x.amount),blue=Number(x.blue),old=Number(x.legacy);
    need(codeOK(code)&&code>last&&x.eod_code===code&&x.payload_code===code&&x.payload_day===day&&x.anchor_day===day&&integer(close)&&close>0&&Number(x.close_price)===close&&Number(x.anchor_close)===close&&x.amount!=null&&integer(amount)&&amount>=0&&positive(blue)&&positive(old)&&hash(x.row_sha256),'SEED_ROW');
    last=code;
-   if(amount>=min_amount_eok*100000000&&Math.abs(blue/old-1)*100<=1+1e-6)seeds.push({code,close});
+   const gate={low:Number(x.low),high:Number(x.high),close,previousClose:Number(x.previous_close),blue,old,green:Number(x.green),previousBlue:Number(x.previous_blue),previousOld:Number(x.previous_old)};
+   // Only use the faster gate if the stored inputs are valid and the D0 OHLCV agrees with EOD.
+   // Otherwise retain the candidate for full verification rather than silently excluding it.
+   const gateReady=Object.values(gate).every(positive)&&['open','high','low','volume'].every(k=>Number(x[k])>0&&Number(x[k])===Number(x['anchor_'+k]));
+   if(amount>=min_amount_eok*100000000&&Math.abs(blue/old-1)*100<=1+1e-6&&(!gateReady||w03SeedPossible(gate)))seeds.push({code,close});
   }
   need(await sha(JSON.stringify(r.rows.map(x=>[String(x.code),String(x.row_sha256)])))===a.proof,'SEED_DIGEST');
   need(JSON.stringify(await receipt(c,day))===JSON.stringify(a),'SEED_CHANGED');
@@ -73,24 +88,31 @@ export async function readW03(c:Client,p:URLSearchParams,today:string){
   const b=o.bars[10];need(fields.every((k,i)=>Number(x[k])===b[barsKeys[i]])&&Math.abs(b.blue/b.legacy-1)*100<=1+1e-6,'CHECK_SEED');
   overlays.set(code,o);
  }
- const start=[...overlays.values()].map(x=>String(x.history_start)).sort()[0];
  const audits=()=>c.execute({sql:'SELECT trade_day,row_count,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day>=? AND trade_day<=? ORDER BY trade_day LIMIT 1001',args:['2024-01-02',day]});
  const ar=await audits(),days=ar.rows.map(x=>String(x.trade_day));
  need(days.length<=1000&&days.at(-1)===day&&ar.rows.every((x,i)=>validDay(days[i])&&(i===0||days[i]>days[i-1])&&integer(Number(x.row_count))&&Number(x.row_count)>=0&&Number(x.row_count)<=10000&&hash(x.day_sha256))&&String(ar.rows.at(-1)?.day_sha256)===a.source,'HISTORY_AUDIT');
  const auditJson=JSON.stringify(ar.rows.map(x=>[x.trade_day,Number(x.row_count),x.day_sha256]));
  const historyProof=await sha(auditJson);
  const by=new Map<string,Awaited<ReturnType<Client['execute']>>['rows']>();
- let afterCode='',afterDay='',readCount=0;
- for(;;){
-  const hist=await c.execute({sql:'SELECT code,market,trade_day,open,high,low,close,volume,amount FROM blue_eod_daily_v1 WHERE trade_day>=? AND trade_day<=? AND code IN ('+codes.map(()=>'?').join(',')+') AND (code>? OR (code=? AND trade_day>?)) ORDER BY code,trade_day LIMIT '+W03_HISTORY_PAGE,args:[start,day,...codes,afterCode,afterCode,afterDay]});
-  need(hist.rows.length<=W03_HISTORY_PAGE,'HISTORY_COUNT');
-  for(const x of hist.rows){
-   const code=String(x.code),d=String(x.trade_day),v=by.get(code)??[];
-   need(asked.has(code)&&validDay(d)&&d>=start&&d<=day&&(code>afterCode||code===afterCode&&d>afterDay)&&(!v.length||String(v.at(-1)!.trade_day)<d),'HISTORY_ROW');
-   v.push(x);by.set(code,v);afterCode=code;afterDay=d;readCount++;
-   need(readCount<=1000*codes.length,'HISTORY_COUNT');
+ // The deployed EOD primary key is (trade_day,code), not (code,trade_day).
+ // Exact audited dates + one code make indexed point lookups, not repeated market-wide range scans.
+ let readCount=0;
+ for(const code of codes){
+  const ix=days.indexOf(overlays.get(code).history_start);
+  if(ix<0)continue;
+  const wanted=days.slice(ix);
+  const v:Awaited<ReturnType<Client['execute']>>['rows']=[];
+  for(let offset=0;offset<wanted.length;offset+=W03_HISTORY_PAGE){
+   const page=wanted.slice(offset,offset+W03_HISTORY_PAGE),pageDates=new Set(page);
+   const hist=await c.execute({sql:'SELECT code,market,trade_day,open,high,low,close,volume,amount FROM blue_eod_daily_v1 WHERE trade_day IN ('+page.map(()=>'?').join(',')+') AND code=? ORDER BY trade_day LIMIT '+(W03_HISTORY_PAGE+1),args:[...page,code]});
+   need(hist.rows.length<=page.length,'HISTORY_COUNT');
+   for(const x of hist.rows){
+    const d=String(x.trade_day);
+    need(x.code===code&&pageDates.has(d)&&(!v.length||String(v.at(-1)!.trade_day)<d),'HISTORY_ROW');
+    v.push(x);readCount++;need(readCount<=1000*codes.length,'HISTORY_COUNT');
+   }
   }
-  if(hist.rows.length<W03_HISTORY_PAGE)break;
+  by.set(code,v);
  }
  const names=await fillResearchNames(c,rows.rows.map(x=>({code:String(x.code),name:String(x.name??''),market:String(x.market)})));
  const items=rows.rows.map(x=>{
