@@ -1,4 +1,5 @@
-import {g80MatchingBars} from './g80-mini-overlay';
+import {g80DisplayBars} from './g80-mini-overlay';
+import {displayComparisonLines,validatedContext} from './mini-chart-context';
 import {SearchRhythmPanel} from './RhythmObservationPanel';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {dailySupplyProfile} from './supply-profile';
@@ -16,7 +17,7 @@ type Setup={code:string;label:string;factors:string[];factor_count:number;total_
 type Stats={zone_reaction?:ZoneReactionStats;version:string;asof:string;status:string;history_start:string|null;history_end:string;method?:string;limitations?:string[];active_factors?:{code:string;label:string}[];candidate_count?:number;eligible_candidate_count?:number;baseline?:Record<string,Horizon>;sector_lag?:{status:string;reason?:string};setups:Setup[]};
 type Payload={status:string;storage?:string;basis?:string;code?:string;day?:string;baseline?:number;chart?:{bars:Bar[];asof:string;corporate_action_status?:string;price_adjusted?:boolean};stats?:Stats;message?:string};
 type LineCandidate={signal:string;price:number};
-type Props={provisionalSnapshot?:string;code:string;day:string;name:string;supplyPrice?:number|null;supplyGrade?:string;lineCandidates?:LineCandidate[];highlightThreshold?:number|null;highlightSamplesMin?:number;analysisMode?:boolean;researchBackend?:'turso'|'d1';discoveryClose?:number|null;g80?:unknown};
+type Props={provisionalSnapshot?:string;code:string;day:string;name:string;supplyPrice?:number|null;supplyGrade?:string;lineCandidates?:LineCandidate[];highlightThreshold?:number|null;highlightSamplesMin?:number;analysisMode?:boolean;researchBackend?:'turso'|'d1';discoveryClose?:number|null;g80?:unknown;chartContext?:unknown};
 
 function useChartResize(container:React.RefObject<HTMLDivElement|null>, fn:(element:HTMLDivElement)=>IChartApi, deps:unknown[]){
   useEffect(()=>{
@@ -39,7 +40,7 @@ function mk(el:HTMLDivElement,height:number){return createChart(el,{width:Math.m
   rightPriceScale:{borderColor:'#e2e9f3'},
   crosshair:{vertLine:{color:'#b1c8ed'},horzLine:{color:'#b1c8ed'}}});}
 
-function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=false,g80}:{bars:Bar[];day:string;lineCandidates?:LineCandidate[];allowLegacy:boolean;displayOnly?:boolean;g80?:unknown}){
+function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=false,g80,chartContext}:{bars:Bar[];day:string;lineCandidates?:LineCandidate[];allowLegacy:boolean;displayOnly?:boolean;g80?:unknown;chartContext?:unknown}){
   const {bars,reconstructed}=useMemo(()=>fillLegacyPriceLines(rawBars,allowLegacy),[rawBars,allowLegacy]);
   const ref=useRef<HTMLDivElement>(null);
   // Keep the important moving averages visible, but hide the far-away BLUE40
@@ -49,7 +50,13 @@ function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=fal
   const toggle=(k:keyof typeof layers)=>setLayers(v=>({...v,[k]:!v[k]}));
   const last=bars[bars.length-1];
   const volumeProfile=useMemo(()=>displayOnly?null:dailySupplyProfile(bars),[bars,displayOnly]);
-  const researchBars=useMemo(()=>g80MatchingBars(g80,day,bars.at(-1)?.c,bars),[g80,day,bars]);
+  const researchBars=useMemo(()=>{const base=bars.find(b=>b.t===day)?.c;const context=validatedContext(chartContext,day,base??0);return g80DisplayBars(g80,day,base,bars,context?.g80_windows)},[g80,day,bars,chartContext]);
+  const [viewBars,setViewBars]=useState<60|90|'all'>(90);
+  const [showB20,setShowB20]=useState(true),[showB30,setShowB30]=useState(true),[showCloud,setShowCloud]=useState(true);
+  const comparisons=useMemo(()=>displayComparisonLines(bars,bars.map(b=>b.t)),[bars]);
+  const compareByDay=useMemo(()=>new Map(comparisons.map(b=>[b.day,b])),[comparisons]);
+  const b30Agrees=!researchBars.some(b=>{const v=compareByDay.get(b.t)?.b30;return v!=null&&Math.abs(v-b.legacy)>Math.max(1e-7,Math.abs(b.legacy)*1e-9)});
+  const oldByDay=useMemo(()=>new Map(researchBars.map(b=>[b.t,b.legacy])),[researchBars]);
   const [showResearchBlue,setShowResearchBlue]=useState(true),[showResearchEma,setShowResearchEma]=useState(true);
   const hasMA112=bars.some(b=>typeof b.ma112==='number'&&Number.isFinite(b.ma112)&&b.ma112>0);
   const hasMA224=bars.some(b=>typeof b.ma224==='number'&&Number.isFinite(b.ma224)&&b.ma224>0);
@@ -85,6 +92,15 @@ function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=fal
       const line=chart.addSeries(LineSeries,{color,lineWidth:2,lineStyle:field==='blue'?2:0,priceLineVisible:false,lastValueVisible:false});
       line.setData(researchBars.map(b=>({time:time(b.t),value:b[field]})));
     }
+    const compareLine=(field:'b20'|'b30'|'upper'|'lower'|'mid',color:string,enabled:boolean)=>{
+      if(!enabled)return;
+      const points=bars.map(b=>{const p=field==='b30'?(oldByDay.get(b.t)??(b30Agrees?compareByDay.get(b.t)?.b30:null)):compareByDay.get(b.t)?.[field];return p!=null?{time:time(b.t),value:p}:{time:time(b.t)}});
+      if(!points.some(p=>'value'in p))return;
+      chart.addSeries(LineSeries,{color,lineWidth:1,lineStyle:field==='upper'||field==='lower'?0:2,priceLineVisible:false,lastValueVisible:false}).setData(points);
+    };
+    compareLine('b20','#8757c5',showB20&&!layers.bb20);
+    compareLine('b30','#e99132',showB30&&(displayOnly||!layers.bb30));
+    compareLine('upper','#58a7c1',showCloud);compareLine('lower','#58a7c1',showCloud);compareLine('mid','#458ca4',showCloud);
     if(layers.env20Lower){
       const lower=bars.filter(b=>typeof b.env20==='number'&&Number.isFinite(b.env20)&&b.env20>0)
         .map(b=>({time:time(b.t),value:b.env20!*0.8}));
@@ -93,11 +109,16 @@ function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=fal
         line.setData(lower);
       }
     }
-    chart.timeScale().fitContent();return chart;
-  },[bars,day,volumeProfile,lineCandidates,layers.env20,layers.env20Lower,layers.env40,layers.ma112,layers.ma224,layers.bb40,layers.bb20,layers.bb20Lower,layers.bb30,layers.bb30Lower,layers.bb40Lower,layers.ma50,layers.ma60,layers.supply,layers.candidates,researchBars,showResearchBlue,showResearchEma]);
+    if(viewBars==='all'||bars.length<=viewBars)chart.timeScale().fitContent();else chart.timeScale().setVisibleLogicalRange({from:bars.length-viewBars,to:bars.length-1});
+    return chart;
+  },[bars,day,volumeProfile,lineCandidates,layers.env20,layers.env20Lower,layers.env40,layers.ma112,layers.ma224,layers.bb40,layers.bb20,layers.bb20Lower,layers.bb30,layers.bb30Lower,layers.bb40Lower,layers.ma50,layers.ma60,layers.supply,layers.candidates,researchBars,showResearchBlue,showResearchEma,viewBars,showB20,showB30,showCloud,compareByDay,oldByDay,b30Agrees,displayOnly]);
   return <>
-    <div className="blue-chart-label">일봉 캔들 · 표시할 선 선택</div>
+    <div className="blue-chart-label">일봉 캔들 · {viewBars==='all'?'전체':Math.min(viewBars,bars.length)+'봉'} 표시</div>
+    <div className="blue-layer-tools" role="group" aria-label="표시 봉 수">{([60,90,'all'] as const).map(n=><button type="button" key={n} className={viewBars===n?'on':''} aria-pressed={viewBars===n} onClick={()=>setViewBars(n)}>{n==='all'?'전체':n+'봉'}</button>)}</div>
     <div className="blue-layer-tools" role="group" aria-label="캔들 차트 선 표시 설정">
+      <button type="button" aria-pressed={showB20&&!layers.bb20} disabled={!comparisons.some(p=>p.b20!==null)||layers.bb20} className={showB20&&!layers.bb20?'on':''} onClick={()=>setShowB20(x=>!x)}><i style={{background:'#8757c5'}}/>B20 비교</button>
+      {(displayOnly||!layers.bb30)&&<button type="button" aria-pressed={showB30} disabled={!comparisons.some(p=>p.b30!==null)&&!oldByDay.size} className={showB30?'on':''} onClick={()=>setShowB30(x=>!x)}><i style={{background:'#e99132'}}/>B30 비교</button>}
+      <button type="button" aria-pressed={showCloud} disabled={!comparisons.some(p=>p.upper!==null)} className={showCloud?'on':''} onClick={()=>setShowCloud(x=>!x)}><i style={{background:'#58a7c1'}}/>구름대 상·하단/중심</button>
       {researchBars.length>0&&<><button type="button" aria-pressed={showResearchBlue} className={showResearchBlue?'on':''} onClick={()=>setShowResearchBlue(x=>!x)}><i style={{background:'#285cc8'}}/>연구 파란점선</button><button type="button" aria-pressed={showResearchEma} className={showResearchEma?'on':''} onClick={()=>setShowResearchEma(x=>!x)}><i style={{background:'#218c65'}}/>EMA112</button></>}
       {!displayOnly&&<><button type="button" aria-pressed={layers.env20} className={layers.env20?'on':''} onClick={()=>toggle('env20')}><i style={{background:'#21a786'}}/>ENV20</button>
       <button type="button" aria-pressed={layers.env20Lower&&hasEnv20} disabled={!hasEnv20}
@@ -111,6 +132,7 @@ function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=fal
       {candidates.length>0&&<button type="button" aria-pressed={layers.candidates} className={layers.candidates?'on':''} onClick={()=>toggle('candidates')}><i style={{background:'#2262df'}}/>돌파선 후보</button>}</>}
     </div>
     <div ref={ref} className="blue-chart-canvas" aria-label="선택한 가격선이 표시된 실제 과거 캔들 차트"/>
+    <p className="blue-chart-note">B20 비교: 종가 SMA20+2σ · +26 저장봉 이동. 구름대: 9·26·52 / +25 · 저장봉 기준. 연구용 표시이며 원래 HTS 및 거래일·기업행위 독립 검증 전입니다.{!b30Agrees?' B30 비교 불일치: 검증 보관선 우선.':''}</p>
     {researchBars.length>0&&<p className="blue-chart-note">G80 연구 파란점선·EMA112: 실제 OHLC와 일치한 {researchBars.length}개 보관 봉만 표시합니다. 원형 지표 공식은 미확정입니다.</p>}
     {!displayOnly&&<><div className="blue-chart-legend" aria-label="가격선 범례 및 설명">
       <div><i style={{background:'#21a786'}}/><span><b>ENV20</b> · 최근 20거래일 종가 평균</span><strong>{fmt(last?.env20)}</strong></div>
@@ -190,7 +212,7 @@ function Evidence({stats,highlightThreshold,highlightSamplesMin}:{stats:Stats;hi
     <p className="blue-caution">이 결과는 당일 조건을 보고 과거 사례를 찾아본 탐색적 비교입니다. 여러 조합을 시험한 선택 편향, 짧은 표본, 20거래일 결과 중첩, 수정주가·거래비용 미반영으로 인해 미래 성과를 보장하지 않습니다. 업종 대장주 선행/후발 여부는 별도 업종과 과거 시계열이 확보되기 전에는 판정하지 않습니다.</p>
   </div>;
 }
-export default function StockChart({code,day,name,lineCandidates,highlightThreshold=70,highlightSamplesMin=8,analysisMode=false,researchBackend='d1',provisionalSnapshot,discoveryClose,g80}:Props){
+export default function StockChart({code,day,name,lineCandidates,highlightThreshold=70,highlightSamplesMin=8,analysisMode=false,researchBackend='d1',provisionalSnapshot,discoveryClose,g80,chartContext}:Props){
   const [data,setData]=useState<Payload|null>(null);const [error,setError]=useState('');const [loading,setLoading]=useState(true);
   const [reloadKey,setReloadKey]=useState(0);
   useEffect(()=>{
@@ -243,7 +265,7 @@ export default function StockChart({code,day,name,lineCandidates,highlightThresh
     </div>}
     {data?.status==='READY'&&data.chart&&validChartBars&&<>
       {data.message&&<p className="r15108-recovered-chart-note">{data.message}</p>}
-      <PriceChart bars={data.chart.bars} day={day} lineCandidates={displayOnly?undefined:lineCandidates} displayOnly={displayOnly} g80={g80} allowLegacy={!displayOnly&&data.chart.corporate_action_status!=='CORPORATE_ACTION_REVIEW_REQUIRED'}/>
+      <PriceChart bars={data.chart.bars} day={day} lineCandidates={displayOnly?undefined:lineCandidates} displayOnly={displayOnly} g80={g80} chartContext={chartContext} allowLegacy={!displayOnly&&data.chart.corporate_action_status!=='CORPORATE_ACTION_REVIEW_REQUIRED'}/>
       {displayOnly?<p className="blue-chart-note">정밀분석 전에는 원본 일봉·거래량과 일치한 연구선만 표시합니다.</p>:provisionalSnapshot?<p className="blue-chart-note">리듬 분석은 확정 일봉만 사용합니다. 장중 잠정 캔들은 최초 리듬 기록으로 저장하지 않습니다.</p>:<SearchRhythmPanel code={code} day={day} asof={data.chart.asof} bars={data.chart.bars} allowStructure={data.chart.price_adjusted!==true&&data.chart.corporate_action_status!=='CORPORATE_ACTION_REVIEW_REQUIRED'}/>} 
       <IndicatorChart bars={data.chart.bars} type="volume"/>
       {!displayOnly&&<><IndicatorChart bars={data.chart.bars} type="rsi"/>
