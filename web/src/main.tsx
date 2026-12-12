@@ -15,7 +15,7 @@ import StockCardClassification from './StockCardClassification';
 import RotationSearchCard from './RotationSearchCard';
 import {BLUE_STATE_MODES,BLUE_STATE_LABELS,type BlueStateMode} from './blue-state-filter';
 import UnionResearch from './UnionResearch';
-import {CORE_SEARCH_KINDS,SEARCH_KINDS,SEARCH_LABELS,toggleKind,unionCardExtras,type SearchKind,type UnionRow} from './search-union';
+import {SEARCH_KINDS,SEARCH_LABELS,toggleKind,unionCardExtras,type SearchKind,type UnionRow} from './search-union';
 import {ROTATION_FILTERS,ROTATION_LABELS,type RotationFilter,type RotationMeta} from './rotation-search';
 import SearchMarketStrength, {useSearchMarketStrength} from './SearchMarketStrength';
 import MovingAverageSummary from './MovingAverageSummary';
@@ -1375,7 +1375,8 @@ function App(){
             <button type="button" onClick={()=>setSearchSource('daily')}>전체 종목 보기</button>
           </div>}
         {activeView==='research'&&independentAvailable&&<div className="g139-search-kinds" role="group" aria-label="검색 유형">
-          <button type="button" className={'g140-all '+(CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))?'active':'')} aria-pressed={CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))} disabled={busy||requestBusy} onClick={()=>chooseSearchKinds(CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))?(searchKinds.includes('w03')?['w03']:['technical']):[...CORE_SEARCH_KINDS,...(searchKinds.includes('w03')?['w03' as const]:[])])}>기본 4개 통합 검색 {CORE_SEARCH_KINDS.every(k=>searchKinds.includes(k))?'✓':''}</button>
+          <div className="g148-kind-heading"><strong>검색 유형 선택</strong><span>{searchKinds.length}/{SEARCH_KINDS.length}개 선택</span></div>
+          <button type="button" className={'g140-all '+(searchKinds.length===SEARCH_KINDS.length?'active':'')} aria-pressed={searchKinds.length===SEARCH_KINDS.length} disabled={busy||requestBusy} onClick={()=>chooseSearchKinds(searchKinds.length===SEARCH_KINDS.length?['technical']:[...SEARCH_KINDS])}>{searchKinds.length===SEARCH_KINDS.length?'✓ 전체 선택됨':'전체 선택 (5개)'}</button>
           {SEARCH_KINDS.map(k=><button key={k} type="button" className={(k==='w03'?'g140-all ':'')+(searchKinds.includes(k)?'active':'')} aria-pressed={searchKinds.includes(k)} disabled={busy||requestBusy} onClick={()=>chooseSearchKind(k)}>{searchKinds.includes(k)?'✓ ':''}{SEARCH_LABELS[k]}{k==='w03'?' · W03 관찰':''}</button>)}
         </div>}
         <div className="filter-body" id="filter-body">
@@ -1413,7 +1414,7 @@ function App(){
               value={customAmount} onChange={e=>setCustomAmount(e.target.value)}/>}
             <small>거래대금은 검색일 확정 일봉의 실제 원화 금액입니다. 금액이 저장되지 않은 과거 기록은 기준 검색에서 제외됩니다.</small>
           </div>
-          <button className="primary search-submit" disabled={busy||requestBusy||(!independentMode&&storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{if(independentMode){setResearchRun(v=>v+1);window.setTimeout(()=>resultRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),35)}else void search(1);}}><Search size={18}/>{multiSearch?'통합 검색':independentMode?'검색':busy?'검색 중…':'종목 검색·미분석일 분석 시작'}</button>
+          <button className="primary search-submit" disabled={busy||requestBusy||(!independentMode&&storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{if(independentMode){setResearchRun(v=>v+1);window.setTimeout(()=>resultRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),35)}else void search(1);}}><Search size={18}/>{independentMode?searchKinds.length+'개 검색':busy?'검색 중…':'종목 검색·미분석일 분석 시작'}</button>
           {!independentMode&&storageMode==='turso'&&patternStatus!=='ready'&&
             <p className="small" role="status">{patternStatus==='checking'?
               'Turso 패턴 분석 연결을 확인하고 있습니다. 잠시 후 검색할 수 있습니다.':
@@ -1440,7 +1441,7 @@ function App(){
             </label>}
           </div>
           <button type="button" className="compact-run" disabled={busy||requestBusy} onClick={()=>{if(independentMode)setResearchRun(v=>v+1);else void search(1);}}>
-            <Search size={16}/>{busy?'검색 중':multiSearch?'통합 검색':'검색'}
+            <Search size={16}/>{busy?'검색 중':independentMode?searchKinds.length+'개 검색':'검색'}
           </button>
         </div>
       </aside>
@@ -1485,7 +1486,7 @@ function App(){
           <div className="result-heading"><h2><BarChart3 size={18}/> {multiSearch?'통합':SEARCH_LABELS[searchKind]} 검색</h2><span className="eod-pill">EOD</span></div>
           <p className="r1599-active-filters">{date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 복수 선택 시 각 검색의 전체 결과를 OR로 결합하고 종목코드 중복을 제거합니다. 공통 필터는 중복 제거 후 전체 결과에 적용합니다. 미판정과 불충족은 구분하며 AI 추천은 단일 기술 검색에서 사용합니다.</p></details>
-          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,date,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta}/>}
+          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,date,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta} onExcludeW03={()=>chooseSearchKinds(searchKinds.length>1?searchKinds.filter(k=>k!=='w03'):['technical'])}/>}
 
         </section>:<>
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}

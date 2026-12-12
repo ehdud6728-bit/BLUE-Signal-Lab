@@ -7,6 +7,8 @@ import {g80MatchingBars} from '../../web/src/g80-mini-overlay.ts';
 import {w03Lines,w03Evaluate,w03Matches,type W03Bar} from '../../web/src/w03-research.ts';
 type Client=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
 export const W03_BATCH=8;
+export const W03_HISTORY_PAGE=400;
+export function w03FailureCode(e:unknown){const m=e instanceof Error?e.message:'';return /^G147_(?:SCOPE|EOD_COUNT|SEED_COUNT|SEED_ROW|SEED_DIGEST|SEED_CHANGED|SOURCE_CHANGED|CHECK_COUNT|CHECK_ANCHOR|CHECK_SEED|HISTORY_AUDIT|HISTORY_COUNT|HISTORY_ROW|HISTORY_CHANGED|NOT_CONFIGURED)$/.test(m)?m:'W03_STORAGE_READ_FAILED';}
 const validDay=(x:string)=>/^20\d{2}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const codeOK=(x:string)=>/^[0-9A-Z]{6}$/.test(x);
 const hash=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -74,19 +76,29 @@ export async function readW03(c:Client,p:URLSearchParams,today:string){
  const start=[...overlays.values()].map(x=>String(x.history_start)).sort()[0];
  const audits=()=>c.execute({sql:'SELECT trade_day,row_count,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day>=? AND trade_day<=? ORDER BY trade_day LIMIT 1001',args:['2024-01-02',day]});
  const ar=await audits(),days=ar.rows.map(x=>String(x.trade_day));
- need(days.length<=1000&&days.at(-1)===day&&ar.rows.every((x,i)=>validDay(days[i])&&(i===0||days[i]>days[i-1])&&integer(Number(x.row_count))&&Number(x.row_count)>=1700&&Number(x.row_count)<=10000&&hash(x.day_sha256))&&String(ar.rows.at(-1)?.day_sha256)===a.source,'HISTORY_AUDIT');
+ need(days.length<=1000&&days.at(-1)===day&&ar.rows.every((x,i)=>validDay(days[i])&&(i===0||days[i]>days[i-1])&&integer(Number(x.row_count))&&Number(x.row_count)>=0&&Number(x.row_count)<=10000&&hash(x.day_sha256))&&String(ar.rows.at(-1)?.day_sha256)===a.source,'HISTORY_AUDIT');
  const auditJson=JSON.stringify(ar.rows.map(x=>[x.trade_day,Number(x.row_count),x.day_sha256]));
  const historyProof=await sha(auditJson);
- const hist=await c.execute({sql:'SELECT code,market,trade_day,open,high,low,close,volume,amount FROM blue_eod_daily_v1 WHERE trade_day>=? AND trade_day<=? AND code IN ('+codes.map(()=>'?').join(',')+') ORDER BY code,trade_day LIMIT '+(1000*W03_BATCH+1),args:[start,day,...codes]});
- need(hist.rows.length<=1000*codes.length,'HISTORY_COUNT');
- const by=new Map<string,typeof hist.rows>();
- for(const x of hist.rows){const code=String(x.code),d=String(x.trade_day),v=by.get(code)??[];need(asked.has(code)&&validDay(d)&&d>=start&&d<=day&&(!v.length||String(v.at(-1)!.trade_day)<d),'HISTORY_ROW');v.push(x);by.set(code,v)}
+ const by=new Map<string,Awaited<ReturnType<Client['execute']>>['rows']>();
+ let afterCode='',afterDay='',readCount=0;
+ for(;;){
+  const hist=await c.execute({sql:'SELECT code,market,trade_day,open,high,low,close,volume,amount FROM blue_eod_daily_v1 WHERE trade_day>=? AND trade_day<=? AND code IN ('+codes.map(()=>'?').join(',')+') AND (code>? OR (code=? AND trade_day>?)) ORDER BY code,trade_day LIMIT '+W03_HISTORY_PAGE,args:[start,day,...codes,afterCode,afterCode,afterDay]});
+  need(hist.rows.length<=W03_HISTORY_PAGE,'HISTORY_COUNT');
+  for(const x of hist.rows){
+   const code=String(x.code),d=String(x.trade_day),v=by.get(code)??[];
+   need(asked.has(code)&&validDay(d)&&d>=start&&d<=day&&(code>afterCode||code===afterCode&&d>afterDay)&&(!v.length||String(v.at(-1)!.trade_day)<d),'HISTORY_ROW');
+   v.push(x);by.set(code,v);afterCode=code;afterDay=d;readCount++;
+   need(readCount<=1000*codes.length,'HISTORY_COUNT');
+  }
+  if(hist.rows.length<W03_HISTORY_PAGE)break;
+ }
  const names=await fillResearchNames(c,rows.rows.map(x=>({code:String(x.code),name:String(x.name??''),market:String(x.market)})));
  const items=rows.rows.map(x=>{
   const code=String(x.code),close=Number(x.close),amount=Number(x.amount),o=overlays.get(code),base={code,close};
   const unknown=(reason:string)=>({...base,verdict:'UNKNOWN',reason});
   const ix=days.indexOf(o.history_start);
   if(ix<0)return unknown('HISTORY_START_NOT_STORED');
+  if(ar.rows.slice(ix).some(a=>Number(a.row_count)<1700))return unknown('HISTORY_AUDIT_INCOMPLETE');
   const expected=days.slice(ix),v=(by.get(code)??[]).filter(b=>String(b.trade_day)>=o.history_start);
   if(v.length!==expected.length||v.length<225||v.some((b,i)=>String(b.trade_day)!==expected[i]||b.market!==x.market))return unknown('HISTORY_INCOMPLETE');
   if(v.some(b=>[...fields,'amount'].some(k=>b[k]==null||!Number.isSafeInteger(Number(b[k]))||Number(b[k])<=0)))return unknown('HISTORY_INVALID');

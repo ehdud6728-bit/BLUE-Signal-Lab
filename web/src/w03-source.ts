@@ -24,7 +24,12 @@ export function w03Filter(row:UnionRow,preset:'all'|W03Preset,audit:W03Audit|nul
 export async function fetchW03(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
  const read=async(p:URLSearchParams)=>{
   const r=await fetch(api+'/api/research/w03?'+p,{credentials:'include',cache:'no-store',signal});
-  if(!r.ok)throw Error(r.status===409?'W03 · 기준일 G80 원장 미수집':'W03 조회 실패 HTTP '+r.status);
+  if(!r.ok){
+   const body=await r.json().catch(()=>null);
+   const reason=typeof body?.reason==='string'&&/^(G147_[A-Z_]+|W03_STORAGE_READ_FAILED)$/.test(body.reason)?' · '+body.reason:'';
+   const stage=p.get('phase')==='check'?'과거 이력 검증':'후보 원장 조회';
+   throw Error('W03 '+stage+' 실패 · HTTP '+r.status+(r.status===409?' · 기준일 G80 원장 미수집':'')+reason);
+  }
   return r.json();
  };
  const params=new URLSearchParams({day:o.day,phase:'seed',min_amount_eok:String(o.amount)});

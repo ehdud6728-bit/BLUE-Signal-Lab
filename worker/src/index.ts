@@ -1,4 +1,4 @@
-import {InvalidW03Query,tursoW03} from './turso-w03.ts';
+import {InvalidW03Query,tursoW03,w03FailureCode} from './turso-w03.ts';
 import {InvalidUnionIndicatorsQuery,tursoUnionIndicators} from './turso-union-indicators.ts';
 import {G80Missing} from './g80-overlay.ts';
 import {InvalidEma112Query,tursoEma112} from './turso-ema112.ts';
@@ -304,7 +304,7 @@ export default {
         try{return respond(await tursoW03(env,u.searchParams,todayKST()));}
         catch(e){if(e instanceof InvalidW03Query)return respond({error:e.message},400);
           if(e instanceof G80Missing)return respond({error:e.message},409);
-          return respond({error:'W03_RESEARCH_UNAVAILABLE'},503);}
+          return respond({error:'W03_RESEARCH_UNAVAILABLE',stage:u.searchParams.get('phase')==='check'?'check':'seed',reason:w03FailureCode(e)},503);}
       }
       if(p==='/api/eod/cloud-sequence'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);

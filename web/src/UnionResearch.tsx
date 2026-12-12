@@ -8,9 +8,9 @@ import {rotationSnapshot,type RotationSnapshot,type RotationMeta} from './rotati
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {fetchUnion,SEARCH_LABELS,type SearchKind,type UnionOptions,type UnionRow} from './search-union';
 import {WATERMELON_COLORS,WATERMELON_STATES,WATERMELON_LABELS,WATERMELON_STATE_LABELS,type WatermelonColor,type WatermelonState} from './watermelon-state';
-type Props={api:string;day:string;amount:number;kinds:SearchKind[];signals:string[];logic:string;trigger:number;onVisibleRows:(rows:UnionRow[])=>void;renderRows:(rows:UnionRow[])=>ReactNode;filters:CommonFilters;commonFilters:ReactNode;onRotationMeta:(meta:RotationMeta|null)=>void};
+type Props={api:string;day:string;amount:number;kinds:SearchKind[];signals:string[];logic:string;trigger:number;onVisibleRows:(rows:UnionRow[])=>void;renderRows:(rows:UnionRow[])=>ReactNode;filters:CommonFilters;commonFilters:ReactNode;onRotationMeta:(meta:RotationMeta|null)=>void;onExcludeW03:()=>void};
 const blueLabels:Record<WatermelonState,string>={on:'당일 상향 돌파',maintain:'점선 위 유지',off:'당일 하향 이탈',reappear:'최근 10봉 재돌파',active:'현재 점선 위'};
-export default function UnionResearch({api,day,amount,kinds,signals,logic,trigger,onVisibleRows,renderRows,filters,commonFilters,onRotationMeta}:Props){
+export default function UnionResearch({api,day,amount,kinds,signals,logic,trigger,onVisibleRows,renderRows,filters,commonFilters,onRotationMeta,onExcludeW03}:Props){
  const [emaRange,setEmaRange]=useState('20'),[rising,setRising]=useState(false),[blueState,setBlueState]=useState<WatermelonState>('on'),[waterColor,setWaterColor]=useState<WatermelonColor>('upper_green'),[waterState,setWaterState]=useState<WatermelonState>('on');
  const [query,setQuery]=useState<UnionOptions|null>(null),[result,setResult]=useState<Awaited<ReturnType<typeof fetchUnion>>|null>(null),[page,setPage]=useState(1),[error,setError]=useState(''),[progress,setProgress]=useState(''),[busy,setBusy]=useState(false);
  const lastTrigger=useRef(trigger);
@@ -101,9 +101,9 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
    </div>
   </details>
   <small>선택 유형의 합집합(OR) → 공통 필터 → 페이지 분할</small>
-  <button type="button" className="primary search-submit" disabled={busy} onClick={run}>{busy?'조회 중…':kinds.length===1?SEARCH_LABELS[kinds[0]]+' 검색':kinds.length+'개 유형 통합 검색'}</button>
+  <button type="button" className="primary search-submit" disabled={busy} onClick={run}>{busy?'조회 중…':kinds.length+'개 검색'}</button>
   {busy&&<p role="status">{progress} · 모든 페이지 확인 후 결과 표시</p>}
-  {error&&<p role="alert">{error} · 일부 검색 결과를 전체 결과로 표시하지 않습니다.</p>}
+  {error&&<div className="g148-search-error" role="alert"><strong>검색을 완료하지 못했습니다.</strong><small>{error}</small><small>선택한 전체 유형의 결과가 확인되지 않았습니다. 미완료 결과는 표시하지 않습니다.</small>{kinds.includes('w03')&&<button type="button" className="filter-toggle" onClick={onExcludeW03}>W03 제외하고 검색 조건 변경</button>}<small>{kinds.includes('w03')?'제외 후 검색 버튼을 누르면 남은 유형만 새로 조회합니다.':''}</small></div>}
   {commonFilters}
   <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'&&sequence==='all'&&w03Preset==='all'?'조건 없음':((combo!=='all'?1:0)+(sequence!=='all'?1:0)+(w03Preset!=='all'?1:0))+'개 적용'}</span></summary>
    <div className="g139-filter-body">

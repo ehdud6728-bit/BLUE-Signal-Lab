@@ -359,5 +359,49 @@ test('G147 W03 authenticated reader uses full audited history and distinguishes 
 });
 test('G147 research filter applies before paging and existing four-type query is opt-in',()=>{
  const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
- assert.ok(main.includes('CORE_SEARCH_KINDS.every'));assert.ok(main.includes('w03Card(r)'));assert.ok(union.indexOf('w03Filter(row,w03Preset,w03Audit)')<union.indexOf('filtered.slice('));assert.ok(union.includes('엄격 G106 눌림목 충족 0/'));
+ assert.ok(main.includes('searchKinds.length===SEARCH_KINDS.length'));assert.ok(main.includes('w03Card(r)'));assert.ok(union.indexOf('w03Filter(row,w03Preset,w03Audit)')<union.indexOf('filtered.slice('));assert.ok(union.includes('엄격 G106 눌림목 충족 0/'));
+});
+
+
+import {w03FailureCode,W03_HISTORY_PAGE} from '../worker/src/turso-w03.ts';
+test('G148 W03 history keyset actually executes in SQLite across multiple pages, without changing results',async()=>{
+ const bars=Array.from({length:825},(_,i)=>g147Bar(i)),day=bars.at(-1).t,code='000001',source='a'.repeat(64),lines=w03Lines(bars);
+ const overlay={code,day,history_start:bars[0].t,close:100,candidate:false,bars:bars.slice(-11).map((b,i)=>({...b,blue:lines.blue[bars.length-11+i],legacy:lines.old[bars.length-11+i],green:lines.green[bars.length-11+i],active:false,ripe:false,short:false,narrow:false,doji:false,quiet:false}))};
+ const raw=JSON.stringify(overlay),h=g143Hash('sha256').update(raw).digest('hex'),proof=g143Hash('sha256').update(JSON.stringify([[code,h]])).digest('hex');
+ const current={code,close_price:100,row_sha256:h,payload_json:raw,eod_code:code,name:'test',market:'KOSDAQ',open:100,high:101,low:99,close:100,volume:100,amount:100,payload_code:code,payload_day:day,anchor_day:day,anchor_close:100,blue:100,legacy:100};
+ const audit={row_count:1,observed:1700,overlay_sha256:proof,source_day_sha256:source};
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec('CREATE TABLE blue_eod_daily_v1(code TEXT,market TEXT,trade_day TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,amount INTEGER,PRIMARY KEY(trade_day,code))');
+  const put=db.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?,?,?)');
+  for(const b of bars)put.run(code,'KOSDAQ',b.t,b.o,b.h,b.l,b.c,b.v,b.amount);
+  const receiptRows=bars.map(b=>({trade_day:b.t,row_count:1700,day_sha256:source}));
+  let pages=[];
+  const client={execute:async q=>{
+   const sql=typeof q==='string'?q:q.sql;
+   if(sql.includes('sqlite_master'))return {rows:sql.includes('blue_symbol_directory_v1')?[]:[{},{}]};
+   if(sql.includes('AS actual'))return {rows:[{trade_day:day,row_count:1,candidate_count:0,observed:1700,source_day_sha256:source,version:'G80_OVERLAY_V1',eod_count:1700,day_sha256:source,actual:1,hits:0}]};
+   if(sql.includes('SELECT row_count,observed,overlay_sha256'))return {rows:[audit]};
+   if(sql.includes('COUNT(*) AS n FROM blue_eod_daily_v1'))return {rows:[{n:1700}]};
+   if(sql.includes('blue_g80_overlay_v1 o LEFT JOIN'))return {rows:[current]};
+   if(sql.includes('SELECT trade_day,row_count,day_sha256'))return {rows:receiptRows};
+   if(sql.includes('SELECT code,market,trade_day')){const rows=db.prepare(sql).all(...q.args);pages.push(rows.length);return {rows};}
+   throw Error('unexpected '+sql);
+  },close(){}};
+  const p=new URLSearchParams({day,phase:'check',min_amount_eok:'0',proof,pairs:code+':100'});
+  assert.equal((await readW03(client,p,day)).items[0].verdict,'NO_MATCH');
+  assert.deepEqual(pages,[W03_HISTORY_PAGE,W03_HISTORY_PAGE,25]);
+  receiptRows[1].row_count=1600;
+  assert.equal((await readW03(client,p,day)).items[0].reason,'HISTORY_AUDIT_INCOMPLETE');
+  receiptRows[1].row_count=1700;
+  db.prepare('DELETE FROM blue_eod_daily_v1 WHERE trade_day=?').run(bars[401].t);
+  assert.equal((await readW03(client,p,day)).items[0].verdict,'UNKNOWN');
+ }finally{db.close()}
+});
+test('G148 safe failure diagnostics and explicit W03 exclusion, never silently show partial results',()=>{
+ assert.equal(w03FailureCode(Error('G147_HISTORY_AUDIT')),'G147_HISTORY_AUDIT');
+ assert.equal(w03FailureCode(Error('secret database connection string')),'W03_STORAGE_READ_FAILED');
+ const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(main.includes('검색 유형 선택'));assert.ok(main.includes('전체 선택 (5개)'));assert.ok(main.includes("searchKinds.filter(k=>k!=='w03')"));
+ assert.ok(union.includes('W03 제외하고 검색 조건 변경'));assert.ok(union.includes('미완료 결과는 표시하지 않습니다.'));
 });
