@@ -64,8 +64,8 @@ def export_w03_input(d, overlays, audit):
     for code,g in d[d.code.isin(wanted)].groupby('code',sort=True):
         o=wanted[code]; g=g[g.date>=pd.Timestamp(o['history_start'])].sort_values('date')
         bars=[]
-        for x in g[['date','open','high','low','close','volume','amount']].itertuples(index=False,name=None):
-            bars.append(dict(t=x[0].strftime('%Y-%m-%d'),**{k:float(v) if pd.notna(v) and np.isfinite(v) else None for k,v in zip(('o','h','l','c','v','amount'),x[1:])}))
+        for x in g[['date','open','high','low','close','volume','amount','market']].itertuples(index=False,name=None):
+            bars.append(dict(t=x[0].strftime('%Y-%m-%d'),market=str(x[-1]).upper(),**{k:float(v) if pd.notna(v) and np.isfinite(v) else None for k,v in zip(('o','h','l','c','v','amount'),x[1:-1])}))
         segments.append(dict(code=code,bars=bars))
     if set(wanted)!={x['code'] for x in segments}: raise ValueError('G150_SEGMENT_SCOPE')
     return dict(version='G150_W03_INPUT_V1',day=audit['day'],source_day_sha256=audit['source_day_sha256'],source_sha256_by_year=audit['source_sha256_by_year'],calendar=calendar,segments=segments)
