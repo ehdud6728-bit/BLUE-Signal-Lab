@@ -31,6 +31,9 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
  const plot=active||g80Lines.length||cloudPrices.length||emaPrices.length?observedCandleWindow(day,baseline,today,verifiedPrior,path,data,repeat,[...(active?.points||[]),...g80Lines,...cloudPrices,...emaPrices]):initial;
  if(!plot)return <small className="observed-candle-empty">발견 전후 확정 일봉 미확보</small>;
  const marker=plot.marker;
+ const lastLabel=plot.dateLabels.at(-1);
+ const markerDateY=marker&&lastLabel&&marker.x-lastLabel.x<38&&lastLabel.row===1?126:138;
+ const markerCaptionY=marker&&Math.abs(marker.x-plot.discoveryX)<25?105:114;
  const coords=new Map(plot.candles.map(b=>[b.t,b]));
  const linePoints=(active?.points||[]).flatMap(p=>{const b=coords.get(p.day);return b?[{...p,x:b.x,offset:b.offset,y:17+83*(plot.scaleMax-p.price)/(plot.scaleMax-plot.scaleMin)}]:[]});
  const g80Points=g80Bars.flatMap(b=>{const c=coords.get(b.t);return c?[{...b,x:c.x,offset:c.offset,wickTop:c.wickTop,wickBottom:c.wickBottom}]:[]});
@@ -74,7 +77,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
      <rect x={marker.x-4.5} y={marker.provisional.top} width="9" height={Math.max(1.3,marker.provisional.bottom-marker.provisional.top)} fill="none"/>
     </g>}
     <circle cx={marker.x} cy={marker.y} r="3.8" fill="#d97706" stroke="#fff" strokeWidth="1"/>
-    {marker.detached&&<><text x={marker.x} y="114" fontSize="9" textAnchor="middle" fill="#b56b08">{marker.quote?'잠정':'최근'}</text><text x={marker.x} y="138" fontSize="9" textAnchor="middle" fill="#64748b">{marker.day.slice(5).replace('-','/')}</text></>}
+    {marker.detached&&<><text x={marker.x} y={markerCaptionY} fontSize="9" textAnchor="middle" fill="#b56b08">{marker.quote?'잠정':'최근'}</text><text x={marker.x} y={markerDateY} fontSize="9" textAnchor="middle" fill="#64748b">{marker.day.slice(5).replace('-','/')}</text></>}
    </g>}
    <path d={`M${plot.discoveryX-4} 6 L${plot.discoveryX+4} 6 L${plot.discoveryX} 12 Z`} fill="#245fe2"/>
    <text x={plot.discoveryX} y="114" textAnchor="middle" fontSize="9" fill="#245fe2">발견</text>
