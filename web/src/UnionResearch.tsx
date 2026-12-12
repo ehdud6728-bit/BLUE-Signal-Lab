@@ -1,4 +1,7 @@
-import {decodeIndicators,emptyIndicators,filterUnionRow,withUnionEvidence,type CommonFilters,type IndicatorEvidence} from './union-common-filters';
+import {SEQUENCE_PRESETS,type SequenceMode} from './cloud-sequence';
+import {fetchSequenceEvidence,sequenceDecision} from './cloud-sequence-filter';
+import {G135_GROUPS,g135Matches,type ComboMode} from './g135-combo-filter';
+import {decodeIndicators,emptyIndicators,filterUnionRow,withUnionEvidence,triGroup,type CommonFilters,type IndicatorEvidence} from './union-common-filters';
 import {rotationSnapshot,type RotationSnapshot,type RotationMeta} from './rotation-search';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {fetchUnion,SEARCH_LABELS,type SearchKind,type UnionOptions,type UnionRow} from './search-union';
@@ -21,6 +24,27 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
  },[api,query]);
  const [ind,setInd]=useState<IndicatorEvidence>(emptyIndicators),[indLoading,setIndLoading]=useState(false);
  const [rot,setRot]=useState<RotationSnapshot|null>(null),[tomato,setTomato]=useState<Map<string,UnionRow>|null>(null),[tomatoLoading,setTomatoLoading]=useState(false);
+ const [combo,setCombo]=useState<ComboMode>('all');
+ const [sequence,setSequence]=useState<SequenceMode>('all');
+ const [seqRead,setSeqRead]=useState<{source:NonNullable<typeof result>;mode:SequenceMode;status:'loading'|'ready'|'failed';done:number;total:number;evidence:Awaited<ReturnType<typeof fetchSequenceEvidence>>|null}|null>(null);
+ const [seqRetry,setSeqRetry]=useState(0);
+ useEffect(()=>{
+  setSeqRead(null);
+  if(!result||sequence==='all')return;
+  const source=result,mode=sequence,ctrl=new AbortController();
+  const update=(status:'loading'|'ready'|'failed',done:number,total:number,evidence:Awaited<ReturnType<typeof fetchSequenceEvidence>>|null)=>setSeqRead({source,mode,status,done,total,evidence});
+  let done=0,total=0;
+  update('loading',done,total,null);
+  const timer=window.setTimeout(()=>{ctrl.abort();update('failed',done,total,null)},120000);
+  void fetchSequenceEvidence(api,day,source.rows,mode,ctrl.signal,(d,t)=>{done=d;total=t;if(!ctrl.signal.aborted)update('loading',d,t,null)}).then(v=>{if(!ctrl.signal.aborted)update('ready',done,total,v)}).catch(()=>{if(!ctrl.signal.aborted)update('failed',done,total,null)}).finally(()=>window.clearTimeout(timer));
+  return ()=>{window.clearTimeout(timer);ctrl.abort()};
+ },[api,day,result,sequence,seqRetry]);
+ const sequenceState=seqRead?.source===result&&seqRead?.mode===sequence?seqRead:null;
+ const sequenceEvidence=sequenceState?.status==='ready'?sequenceState.evidence:null;
+ const sequenceNeedsRed=sequence.endsWith('_red');
+ const sequenceSourceSelected=sequenceNeedsRed?kinds.includes('watermelon'):kinds.includes('blue');
+ const sequenceSourceReady=sequenceNeedsRed?waterColor==='upper_red'&&waterState==='on':blueState==='on';
+ const selectSequenceSource=()=>{clear();if(sequenceNeedsRed){setWaterColor('upper_red');setWaterState('on')}else setBlueState('on')};
  const [nameQuery,setNameQuery]=useState(''),[sort,setSort]=useState('amount'),[showUnknown,setShowUnknown]=useState(false);
  useEffect(()=>{
   setRot(null);onRotationMeta(null);
@@ -43,16 +67,16 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   }).catch(()=>{}).finally(()=>{if(!ctrl.signal.aborted)setTomatoLoading(false)});
   return ()=>ctrl.abort();
  },[api,result,query,filters.floor,filters.threshold===null]);
- const filterKey=JSON.stringify(filters);
+ const filterKey=JSON.stringify([filters,combo,sequence]);
  const classified=useMemo(()=>{
   const yes:UnionRow[]=[],unknown:UnionRow[]=[];let no=0;
   for(const row of result?.rows??[]){
-   const decision=filterUnionRow(row,filters,ind,rot,tomato);
+   const decision=triGroup([filterUnionRow(row,filters,ind,rot,tomato),g135Matches(row,combo),sequenceDecision(row,sequence,sequenceEvidence)],'all');
    if(decision===false){no++;continue}
    (decision===true?yes:unknown).push(withUnionEvidence(row,ind,tomato,rot));
   }
   return {yes,unknown,no};
- },[result,filterKey,ind,rot,tomato]);
+ },[result,filterKey,ind,rot,tomato,sequenceEvidence]);
  const filtered=useMemo(()=>{
   const q=nameQuery.trim().toLowerCase(),a=(showUnknown?classified.unknown:classified.yes).filter(r=>!q||r.code.includes(q.toUpperCase())||r.name.toLowerCase().includes(q));
   const ratio=(r:UnionRow)=>{const v=r.extras.amount_ratio20;return v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null};
@@ -77,6 +101,24 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   {busy&&<p role="status">{progress} · 모든 페이지 확인 후 결과 표시</p>}
   {error&&<p role="alert">{error} · 일부 검색 결과를 전체 결과로 표시하지 않습니다.</p>}
   {commonFilters}
+  <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'&&sequence==='all'?'조건 없음':((combo!=='all'?1:0)+(sequence!=='all'?1:0))+'개 적용'}</span></summary>
+   <div className="g139-filter-body">
+    <strong>파란점선·수박 발생 조합 (G135)</strong>
+    <div className="g142-chip-grid"><button type="button" className={combo==='all'?'active':''} aria-pressed={combo==='all'} onClick={()=>setCombo('all')}>조건 없음</button>{G135_GROUPS.map(x=><button key={x.id} type="button" className={combo===x.id?'active':''} aria-pressed={combo===x.id} onClick={()=>setCombo(x.id)}>{x.label}</button>)}</div>
+    {combo!=='all'&&G135_GROUPS.filter(x=>x.id===combo).map(x=><div key={x.id} className="g140-union-summary"><strong>G135 과거 관측 · D+20</strong><small>완료 {x.n.toLocaleString()}건 · 평균 {x.mean.toFixed(2)}% · 중앙 {x.median.toFixed(2)}%</small><small>기간 중 +20% 도달 {x.hit20.toFixed(2)}% · -10% 도달 {x.down10.toFixed(2)}%</small></div>)}
+    <details className="g142-help"><summary>연구 근거 및 한계 ⓘ</summary><small>G135: 550종목, 2024-01-02~2026-12-02 자료, 다음 거래일 시가 기준 D+20 종가, 비용 미반영. 중첩 관측 포함, 별도 미사용 기간 검증 전. 모든 집단 중앙 수익률 음수. 상단 수박은 상단 녹색 또는 상단 빨간색의 신규 발생이며 하단 빨강은 파란점선 돌파와 중복됩니다. 원형 공식 미확정. 현재 선택 검색 결과 내 교집합이며, 보관 G80 11봉이 없으면 미판정. 연구 원본과 운영 데이터의 완전한 수치 일치 미검증. 매수 추천 아님.</small></details>
+    <hr className="g139-filter-divider"/>
+    <strong>구름대 돌파 순서 (G145 탐색)</strong>
+    <div className="g142-chip-grid"><button type="button" className={sequence==='all'?'active':''} aria-pressed={sequence==='all'} onClick={()=>setSequence('all')}>조건 없음</button>{SEQUENCE_PRESETS.map(x=><button key={x.id} type="button" className={sequence===x.id?'active':''} aria-pressed={sequence===x.id} onClick={()=>setSequence(x.id)}>{x.label}</button>)}</div>
+    {sequence!=='all'&&<>
+     <small>현재 검색 결과 전체에서 조건을 적용합니다. G135 조합과 공통 필터도 선택한 경우 모두 충족해야 합니다.</small>
+     {!sequenceSourceSelected?<p className="r159-data-note">전체 후보를 빠뜨리지 않으려면 검색 유형에서 {sequenceNeedsRed?'수박지표':'파란점선'}를 포함하세요.</p>:!sequenceSourceReady?<><p className="r159-data-note">현재 원천 검색 설정에서는 일부 패턴이 빠질 수 있습니다.</p><button type="button" className="primary search-submit" disabled={busy} onClick={selectSequenceSource}>{sequenceNeedsRed?'상단 빨강 신규 발생':'파란점선 당일 돌파'} 검색 조건으로 설정</button><small>설정 후 검색 버튼을 눌러 다시 조회하세요.</small></>:<small>원천 검색 조건: {sequenceNeedsRed?'상단 빨강 신규 발생':'파란점선 당일 돌파'} · 동일 기준일</small>}
+     {result&&(sequenceState?.status==='failed'?<p role="alert">구름대 자료 조회 실패 · 해당 후보는 미판정입니다. <button type="button" onClick={()=>setSeqRetry(n=>n+1)}>다시 확인</button></p>:sequenceState?.status==='ready'?<p role="status">구름대 조회 종료 · {sequenceState.evidence?.size??0}/{sequenceState.total}개 응답 · 부족한 이력은 미판정</p>:<p role="status">구름대 이력 확인 중 {sequenceState?.done??0}/{sequenceState?.total??0} · 완료 전에는 일치로 판정하지 않습니다.</p>)}
+     {SEQUENCE_PRESETS.filter(x=>x.id===sequence).map(x=><div key={x.id} className="g140-union-summary"><strong>G131 과거 성과표 참고 · D+20</strong><small>완료 {x.n.toLocaleString()}건 · 평균 {x.mean.toFixed(2)}% · 중앙 {x.median.toFixed(2)}% · 양수 {x.positive.toFixed(2)}%</small><small>+20% 도달 {x.hit20.toFixed(2)}% · 2026년 평균 {x.y2026.toFixed(2)}%</small><small>이전 연구의 유사 조건 통계이며 G145 운영 판정과 전수 일치 검증 전입니다.</small></div>)}
+    </>}
+    <details className="g142-help"><summary>구름대 판정식 및 한계 ⓘ</summary><small>일목 9/26/52, +25봉 이동. 선행: 1~20개 저장 거래일 전에 종가가 구름 상단 이하에서 초과하고 당일까지 계속 상단 초과. 동시: 당일 최초 상향 교차와 선택한 G111 상단 빨강 신규 발생 또는 파란점선 당일 돌파가 함께 발생. G80 보관 11봉과 OHLC 일치 확인, 98봉 필요. 거래일 달력·수정주가·기업행위 독립 검증 전. G131 원본 실행 코드 확보 전이므로 기존 성과를 그대로 재현했다고 보지 않습니다. 모두 탐색용이며 매수 추천 아님.</small></details>
+   </div>
+  </details>
   {result&&<>
    <div className="g140-union-summary"><strong>{classified.yes.length.toLocaleString()}종목 일치 / {result.rows.length.toLocaleString()}종목</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]?.toLocaleString()}건</span>)}</div><small>전 시장 기술지표: {indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
    <div className="gc-quick-actions"><button type="button" className={!showUnknown?'active':''} onClick={()=>setShowUnknown(false)}>조건 일치</button><button type="button" className={showUnknown?'active':''} onClick={()=>setShowUnknown(true)}>미판정 {classified.unknown.length}건</button></div>

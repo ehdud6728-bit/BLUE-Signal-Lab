@@ -15,7 +15,7 @@ import {lookupSymbolAnalysis,lookupSymbolDirectory,validAnalysisCode} from './sy
 import {lookupSymbolLive,requestSymbolLive,validLiveCode} from './symbol-live';
 import {runEodCloudflareCron} from './eod-cron';
 import {PAPER_GEMINI_CRON,runPaperGeminiCron} from './paper-gemini-cron';
-import {InvalidEodQuery,tursoEodDates,tursoEodSearch,tursoEodCompare,tursoRhythmPath} from './turso-eod';
+import {InvalidEodQuery,tursoEodDates,tursoEodSearch,tursoEodCompare,tursoRhythmPath,tursoDiscoveryChart,tursoCloudSequence} from './turso-eod';
 import {tursoMarketRotation} from './turso-market-rotation';
 import {tursoMarketTrends} from './turso-market-trends';
 import {tursoRotationLeaders} from './turso-rotation-leaders';
@@ -298,6 +298,18 @@ export default {
       // Basket discovery dates stay in the browser. Read only Turso's
       // independently audited later candles; if unavailable, the client may
       // explicitly use its existing Access-protected D1 comparison endpoint.
+      if(p==='/api/eod/cloud-sequence'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoCloudSequence(env,u.searchParams,todayKST()));}
+        catch(e){if(e instanceof InvalidEodQuery)return respond({error:e.message},400);
+          return respond({error:'TURSO_CLOUD_SEQUENCE_UNAVAILABLE'},503);}
+      }
+      if(p==='/api/eod/discovery-chart'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoDiscoveryChart(env,u.searchParams,todayKST()));}
+        catch(e){if(e instanceof InvalidEodQuery)return respond({error:e.message},400);
+          return respond({error:'TURSO_DISCOVERY_CHART_UNAVAILABLE'},503);}
+      }
       if(p==='/api/eod/rhythm-path'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
         try{return respond(await tursoRhythmPath(env,u.searchParams,todayKST()));}

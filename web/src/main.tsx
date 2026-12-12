@@ -1602,9 +1602,9 @@ function App(){
           onRequest={()=>{void requestMissingQuote(selected);}} requesting={r1595Requesting===comparisonKey(selected)}
           requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
           requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
-        <div className="study-tags">{unionTags(selected)}{selected.signals.map(s=><span key={s}>{showSignal(s)}</span>)}</div>{selected.unionSources&&!selected.unionSources.includes("technical")&&<p className="r159-data-note">독립 연구 종목입니다. 정밀분석 저장 기록이 없는 경우 전체 차트 및 지표는 미확인입니다.</p>}
+        <div className="study-tags">{unionTags(selected)}{selected.signals.map(s=><span key={s}>{showSignal(s)}</span>)}</div>{selected.unionSources&&!selected.unionSources.includes("technical")&&<p className="r159-data-note">독립 연구 종목입니다. 정밀분석 기록이 없으면 확인된 확정 일봉을 표시하고 미계산 지표·과거 성과는 구분합니다.</p>}
         {selected.provisional&&typeof selected.extras?.provisional_research_reference!=='string'?<p className="r159-data-note">당일 차트·과거 검증 자료를 다시 저장해 주세요.</p>:<StockChart key={'chart-'+selected.code+'-'+selected.day} code={selected.code}
-          day={selected.day} name={displayName(selected)} analysisMode={!!selected.unionSources&&!selected.unionSources.includes('technical')} researchBackend={patternBackend} provisionalSnapshot={selected.provisional?String(selected.extras?.provisional_snapshot_id):undefined}
+          day={selected.day} name={displayName(selected)} discoveryClose={selected.close_price} g80={selected.extras?.g80_overlay_status==='READY'?selected.extras?.g80_overlay_v1:undefined} analysisMode={!!selected.unionSources&&!selected.unionSources.includes('technical')} researchBackend={patternBackend} provisionalSnapshot={selected.provisional?String(selected.extras?.provisional_snapshot_id):undefined}
           supplyPrice={num(selected,'supply_reference_price')}
           supplyGrade={supplyGrade(selected)}
           lineCandidates={validLines(selected).map(l=>({signal:l.signal,price:l.price}))} highlightThreshold={highlightMin} highlightSamplesMin={patternSampleMin}/>}
