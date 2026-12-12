@@ -183,3 +183,19 @@ test('repeat chart opt-in uses existing Turso batch and survives refresh without
   assert.equal(urls[3].pathname,'/api/eod/prices/compare');
  }finally{globalThis.fetch=prev;}
 });
+
+
+test('G151 optional context failure preserves verified price; valid context is added only after price callback',async()=>{
+ const prev=globalThis.fetch,paths=[],events=[],key='225190:2026-11-17';
+ try{
+  globalThis.fetch=async url=>{const p=new URL(url).pathname;paths.push(p);return p==='/api/eod/prices/compare'?response({storage:'TURSO',items:[snapshot]}):response({},503)};
+  const a=await fetchComparedTursoFirst(request,undefined,v=>events.push(v[key]),false,true,true);
+  assert.equal(a[key].latest_price,4500);assert.deepEqual(paths,['/api/eod/prices/compare','/api/eod/chart-context']);assert.equal(events.length,1);
+  const context={basis:'AUDITED_CONTEXT_V1',day:snapshot.day,days:[snapshot.day],bars:[{t:snapshot.day,o:4400,h:4500,l:4300,c:4480}]};
+  paths.length=0;events.length=0;
+  globalThis.fetch=async url=>{const p=new URL(url).pathname;paths.push(p);return p==='/api/eod/prices/compare'?response({storage:'TURSO',items:[snapshot]}):response({storage:'TURSO',status:'OK',items:[{code:snapshot.code,day:snapshot.day,chart_context_v1:context}]})};
+  const b=await fetchComparedTursoOnly(request,undefined,v=>events.push(v[key]),true,true);
+  assert.equal(events.length,2);assert.equal(events[0].chart_context_v1,undefined);assert.deepEqual(events[1].chart_context_v1,context);assert.deepEqual(b[key].chart_context_v1,context);
+  assert.deepEqual(paths,['/api/eod/prices/compare','/api/eod/chart-context']);
+ }finally{globalThis.fetch=prev;}
+});
