@@ -72,7 +72,7 @@ jobs:
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-        run: node tools/turso/watermelon-research-import.mjs --mode="$MODE" --file=output/g79/snapshot.json
+        run: node --experimental-strip-types tools/turso/watermelon-research-import.mjs --mode="$MODE" --file=output/g79/snapshot.json --w03-file=output/g79/w03-input.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -80,6 +80,7 @@ jobs:
           path: |
             output/g79/snapshot.json
             output/g79/overlay.json
+            output/g79/w03-input.json
             output/g79/eod/manifest.json
           if-no-files-found: ignore
           retention-days: 30
