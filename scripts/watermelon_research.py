@@ -48,6 +48,28 @@ def scan(raw, calendar, asof=None, overlay_sink=None):
             results.append(dict(code=code,day=g.date.iloc[j],anchor=g.date.iloc[i],close=float(C.iloc[j]),blue=float(B.iloc[j]),green=float(G.iloc[j]),volume_ratio=float(vr.iloc[j]),bars=bars,concrete=None,version=VERSION,history_start=g.date.iloc[0]))
     return results,dict(version=VERSION,observed=int(d.loc[d.date==asof,'code'].nunique()) if asof else int(d.code.nunique()),eligible=eligible,invalid_rows=int((~valid).sum()),history_start=str(d.date.min()),history_end=str(d.date.max()))
 
+
+def w03_seed(o):
+    # Conservative D0 necessary conditions; final W03 gates are unchanged.
+    a,b=o['bars'][-2:]
+    def ge(x,y): return x>=y-max(1e-7,abs(x)*1e-7,abs(y)*1e-7)
+    return abs(b['blue']/b['legacy']-1)*100<=1+1e-6 and ge(b['l'],b['green']) and any(ge(b[k],b['l']) and ge(b['h'],b[k]) and ge(b['c'],b[k]) and ge(a['c'],a[k]) for k in ('blue','legacy'))
+
+def export_w03_input(d, overlays, audit):
+    # Reuse exact G79 source segment, not a shorter EMA warmup from Turso.
+    # No future bars, no new data fetch, no mutation of G79 output.
+    wanted={o['code']:o for o in overlays if w03_seed(o)}
+    calendar=sorted(d.date.dt.strftime('%Y-%m-%d').unique().tolist())
+    segments=[]
+    for code,g in d[d.code.isin(wanted)].groupby('code',sort=True):
+        o=wanted[code]; g=g[g.date>=pd.Timestamp(o['history_start'])].sort_values('date')
+        bars=[]
+        for x in g[['date','open','high','low','close','volume','amount']].itertuples(index=False,name=None):
+            bars.append(dict(t=x[0].strftime('%Y-%m-%d'),**{k:float(v) if pd.notna(v) and np.isfinite(v) else None for k,v in zip(('o','h','l','c','v','amount'),x[1:])}))
+        segments.append(dict(code=code,bars=bars))
+    if set(wanted)!={x['code'] for x in segments}: raise ValueError('G150_SEGMENT_SCOPE')
+    return dict(version='G150_W03_INPUT_V1',day=audit['day'],source_day_sha256=audit['source_day_sha256'],source_sha256_by_year=audit['source_sha256_by_year'],calendar=calendar,segments=segments)
+
 def export_research(raw, verified, day, hashes, manifest, out):
     # Exact current audited source, unadjusted history, no old scanner mutation.
     from market_scan import normalise
@@ -71,5 +93,8 @@ def export_research(raw, verified, day, hashes, manifest, out):
         raise ValueError('G80_OVERLAY_SCOPE_MISMATCH')
     for x in overlays: x['candidate']=x['code'] in candidate_codes
     p.with_name('overlay.json').write_text(json.dumps(dict(version='G80_OVERLAY_V1',day=day,audit=audit,rows=overlays),ensure_ascii=False,allow_nan=False,separators=(',',':')),encoding='utf-8')
+    w03=export_w03_input(d,overlays,audit)
+    p.with_name('w03-input.json').write_text(json.dumps(w03,ensure_ascii=False,allow_nan=False,separators=(',',':')),encoding='utf-8')
+    print('G150_W03_INPUT_READY',day,len(w03['segments']))
     print('G80_OVERLAY_READY',day,len(overlays),len(candidate_codes))
     print('G79_RESEARCH_READY',day,len(rows),audit['eligible'],audit['observed'])
