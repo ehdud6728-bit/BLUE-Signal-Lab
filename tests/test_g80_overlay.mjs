@@ -195,3 +195,41 @@ test('G143 indicator reader rechecks full payload, exact universe, missing audit
  const url='https://blue-signal-lab.ehdud6728.workers.dev/api/research/union-indicators';
  assert.equal(g143Allowed(new Request(url)),true);assert.equal(g143Allowed(new Request(url,{method:'POST'})),false);
 });
+
+import {g135Group,g135Matches,G135_GROUPS} from '../web/src/g135-combo-filter.ts';
+import {tursoDiscoveryChart} from '../worker/src/turso-eod.ts';
+test('G144 exact G135 groups use two separate upper onsets, lower red equals blue crossing',()=>{
+ const row=(values)=>{
+  const a=values.map(([c,b,g],i)=>({t:'2026-12-'+String(i+1).padStart(2,'0'),o:c,h:c+1,l:c-1,c,blue:b,green:g,legacy:b,active:c-1>g,ripe:c>b,short:false,narrow:false,doji:false,quiet:false}));
+  return {...urow(1,'blue'),day:a.at(-1).t,close:a.at(-1).c,overlay:{day:a.at(-1).t,close:a.at(-1).c,bars:a}};
+ };
+ const both=row([...Array(10).fill([90,110,100]),[120,110,100]]);
+ const water=row([...Array(10).fill([90,110,100]),[105,110,100]]);
+ const blue=row([...Array(10).fill([90,100,110]),[105,100,110]]);
+ const neither=row(Array(11).fill([90,110,100]));
+ assert.equal(g135Group(both),'both');assert.equal(g135Group(water),'water_only');assert.equal(g135Group(blue),'blue_only');assert.equal(g135Group(neither),'neither');
+ assert.equal(g135Matches(both,'water_only'),false);assert.equal(g135Matches({...both,overlay:undefined},'both'),null);
+ assert.equal(g135Matches({...both,overlay:undefined},'all'),true);
+ assert.equal(G135_GROUPS.find(x=>x.id==='both').n,4166);
+ assert.ok(G135_GROUPS.every(x=>x.median<0));
+});
+test('G144 exact EOD chart, no future or synthetic bars, missing anchor and conflicting close fail closed',async()=>{
+ const day='2026-12-10',code='340450';
+ const row=(d,c=100)=>({day:d,code,market:'KOSDAQ',open:c,high:c+2,low:c-2,close:c,volume:123});
+ const env={TURSO_DATABASE_URL:'https://example.invalid',TURSO_AUTH_TOKEN:'test'};
+ const p=new URLSearchParams({day,code,close:'100'});
+ const read=rows=>tursoDiscoveryChart(env,p,day,()=>({execute:async q=>{assert.deepEqual(q.args,[day,code]);assert.match(q.sql,/trade_day<=\?/);return {rows}},close(){}}));
+ const good=await read([row(day),row('2026-12-09',98),row('2026-12-08',96)]);
+ assert.equal(good.status,'READY');assert.equal(good.chart.asof,day);assert.deepEqual(good.chart.bars.map(x=>x.c),[96,98,100]);assert.ok(good.chart.bars.every(x=>x.r===null));assert.equal(good.stats,undefined);
+ assert.equal((await read([row('2026-12-09')])).status,'NOT_AVAILABLE');
+ assert.equal((await read([row(day),{day:'2026-12-09',code:null},row('2026-12-08')])).chart.bars.length,1);
+ await assert.rejects(read([row(day,101)]));await assert.rejects(read([row(day),row('2026-12-11')]));
+ const url='https://blue-signal-lab.ehdud6728.workers.dev/api/eod/discovery-chart';
+ assert.equal(g143Allowed(new Request(url)),true);assert.equal(g143Allowed(new Request(url,{method:'POST'})),false);
+});
+test('G144 chart fallback is explicit missing-only and group filter precedes paging',()=>{
+ const chart=readG139Source(new URL('../web/src/StockChart.tsx',import.meta.url),'utf8');
+ const union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(chart.includes("x.status==='NOT_STORED'"));assert.ok(chart.includes("y.chart?.bars?.at(-1)?.c!==discoveryClose"));assert.ok(chart.includes("g80MatchingBars(g80,day"));
+ assert.ok(union.indexOf('g135Matches(row,combo)')<union.indexOf('filtered.slice('));
+});
