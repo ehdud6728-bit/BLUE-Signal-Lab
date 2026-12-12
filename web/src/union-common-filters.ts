@@ -67,7 +67,7 @@ export function filterUnionRow(r:UnionRow,f:CommonFilters,ind:IndicatorEvidence,
  }
  return triGroup([triGroup(g,f.gcLogic),triGroup(t,f.techLogic),tip,blue(r,f.blue),rotation,pattern],'all');
 }
-export function withUnionEvidence(r:UnionRow,ind:IndicatorEvidence,tomato:Map<string,UnionRow>|null):UnionRow{
+export function withUnionEvidence(r:UnionRow,ind:IndicatorEvidence,tomato:Map<string,UnionRow>|null,rot:RotationSnapshot|null=null):UnionRow{
  const i=identity(r,ind.items.get(r.code)),extras={...r.extras};
  // Do not synthesize a scanner match, diagnostic status or historical last-GC date.
  if(i){for(const [k,v] of Object.entries(i.values))if(extras[k]==null&&v!==null)extras[k]=v;
@@ -75,6 +75,7 @@ export function withUnionEvidence(r:UnionRow,ind:IndicatorEvidence,tomato:Map<st
   for(const k of ['ma50','ma60','ma112','ma224']){const v=trend(r,i,k);if(extras[k+'_cross']==null&&v!==null)extras[k+'_cross']=v;}}
  // Tomato evidence is taken from the same stock/day/close and selected sample floor.
  const t=tomato?.get(r.code);
- if(tomato){for(const k of ['r159_pattern_n_10d','r159_pattern_up_10d','r159_pattern_label_10d','r159_pattern_signal_days_10d_json']){delete extras[k];if(t?.day===r.day&&t.close===r.close&&t.extras[k]!=null)extras[k]=t.extras[k];}}
+ {for(const k of ['r159_pattern_n_10d','r159_pattern_up_10d','r159_pattern_label_10d','r159_pattern_signal_days_10d_json']){delete extras[k];if(t?.day===r.day&&t.close===r.close&&t.extras[k]!=null)extras[k]=t.extras[k];}}
+ if(rot?.meta.status==='READY'&&rot.meta.day===r.day){const matches=rotationMatches(rot,r.day,r.code,r.close);extras.rotation_search_v1=matches;extras.rotation_search_status=matches.length?'MATCHED':rot.rows.some(x=>x.code===r.code)?'PRICE_MISMATCH':'NOT_LISTED';}
  return {...r,extras};
 }
