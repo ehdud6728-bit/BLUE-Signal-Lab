@@ -21,16 +21,39 @@ export function w03Filter(row:UnionRow,preset:'all'|W03Preset,audit:W03Audit|nul
  if(!audit||audit.unknown.has(row.code)||audit.eligibleAnchors.get(row.code)!==row.close)return null;
  return false;
 }
+export const W03_PARALLEL=4;
+export async function mapW03Four<T,R>(items:T[],signal:AbortSignal,fn:(item:T,signal:AbortSignal)=>Promise<R>,progress:(done:number,total:number)=>void){
+ const ctrl=new AbortController(),abort=()=>ctrl.abort();
+ if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
+ const output:R[]=new Array(items.length);let next=0,done=0;
+ try{
+  await Promise.all(Array.from({length:Math.min(W03_PARALLEL,items.length)},async()=>{
+   while(!ctrl.signal.aborted){
+    const i=next++;if(i>=items.length)return;
+    try{output[i]=await fn(items[i],ctrl.signal);if(ctrl.signal.aborted)throw Error('조회 취소');progress(++done,items.length)}
+    catch(e){ctrl.abort();throw e}
+   }
+  }));
+  if(ctrl.signal.aborted)throw Error('조회 취소');
+  need(done===items.length);
+  return output;
+ }finally{ctrl.abort();signal.removeEventListener('abort',abort)}
+}
 export async function fetchW03(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
- const read=async(p:URLSearchParams)=>{
-  const r=await fetch(api+'/api/research/w03?'+p,{credentials:'include',cache:'no-store',signal});
-  if(!r.ok){
+ const read=async(p:URLSearchParams,requestSignal=signal)=>{
+  for(let attempt=0;attempt<2;attempt++){
+   if(requestSignal.aborted)throw Error('조회 취소');
+   const r=await fetch(api+'/api/research/w03?'+p,{credentials:'include',cache:'no-store',signal:requestSignal});
+   if(r.ok)return r.json();
    const body=await r.json().catch(()=>null);
-   const reason=typeof body?.reason==='string'&&/^(G147_[A-Z_]+|W03_STORAGE_READ_FAILED)$/.test(body.reason)?' · '+body.reason:'';
+   const code=typeof body?.reason==='string'&&/^(G147_[A-Z_]+|W03_STORAGE_READ_FAILED)$/.test(body.reason)?body.reason:typeof body?.error==='string'&&/^(GATEWAY_API_UNAVAILABLE|GATEWAY_UNEXPECTED_RESPONSE|ACCESS_REQUIRED_API_[A-Z0-9_]+|G80_OVERLAY_NOT_COLLECTED|W03_RESEARCH_UNAVAILABLE)$/.test(body.error)?body.error:'';
+   const retryable=[429,502,503,504].includes(r.status)&&(!code||['GATEWAY_API_UNAVAILABLE','GATEWAY_UNEXPECTED_RESPONSE','W03_STORAGE_READ_FAILED','W03_RESEARCH_UNAVAILABLE'].includes(code));
+   if(attempt===0&&retryable&&p.get('phase')==='check'){await new Promise(resolve=>setTimeout(resolve,250));continue}
    const stage=p.get('phase')==='check'?'과거 이력 검증':'후보 원장 조회';
-   throw Error('W03 '+stage+' 실패 · HTTP '+r.status+(r.status===409?' · 기준일 G80 원장 미수집':'')+reason);
+   const pair=p.get('pairs')?.split(':')[0];
+   throw Error('W03 '+stage+' 실패 · HTTP '+r.status+(code?' · '+code:'')+(pair?' · 종목 '+pair:''));
   }
-  return r.json();
+  throw Error('W03 조회 실패');
  };
  const params=new URLSearchParams({day:o.day,phase:'seed',min_amount_eok:String(o.amount)});
  progress('W03 두 점선 수렴 후보 확인');
@@ -43,11 +66,10 @@ export async function fetchW03(api:string,o:UnionOptions,signal:AbortSignal,prog
  need(expected.size<=s.eligible);
  const audit:W03Audit={observed:s.observed,eligible:s.eligible,seeds:expected.size,unknown:new Set(),rejected:new Set(),eligibleAnchors,proof:s.overlay_sha256,historyProof:null};
  const pairs=[...expected.entries()],rows:UnionRow[]=[];
- for(let i=0;i<pairs.length;i+=8){
-  if(signal.aborted)throw Error('조회 취소');
-  progress('W03 전체 이력 확인 '+i+'/'+pairs.length);
-  const chunk=pairs.slice(i,i+8),wanted=new Map(chunk);
-  const v=await read(new URLSearchParams({day:o.day,phase:'check',min_amount_eok:String(o.amount),proof:audit.proof,pairs:chunk.map(([c,p])=>c+':'+p).join(',')}));
+ progress('W03 전체 이력 확인 0/'+pairs.length+' · 4개 병렬');
+ const responses=await mapW03Four(pairs,signal,([c,p],requestSignal)=>read(new URLSearchParams({day:o.day,phase:'check',min_amount_eok:String(o.amount),proof:audit.proof,pairs:c+':'+p}),requestSignal),(done,total)=>progress('W03 전체 이력 확인 '+done+'/'+total+' · 4개 병렬'));
+ for(let i=0;i<pairs.length;i++){
+  const chunk=[pairs[i]],wanted=new Map(chunk),v=responses[i];
   need(identity(v)&&v.phase==='check'&&v.observed===audit.observed&&v.eligible===audit.eligible&&v.overlay_sha256===audit.proof&&sha(v.history_proof)&&(audit.historyProof===null||audit.historyProof===v.history_proof)&&v.items.length===chunk.length);
   audit.historyProof=v.history_proof;
   for(const x of v.items){
