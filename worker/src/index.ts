@@ -17,7 +17,7 @@ import {lookupSymbolAnalysis,lookupSymbolDirectory,validAnalysisCode} from './sy
 import {lookupSymbolLive,requestSymbolLive,validLiveCode} from './symbol-live';
 import {runEodCloudflareCron} from './eod-cron';
 import {PAPER_GEMINI_CRON,runPaperGeminiCron} from './paper-gemini-cron';
-import {InvalidEodQuery,tursoEodDates,tursoEodSearch,tursoEodCompare,tursoRhythmPath,tursoDiscoveryChart,tursoCloudSequence} from './turso-eod';
+import {InvalidEodQuery,tursoEodDates,tursoEodSearch,tursoEodCompare,tursoRhythmPath,tursoDiscoveryChart,tursoCloudSequence,tursoEodChartContext} from './turso-eod';
 import {tursoMarketRotation} from './turso-market-rotation';
 import {tursoMarketTrends} from './turso-market-trends';
 import {tursoRotationLeaders} from './turso-rotation-leaders';
@@ -331,6 +331,11 @@ export default {
         try{return respond(await tursoRhythmPath(env,u.searchParams,todayKST()));}
         catch(e){if(e instanceof InvalidEodQuery)return respond({error:e.message},400);
           return respond({error:'TURSO_RHYTHM_PATH_UNAVAILABLE'},503);}
+      }
+      if(p==='/api/eod/chart-context'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoEodChartContext(env,u.searchParams,todayKST()));}
+        catch(e){if(e instanceof InvalidEodQuery)return respond({error:e.message},400);return respond({error:'TURSO_CHART_CONTEXT_UNAVAILABLE'},503);}
       }
       if(p==='/api/eod/prices/compare'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
