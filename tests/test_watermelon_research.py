@@ -25,7 +25,7 @@ class WatermelonTests(unittest.TestCase):
         d=pd.DataFrame(dict(code=['000001']*250,date=pd.bdate_range('2024-01-02',periods=250),open=100.,high=101.,low=99.,close=100.,volume=1000.))
         r,a=scan(d.drop(index=125),d.date,d.date.iloc[-1].strftime('%Y-%m-%d'));self.assertEqual(a['eligible'],0);self.assertEqual(r,[])
     def test_g150_reuses_exact_segment_and_keeps_frozen_scan(self):
-        d=pd.DataFrame(dict(code=['000001']*250,date=pd.bdate_range('2024-01-02',periods=250),open=100.,high=101.,low=99.,close=100.,volume=1000.,amount=100000.))
+        d=pd.DataFrame(dict(code=['000001']*250,date=pd.bdate_range('2024-01-02',periods=250),open=100.,high=101.,low=99.,close=100.,volume=1000.,amount=100000.,market='KOSDAQ'))
         d.loc[d.index[-1],'low']=100.
         day=d.date.iloc[-1].strftime('%Y-%m-%d');sink=[]
         before=scan(d,d.date,day);self.assertEqual(before,scan(d,d.date,day,overlay_sink=sink))
