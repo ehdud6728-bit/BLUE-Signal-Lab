@@ -501,8 +501,7 @@ test('G151 actual SQLite chart context reads bounded prior dates and reuses veri
    if(sql.includes('WITH wanted(code,anchor)'))assert.match(db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(x=>x.detail).join(' '),/trade_day=\? AND code=\?/);
    return {rows:db.prepare(sql).all(...args)};
   }};
-  const later=(c,d)=>c===code&&d===day?{basis:'AUDITED_STORED_SESSIONS',days:bars.slice(105,115).map(b=>b.t),bars:bars.slice(105,115)}:null;
-  const r=await readMiniContexts(c,[{code,day},{code:other,day},{code,day:day2}],later);
+  const r=await readMiniContexts(c,[{code,day},{code:other,day},{code,day:day2}],bars[114].t);
   assert.equal(r.size,3);assert.equal(reads,3);
   const x=r.get(code+':'+day);assert.equal(x.days.length,106);assert.equal(x.bars.length,106);assert.equal(x.days.at(-1),day);assert.equal(x.g80_windows.length,4);
   assert.equal(r.get(other+':'+day).bars.length,105);assert.equal(r.get(code+':'+day2).days.at(-1),day2);
@@ -512,4 +511,13 @@ test('G151 actual SQLite chart context reads bounded prior dates and reuses veri
   assert.equal(g80DisplayBars(make(105),day,bars[105].c,visible,[conflict]).length,11);
   assert.equal(make(105).bars.length,11);
  }finally{db.close()}
+});
+
+test('G151 separate chart context route stays authenticated and GET-only',()=>{
+ const url='https://blue-signal-lab.ehdud6728.workers.dev/api/eod/chart-context';
+ assert.equal(g143Allowed(new Request(url)),true);
+ assert.equal(g143Allowed(new Request(url,{method:'POST'})),false);
+ const client=readG139Source(new URL('../web/src/price-compare.ts',import.meta.url),'utf8');
+ assert.ok(client.includes("API+'/api/eod/chart-context'"));
+ assert.ok(client.includes("const context=await fetchChartContext(batch,signal)"));
 });
