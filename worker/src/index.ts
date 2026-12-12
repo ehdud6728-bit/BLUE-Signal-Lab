@@ -1,3 +1,4 @@
+import {InvalidUnionIndicatorsQuery,tursoUnionIndicators} from './turso-union-indicators.ts';
 import {G80Missing} from './g80-overlay.ts';
 import {InvalidEma112Query,tursoEma112} from './turso-ema112.ts';
 import {InvalidWatermelonStateQuery,tursoWatermelonState} from './turso-watermelon-state.ts';
@@ -136,6 +137,11 @@ export default {
     try {
       // Independently audited research snapshots: no D1 queries, KIS requests,
       // or API-side writes. The existing /api/search remains the D1 fallback.
+      if(p==='/api/research/union-indicators'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoUnionIndicators(env,u.searchParams));}
+        catch(e){return e instanceof InvalidUnionIndicatorsQuery?respond({error:e.message},400):respond({error:'UNION_INDICATORS_UNAVAILABLE'},503);}
+      }
       if(p==='/api/research/watermelon-state'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
         try{return respond(await tursoWatermelonState(env,u.searchParams));}
