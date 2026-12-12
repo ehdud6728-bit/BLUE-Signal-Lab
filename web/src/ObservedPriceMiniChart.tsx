@@ -33,7 +33,8 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
  const b30=b30Valid?comparison.flatMap(p=>p.b30===null||g80Bars.some(b=>b.t===p.day)?[]:[{day:p.day,price:p.b30}]):[];
  const archivedCloud=initial?miniCloudPoints(cloudSeed,initial.candles,day,baseline):[];
  const contextCloud=comparison.flatMap(p=>p.upper===null||p.lower===null?[]:[{day:p.day,offset:initial!.candles.find(b=>b.t===p.day)!.offset,upper:p.upper,lower:p.lower}]);
- const cloud=contextCloud.length>=archivedCloud.length?contextCloud:archivedCloud;
+ const cloudAgrees=!archivedCloud.some(a=>{const b=contextCloud.find(p=>p.day===a.day);return b&&(['upper','lower'] as const).some(k=>Math.abs(a[k]-b[k])>Math.max(1e-7,Math.abs(a[k])*1e-9));});
+ const cloud=cloudAgrees&&contextCloud.length>=archivedCloud.length?contextCloud:archivedCloud;
  const cloudPrices=showCloud?cloud.flatMap(p=>[{day:p.day,price:p.upper},{day:p.day,price:p.lower}]):[];
  const comparisonPrices=[...(showB20?b20:[]),...b30];
  const ema=initial?miniEmaPoints(emaSeed,initial.candles,day,baseline):[];
@@ -108,6 +109,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
   {(b20Coords.length>0||b30Coords.length>0||cloudCoords.length>0)&&<div className="observed-price-legend">{b20Coords.length>0&&<span style={{color:'#8757c5'}}>┄ B20 비교 ({b20Coords.length}봉)</span>}{b30Coords.length>0&&<span style={{color:'#e99132'}}>┄ B30 ({b30Coords.length}봉)</span>}{cloudCoords.length>0&&<span style={{color:'#458ca4'}}>구름대 상·하단 / 중심 ({cloudCoords.length}봉)</span>}</div>}
   {g80Points.length>0&&<div className="observed-price-legend"><span style={{color:'#3265d8'}}>┄ 신규 파란점선</span><span style={{color:'#26864b'}}>━ EMA112</span><span style={{color:'#c79526'}}>◆ 도지·짧은 봉</span><span style={{color:'#26864b'}}>● 압축+거래량 감소</span><span>하단 녹색·빨강 수박 후보 · 저장 G80 일치 {g80Points.length}봉 · 검색 판정은 발견일 고정 · 공구리 미확인</span>{blueLabels.length>0&&<span title={'발견일 '+day+' · 연구용 관찰 · '+blueLabels.join(' · ')}>발견일: {blueLabels.join(' · ')}</span>}</div>}
   {!b30Valid&&<small className="price-summary-same-day">B30 재계산과 저장 연구선 불일치 · 보관선만 표시</small>}
+  {!cloudAgrees&&<small className="price-summary-same-day">구름대 원본·확장 이력 불일치 · 기존 보관 구간만 표시</small>}
   {cloud.length===0&&<small className="price-summary-same-day">구름대 계산 이력 미확보</small>}
   {!g80Points.length&&g80Status!=null&&<small className="price-summary-same-day">수박·파란점선: {g80Status==='READY'?'차트 가격 기준 불일치':g80Status==='PRICE_BASIS_MISMATCH'?'가격 기준 불일치':'검증 자료 미확보'}</small>}
   {active&&<div className="observed-line-status">
@@ -120,9 +122,9 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
   </div>}
   {!active&&lineSeed!=null&&<small className="price-summary-same-day">기준선 계산 이력 또는 일치 근거 부족</small>}
   {marker&&<small className="price-summary-same-day">{marker.day} {marker.price.toLocaleString('ko-KR')}원 · {marker.quote?'KIS 저장 잠정 시세':'확정 종가'}{marker.at?' · 수신 '+new Date(marker.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hour12:false}):''}{marker.detached?' · 별도 관측 (확정 연속봉 아님)':''}</small>}
-  {plot.missing>0&&<small className="price-summary-same-day">{plot.repeatHits.length?'기간 내':'이후'} 미확보 {plot.missing}봉 · 빈 칸 유지</small>}
-  {plot.repeatHits.length>0&&<details className="repeat-mini-history" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>표시 구간 검색 이력 {plot.repeatHits.length}회 · {plot.repeatStart}~{plot.repeatEnd}</summary>
-   {plot.repeatHits.map(h=><div key={h.day} className={h.selected?'repeat-mini-selected':''}><span>{h.index}. {h.day}{h.selected?' · 선택일':''}</span><strong>{h.price.toLocaleString('ko-KR')}원</strong><small>{h.signals.join(' · ')}</small></div>)}
+  {plot.missing>0&&<small className="price-summary-same-day">{plot.extended||plot.repeatHits.length?'기간 내':'이후'} 미확보 {plot.missing}봉 · 빈 칸 유지</small>}
+  {plot.repeatHistory.length>0&&<details className="repeat-mini-history" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>검색 이력 {plot.repeatHistory.length}회 · 차트 내 {plot.repeatHits.length}회 · {plot.repeatStart}~{plot.repeatEnd}</summary>
+   {plot.repeatHistory.map(h=><div key={h.day} className={h.selected?'repeat-mini-selected':''}><span>{h.index}. {h.day}{h.selected?' · 선택일':''}</span><strong>{h.price.toLocaleString('ko-KR')}원</strong><small>{h.signals.join(' · ')}</small></div>)}
    <small>저장된 확정 패턴 일치 기록만 표시 · 현재 검색 필터와 같지 않을 수 있음 · 누락일의 검색 여부 미확인</small>
   </details>}
  </figure>;
