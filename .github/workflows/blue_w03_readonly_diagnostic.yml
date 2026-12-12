@@ -1,0 +1,34 @@
+name: BLUE W03 operational read-only diagnosis (G149)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/src/turso-w03.ts'
+      - 'worker/scripts/w03-live-readonly.mjs'
+      - '.github/workflows/blue_w03_readonly_diagnostic.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-w03-readonly-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install existing API dependencies
+        working-directory: worker
+        run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Real Turso read-only W03 coverage for December 7 and 11
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node --experimental-strip-types worker/scripts/w03-live-readonly.mjs

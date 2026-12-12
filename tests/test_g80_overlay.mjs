@@ -301,7 +301,7 @@ test('G145 source integration is opt-in, full-result before paging, and identity
 
 
 import {w03Lines,w03Evaluate,w03Matches,W03_PRESETS} from '../web/src/w03-research.ts';
-import {w03Filter,w03MetricsValid} from '../web/src/w03-source.ts';
+import {w03Filter,w03MetricsValid,mapW03Four} from '../web/src/w03-source.ts';
 import {readW03,w03Query} from '../worker/src/turso-w03.ts';
 const g147Day=i=>new Date(Date.UTC(2025,0,i+1)).toISOString().slice(0,10);
 const g147Bar=(i,c=100)=>({t:g147Day(i),o:c,h:c+1,l:c-1,c,v:100,amount:100});
@@ -363,7 +363,7 @@ test('G147 research filter applies before paging and existing four-type query is
 });
 
 
-import {w03FailureCode,W03_HISTORY_PAGE} from '../worker/src/turso-w03.ts';
+import {w03FailureCode,W03_HISTORY_PAGE,w03SeedPossible} from '../worker/src/turso-w03.ts';
 test('G148 W03 history keyset actually executes in SQLite across multiple pages, without changing results',async()=>{
  const bars=Array.from({length:825},(_,i)=>g147Bar(i)),day=bars.at(-1).t,code='000001',source='a'.repeat(64),lines=w03Lines(bars);
  const overlay={code,day,history_start:bars[0].t,close:100,candidate:false,bars:bars.slice(-11).map((b,i)=>({...b,blue:lines.blue[bars.length-11+i],legacy:lines.old[bars.length-11+i],green:lines.green[bars.length-11+i],active:false,ripe:false,short:false,narrow:false,doji:false,quiet:false}))};
@@ -385,7 +385,7 @@ test('G148 W03 history keyset actually executes in SQLite across multiple pages,
    if(sql.includes('COUNT(*) AS n FROM blue_eod_daily_v1'))return {rows:[{n:1700}]};
    if(sql.includes('blue_g80_overlay_v1 o LEFT JOIN'))return {rows:[current]};
    if(sql.includes('SELECT trade_day,row_count,day_sha256'))return {rows:receiptRows};
-   if(sql.includes('SELECT code,market,trade_day')){const rows=db.prepare(sql).all(...q.args);pages.push(rows.length);return {rows};}
+   if(sql.includes('SELECT code,market,trade_day')){const plan=db.prepare('EXPLAIN QUERY PLAN '+sql).all(...q.args).map(x=>x.detail).join(' ');assert.match(plan,/trade_day=\? AND code=\?/);const rows=db.prepare(sql).all(...q.args);pages.push(rows.length);return {rows};}
    throw Error('unexpected '+sql);
   },close(){}};
   const p=new URLSearchParams({day,phase:'check',min_amount_eok:'0',proof,pairs:code+':100'});
@@ -404,4 +404,32 @@ test('G148 safe failure diagnostics and explicit W03 exclusion, never silently s
  const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),union=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
  assert.ok(main.includes('검색 유형 선택'));assert.ok(main.includes('전체 선택 (5개)'));assert.ok(main.includes("searchKinds.filter(k=>k!=='w03')"));
  assert.ok(union.includes('W03 제외하고 검색 조건 변경'));assert.ok(union.includes('미완료 결과는 표시하지 않습니다.'));
+});
+
+
+test('G149 necessary D0 seed gate retains both first-support lanes and numeric boundaries',()=>{
+ const v={low:99,high:105,close:103,previousClose:102,blue:100,old:100.5,green:95,previousBlue:100,previousOld:100};
+ assert.equal(w03SeedPossible(v),true);
+ assert.equal(w03SeedPossible({...v,low:101,high:105}),false);
+ assert.equal(w03SeedPossible({...v,previousClose:99}),false);
+ assert.equal(w03SeedPossible({...v,green:99.01}),false);
+ assert.equal(w03SeedPossible({...v,blue:98,previousBlue:104}),true);
+ assert.equal(w03SeedPossible({...v,low:100+1e-8,old:99.5,green:95}),true);
+ assert.equal(w03SeedPossible({...v,close:99.5,blue:100,old:100.5}),false);
+});
+test('G149 four lanes bound concurrency, preserve input order, and reject on interruption',async()=>{
+ let active=0,peak=0,done=0;
+ const out=await mapW03Four(Array.from({length:13},(_,i)=>i),new AbortController().signal,async i=>{
+  active++;peak=Math.max(peak,active);await new Promise(r=>setTimeout(r,2+(13-i)%4));active--;return i*2;
+ },(n,t)=>{assert.equal(t,13);done=n});
+ assert.equal(peak,4);assert.equal(done,13);assert.deepEqual(out,Array.from({length:13},(_,i)=>i*2));
+ await assert.rejects(mapW03Four([1,2,3,4,5],new AbortController().signal,async i=>{if(i===2)throw Error('failed');return i},()=>{}),/failed/);
+ const c=new AbortController();c.abort();await assert.rejects(mapW03Four([1],c.signal,async()=>1,()=>{}));
+});
+test('G149 W03 outage is shown as incomplete, not zero or all-source success',()=>{
+ const src=readG139Source(new URL('../web/src/search-union.ts',import.meta.url),'utf8');
+ const ui=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(src.includes('if(signal.aborted||!core)throw e'));
+ assert.ok(src.includes('w03Failure:ctrl.signal.aborted'));
+ assert.ok(ui.includes('W03 미완료'));assert.ok(ui.includes('W03는 0건으로 간주하지 않으며'));assert.ok(ui.includes("result.counts[k]===undefined?'미완료'"));
 });

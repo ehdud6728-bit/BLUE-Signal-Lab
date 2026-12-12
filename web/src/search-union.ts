@@ -142,18 +142,34 @@ export async function collectUnion(o:UnionOptions,read:ReadPage,signal:AbortSign
  return {rows:mergeUnion(groups),counts,proofs};
 }
 export async function fetchUnion(api:string,o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void){
- let w03:Awaited<ReturnType<typeof fetchW03>>|null=null;
- const result=await collectUnion(o,async(k,page,s)=>{
-  if(k==='w03'){
-   if(!w03)w03=await fetchW03(api,o,s,progress);
-   const {rows,audit}=w03;
-   return {total:rows.length,proof:audit.proof,observed:audit.observed,eligible:audit.eligible,items:rows.slice((page-1)*BATCH,page*BATCH)};
-  }
+ validateOptions(o);
+ const ordinary:ReadPage=async(k,page,s)=>{
   const r=await fetch(api+unionRequest(o,k,page),{credentials:'include',cache:'no-store',signal:s});
   if(r.status===409)throw Error(SEARCH_LABELS[k]+' · 해당일 미수집/검증 불완전');
   if(!r.ok)throw Error(SEARCH_LABELS[k]+' HTTP '+r.status);
   return decodeUnionPage(await r.json(),o,k,page);
- },signal,progress);
- const w03Audit:W03Audit|null=(w03 as Awaited<ReturnType<typeof fetchW03>>|null)?.audit??null;
- return {...result,w03Audit};
+ };
+ const coreKinds=o.kinds.filter(k=>k!=='w03');
+ const core=coreKinds.length?await collectUnion({...o,kinds:coreKinds},ordinary,signal,progress):null;
+ if(!o.kinds.includes('w03')){
+  if(!core)throw Error('검색 유형 오류');
+  return {...core,w03Audit:null as W03Audit|null,w03Failure:null as string|null};
+ }
+ // W03 has its own request budget. An unavailable W03 never invalidates the
+ // verified core sources, nor gets represented as zero matches.
+ const ctrl=new AbortController(),abort=()=>ctrl.abort();
+ if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
+ const timer=setTimeout(()=>ctrl.abort(),90000);
+ let w03:Awaited<ReturnType<typeof fetchW03>>;
+ try{w03=await fetchW03(api,o,ctrl.signal,progress)}
+ catch(e){
+  if(signal.aborted||!core)throw e;
+  return {...core,w03Audit:null as W03Audit|null,w03Failure:ctrl.signal.aborted?'W03 확인 시간 초과':e instanceof Error?e.message:'W03 조회 실패'};
+ }finally{clearTimeout(timer);signal.removeEventListener('abort',abort);ctrl.abort()}
+ const {rows,audit}=w03;
+ const part=await collectUnion({...o,kinds:['w03']},async(_k,page)=>({total:rows.length,proof:audit.proof,observed:audit.observed,eligible:audit.eligible,items:rows.slice((page-1)*BATCH,page*BATCH)}),signal,progress);
+ if(!core)return {...part,w03Audit:audit,w03Failure:null as string|null};
+ const independent=Object.entries(core.proofs).filter(([k])=>k!=='technical').map(([,v])=>v);
+ check(independent.every(v=>v.proof===audit.proof&&v.observed===audit.observed&&v.eligible===audit.eligible),'독립 검색 G80 원장 불일치');
+ return {rows:mergeUnion([core.rows,part.rows]),counts:{...core.counts,...part.counts},proofs:{...core.proofs,...part.proofs},w03Audit:audit,w03Failure:null as string|null};
 }
