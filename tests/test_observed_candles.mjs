@@ -60,7 +60,7 @@ test('rendered date labels consume the shared candle coordinates rather than fix
  const {readFile}=await import('node:fs/promises');
  const source=await readFile(new URL('../web/src/ObservedPriceMiniChart.tsx',import.meta.url),'utf8');
  assert.match(source,/plot\.dateLabels\.map\(label=>/);
- assert.match(source,/<text x=\{label\.x\} y=\{label\.row===0\?126:138\} textAnchor="middle"/);
+ assert.match(source,/<text x=\{label\.x\} y=\{label\.row===0\?126\+extra:138\+extra\} textAnchor="middle"/);
  assert.doesNotMatch(source,/plot\.(firstDay|lastDay)\.slice/);
 });
 
@@ -177,4 +177,43 @@ test('G142 latest observation occupies the next visual slot, preserves actual mi
  const days=dates.slice(0,15),repeat={basis:'AUDITED_REPEAT_SESSIONS',start:days[0],end:days.at(-1),days,bars:bars.slice(0,15),hits:[0,10].map(i=>({day:dates[i],price:bars[i].c,signals:['BB20']}))};
  const p=observedCandleWindow(day,base,today,prior,path(4),q,repeat),step=p.candles[1].x-p.candles[0].x;
  assert.equal(p.candles.length,15);assert.ok(Math.abs(p.marker.x-p.candles.at(-1).x-step)<1e-9);assert.ok(p.marker.x<p.viewWidth);assert.equal(p.marker.detached,true);
+});
+
+
+import {validatedContext,contextComparison,displayComparisonLines} from '../web/src/mini-chart-context.ts';
+const g151Dates=Array.from({length:130},(_,i)=>new Date(Date.UTC(2026,6,1+i)).toISOString().slice(0,10));
+const g151Bars=g151Dates.map((t,i)=>({t,o:1000+i,h:1002+i,l:998+i,c:1000+i}));
+const g151Day=g151Dates[105],g151Base=g151Bars[105].c,g151Today=g151Dates.at(-1);
+const g151Context={basis:'AUDITED_CONTEXT_V1',day:g151Day,days:g151Dates.slice(0,106),bars:g151Bars.slice(0,106)};
+const g151Path=n=>({basis:'AUDITED_STORED_SESSIONS',days:g151Dates.slice(105,106+n),bars:g151Bars.slice(105,106+n)});
+test('G151 thirty stored sessions: 20+1+9, replace unavailable future slots with earlier bars',()=>{
+ for(const n of [0,2,5,9,10]){
+  const p=observedCandleWindow(g151Day,g151Base,g151Today,[],g151Path(n),undefined,undefined,[],g151Context);
+  assert.equal(p.extended,true);assert.equal(p.candles.length,30);assert.equal(p.before,29-Math.min(n,9));assert.equal(p.after,Math.min(n,9));
+  assert.equal(p.candles.find(b=>b.offset===0).c,g151Base);assert.equal(p.missing,0);
+  assert.ok(p.bodyWidth<9);assert.ok(p.candles.every(b=>b.x>=0&&b.x<p.viewWidth));
+ }
+ const p=observedCandleWindow(g151Day,g151Base,g151Today,[],null,undefined,undefined,[],g151Context);
+ assert.equal(p.before,29);assert.equal(p.candles.length,30);
+});
+test('G151 missing slots, exact anchor and conflicting archive remain distinct',()=>{
+ const missing={...g151Context,bars:g151Context.bars.filter(b=>b.t!==g151Dates[100])};
+ const p=observedCandleWindow(g151Day,g151Base,g151Today,[],g151Path(5),undefined,undefined,[],missing);
+ assert.equal(p.extended,true);assert.equal(p.candles.length,29);assert.equal(p.missing,1);assert.ok(!p.candles.some(b=>b.offset===-5));
+ assert.equal(validatedContext(g151Context,g151Day,g151Base+1),null);
+ const invalid={...g151Context,days:[...g151Context.days,g151Today]};
+ assert.equal(validatedContext(invalid,g151Day,g151Base),null);
+ const prior=g151Bars.slice(95,106).map(b=>({...b}));prior[5].h+=1;
+ assert.equal(observedCandleWindow(g151Day,g151Base,g151Today,prior,g151Path(5),undefined,undefined,[],g151Context).extended,false);
+ assert.ok(contextComparison(missing,p.candles).every(x=>x.upper===null&&x.b20===null));
+});
+test('G151 shifted B20/B30 and 9/26/52 cloud use exact historical windows; later prices cannot alter earlier values',()=>{
+ const first=g151Dates[76],p=displayComparisonLines(g151Bars,[first])[0];
+ assert.ok(Math.abs(p.b20-(1040.5+2*Math.sqrt(399/12)))<1e-9);
+ assert.ok(Math.abs(p.b30-(1035.5+2*Math.sqrt(899/12)))<1e-9);
+ assert.equal(p.upper,1042.75);assert.equal(p.lower,1025.5);assert.equal(p.mid,1034.125);
+ const changed=g151Bars.map((b,i)=>i>=77?{...b,o:b.o+50,h:b.h+50,l:b.l+50,c:b.c+50}:b);
+ assert.deepEqual(displayComparisonLines(changed,[first]),[p]);
+ const plot=observedCandleWindow(g151Day,g151Base,g151Today,[],g151Path(9),undefined,undefined,[],g151Context);
+ const full=contextComparison(g151Context,plot.candles);assert.equal(full.length,30);assert.ok(full.every(b=>b.upper!==null&&b.b20!==null&&b.b30!==null));
 });

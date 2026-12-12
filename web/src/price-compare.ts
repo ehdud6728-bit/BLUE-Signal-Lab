@@ -1,3 +1,4 @@
+import type {MiniChartContext} from './mini-chart-context';
 import type {MiniPath,LatestPlot,RepeatMiniPath} from './observed-candles';
 import type {RhythmBar} from './rhythm-observation.mjs';
 export type AuditedRhythmPath={basis:'AUDITED_STORED_BARS_NOT_EXCHANGE_CALENDAR';asof:string;truncated:boolean;bars:RhythmBar[]};
@@ -12,6 +13,7 @@ export type PriceCompare = {
  low_coverage_to?:string|null;low_complete?:boolean;low_coverage_from?:string|null;
  rhythm_path?:AuditedRhythmPath|null;
  mini_path?:MiniPath|null;
+ chart_context_v1?:MiniChartContext|null;
  repeat_mini_path?:RepeatMiniPath|null;
  latest_plot?:LatestPlot|null;
  quote_status?:string|null;quote_checked_at?:string|null;quote_error?:string|null;
@@ -63,20 +65,40 @@ export function sourceName(s:string|null|undefined):string {
  * Turso results. D1-only comparison remains available for D1 search mode.
  */
 export async function fetchComparedTursoFirst(items:{code:string;day:string}[],signal?:AbortSignal,
- onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRhythm=false,includeRepeats=false):Promise<Record<string,PriceCompare>>{
- return fetchComparedTursoInternal(items,signal,onBatch,true,includeRhythm,includeRepeats);
+ onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRhythm=false,includeRepeats=false,includeChartContext=false):Promise<Record<string,PriceCompare>>{
+ return fetchComparedTursoInternal(items,signal,onBatch,true,includeRhythm,includeRepeats,includeChartContext);
 }
 /** Used after a Turso-only KIS request. A D1 error must not create another
  * dependency or make a saved Turso price look unavailable. */
 export async function fetchComparedTursoOnly(items:{code:string;day:string}[],signal?:AbortSignal,
- onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRepeats=false):Promise<Record<string,PriceCompare>>{
- return fetchComparedTursoInternal(items,signal,onBatch,false,false,includeRepeats);
+ onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRepeats=false,includeChartContext=false):Promise<Record<string,PriceCompare>>{
+ return fetchComparedTursoInternal(items,signal,onBatch,false,false,includeRepeats,includeChartContext);
+}
+/** Optional chart enrichment is isolated from the verified saved-price request. */
+async function fetchChartContext(batch:{code:string;day:string}[],signal?:AbortSignal){
+ const ctrl=new AbortController(),abort=()=>ctrl.abort();
+ if(signal?.aborted)return null;
+ signal?.addEventListener('abort',abort,{once:true});
+ const timer=setTimeout(abort,8000);
+ try{
+  const url=new URL(API+'/api/eod/chart-context');url.searchParams.set('items',batch.map(comparisonKey).join(','));
+  const r=await fetch(url.toString(),{credentials:'include',cache:'no-store',signal:ctrl.signal});
+  if(!r.ok)return null;
+  const body=await r.json(),keys=new Set(batch.map(comparisonKey)),out=new Map<string,MiniChartContext|null>();
+  if(body.storage!=='TURSO'||body.status!=='OK'||!Array.isArray(body.items)||body.items.length!==keys.size)return null;
+  for(const item of body.items){
+   const key=comparisonKey(item);if(!keys.has(key)||out.has(key))return null;
+   out.set(key,item.chart_context_v1??null);
+  }
+  return out;
+ }catch{return null}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 async function fetchComparedTursoInternal(items:{code:string;day:string}[],signal:AbortSignal|undefined,
- onBatch:((partial:Record<string,PriceCompare>)=>void)|undefined,allowD1Fallback:boolean,includeRhythm=false,includeRepeats=false):Promise<Record<string,PriceCompare>>{
+ onBatch:((partial:Record<string,PriceCompare>)=>void)|undefined,allowD1Fallback:boolean,includeRhythm=false,includeRepeats=false,includeChartContext=false):Promise<Record<string,PriceCompare>>{
  const unique=[...new Map(items.filter(x=>/^[0-9A-Z]{6}$/.test(x.code)&&/^20\d{2}-\d{2}-\d{2}$/.test(x.day))
   .map(x=>[comparisonKey(x),x] as const)).values()];
  const out:Record<string,PriceCompare>={};
+ const contextBatches:{code:string;day:string}[][]=[];
  for(let i=0;i<unique.length;i+=8){
   if(signal?.aborted)throw Error('CANCELLED');
   const batch=unique.slice(i,i+8), keys=new Set(batch.map(comparisonKey));
@@ -117,7 +139,20 @@ async function fetchComparedTursoInternal(items:{code:string;day:string}[],signa
   const partial=turso??await fetchCompared(batch,signal);
   Object.assign(out,partial);
   onBatch?.(partial);
+  if(turso&&includeChartContext)contextBatches.push(batch);
  }
+ // Publish all ordinary price results first, then up to two optional context
+ // batches concurrently. A context failure never discards any verified price.
+ let next=0;
+ await Promise.all(Array.from({length:Math.min(2,contextBatches.length)},async()=>{
+  while(!signal?.aborted){
+   const batch=contextBatches[next++];if(!batch)return;
+   const context=await fetchChartContext(batch,signal);
+   if(signal?.aborted)return;
+   if(context){const enriched:Record<string,PriceCompare>={};for(const [k,v] of context)enriched[k]={...out[k],chart_context_v1:v};Object.assign(out,enriched);onBatch?.(enriched);}
+  }
+ }));
+ if(signal?.aborted)throw Error('CANCELLED');
  return out;
 }
 export async function fetchCompared(items:{code:string;day:string}[],signal?:AbortSignal,

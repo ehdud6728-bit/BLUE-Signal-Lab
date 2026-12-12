@@ -28,3 +28,23 @@ export function g80Prior(raw:unknown,day:string,baseline:unknown,prior:unknown){
  if(old.some(b=>!fresh.some(v=>v.t===b.t&&v.o===b.o&&v.h===b.h&&v.l===b.l&&v.c===b.c)))return old;
  return fresh.length>old.length?fresh:old;
 }
+
+/** G151 display only. Never feed merged windows into the 11-bar event rules.
+ * An overlapping line disagreement cannot be resolved by choosing a later value. */
+export function g80DisplayBars(raw:unknown,day:string,baseline:unknown,candles:Candle[],windows:unknown):G80Bar[]{
+ const selected=g80MatchingBars(raw,day,baseline,candles);
+ const out=new Map(selected.map(b=>[b.t,b]));
+ if(!Array.isArray(windows)||windows.length>4)return selected;
+ for(const w of windows){
+  if(!w||typeof w!=='object'||typeof w.day!=='string')continue;
+  const anchor=candles.find(b=>b.t===w.day);if(!anchor)continue;
+  const points=g80MatchingBars(w,w.day,anchor.c,candles);
+  for(const b of points){
+   const old=out.get(b.t);
+   if(old&&(['blue','green','legacy'] as const).some(k=>Math.abs(old[k]-b[k])>Math.max(1e-7,Math.abs(old[k])*1e-9)))return selected;
+   if(old&&(['active','ripe','short','narrow','doji','quiet'] as const).some(k=>old[k]!==b[k]))return selected;
+   if(!old)out.set(b.t,b);
+  }
+ }
+ return [...out.values()].sort((a,b)=>a.t.localeCompare(b.t));
+}

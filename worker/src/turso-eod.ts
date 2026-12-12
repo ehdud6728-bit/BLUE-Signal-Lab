@@ -1,3 +1,4 @@
+import {readMiniContexts} from './mini-chart-context.ts';
 import {CLOUD_LOOKBACK,buildCloudPoints,type CloudBar} from '../../web/src/cloud-sequence.ts';
 /** Read-only, audited KRX daily candles from Turso. Never synthesize signals. */
 import {createClient} from '@libsql/client/web';
@@ -419,5 +420,15 @@ export async function tursoCloudSequence(env:TursoConfig,p:URLSearchParams,today
   });
   if(JSON.stringify((await audit()).rows.map(v=>[v.trade_day,Number(v.row_count),v.day_sha256]))!==snapshot)throw Error('G145_AUDIT_CHANGED');
   return {status:'READY',storage:'TURSO',basis:'G145_STORED_SESSIONS_CLOUD_9_26_52_SHIFT25',day,proof,items};
+ },factory);
+}
+
+/** Separate display request. A context read failure cannot fail saved price comparison. */
+export async function tursoEodChartContext(env:TursoConfig,p:URLSearchParams,today:string,factory?:ClientFactory){
+ const pairs=decodePairs(p.get('items')||'',today);
+ if(!pairs||!pairs.length||pairs.length>8||p.getAll('items').length!==1||[...p.keys()].some(k=>k!=='items'))throw new InvalidEodQuery();
+ return withTurso(env,async c=>{
+  const contexts=await readMiniContexts(c,pairs,today);
+  return {storage:'TURSO',status:'OK',items:pairs.map(({code,day})=>({code,day,chart_context_v1:contexts.get(code+':'+day)??null}))};
  },factory);
 }
