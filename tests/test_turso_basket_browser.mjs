@@ -73,9 +73,9 @@ test('Turso reader supports audited alphanumeric KRX symbols',async()=>{
 
 test('pattern search price is Turso-first; manual KIS refresh saves and then reads Turso only',async()=>{
  const main=await readFile(new URL('../web/src/main.tsx',import.meta.url),'utf8');
- assert.match(main,/const readPrices=patternBackend==='turso'\?\(\(items:typeof rows,signal:AbortSignal,onBatch:\(partial:Record<string,PriceCompare>\)=>void\)=>fetchComparedTursoFirst\(items,signal,onBatch,false,true\)\):fetchCompared/);
- assert.match(main,/fetchComparedTursoOnly\(\[item\],ctrl\.signal,undefined,true\)/);
- assert.match(main,/fetchComparedTursoOnly\(\[\{code:r\.code,day:r\.day\}\],undefined,undefined,true\)/);
+ assert.match(main,/const readPrices=patternBackend==='turso'\?\(\(items:typeof rows,signal:AbortSignal,onBatch:\(partial:Record<string,PriceCompare>\)=>void\)=>fetchComparedTursoFirst\(items,signal,onBatch,false,true,true\)\):fetchCompared/);
+ assert.match(main,/fetchComparedTursoOnly\(\[item\],ctrl\.signal,undefined,true,true\)/);
+ assert.match(main,/fetchComparedTursoOnly\(\[\{code:r\.code,day:r\.day\}\],undefined,undefined,true,true\)/);
  assert.match(main,/if\(patternBackend==='turso'\)\{\s*const result=await refreshKisQuoteToTurso\(r\.code\)/);
  assert.match(main,/const saved=await fetchComparedTursoOnly/);
  assert.match(main,/requestLabel=\{patternBackend==='turso'\?'↻ KIS 최신가 조회':'↻ 시세 갱신'\}/);
