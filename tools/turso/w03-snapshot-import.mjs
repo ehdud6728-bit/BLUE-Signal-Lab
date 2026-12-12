@@ -32,7 +32,7 @@ export async function buildW03Snapshot(c,input,overlay,snapshot){
   const unknown=reason=>({...base,verdict:'UNKNOWN',reason});
   const ix=days.indexOf(o.history_start),expected=days.slice(ix);
   if(ix<0||bars.length!==expected.length||bars.length<225||bars.some((x,j)=>x?.t!==expected[j]))return unknown('HISTORY_INCOMPLETE');
-  if(bars.some(x=>!['o','h','l','c','v','amount'].every(k=>Number.isSafeInteger(x[k])&&x[k]>0)))return unknown('HISTORY_INVALID');
+  if(bars.some(x=>x.market!==p.market||!['o','h','l','c','v','amount'].every(k=>Number.isSafeInteger(x[k])&&x[k]>0)))return unknown('HISTORY_INVALID');
   if(bars.at(-1).amount!==base.amount||g80MatchingBars(o,d,o.close,bars).length!==11||o.bars.some((x,j)=>x.v!==bars[bars.length-11+j].v))return unknown('HISTORY_G80_CONFLICT');
   const lines=w03Lines(bars);if(!lines)return unknown('HISTORY_INVALID');
   if(o.bars.some((x,j)=>{const k=bars.length-11+j;return !eq(lines.blue[k],x.blue)||!eq(lines.old[k],x.legacy)||!eq(lines.green[k],x.green)}))return unknown('LINE_PARITY_FAILED');
