@@ -519,5 +519,5 @@ test('G151 separate chart context route stays authenticated and GET-only',()=>{
  assert.equal(g143Allowed(new Request(url,{method:'POST'})),false);
  const client=readG139Source(new URL('../web/src/price-compare.ts',import.meta.url),'utf8');
  assert.ok(client.includes("API+'/api/eod/chart-context'"));
- assert.ok(client.includes("const context=await fetchChartContext(batch,signal)"));
+ assert.ok(client.includes("const context=await fetchChartContext(batch,signal)"));assert.ok(client.includes("if(turso&&includeChartContext)contextBatches.push(batch)"));
 });
