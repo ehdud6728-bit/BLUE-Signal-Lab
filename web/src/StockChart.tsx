@@ -58,6 +58,7 @@ function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=fal
   const b30Agrees=!researchBars.some(b=>{const v=compareByDay.get(b.t)?.b30;return v!=null&&Math.abs(v-b.legacy)>Math.max(1e-7,Math.abs(b.legacy)*1e-9)});
   const oldByDay=useMemo(()=>new Map(researchBars.map(b=>[b.t,b.legacy])),[researchBars]);
   const [showResearchBlue,setShowResearchBlue]=useState(true),[showResearchEma,setShowResearchEma]=useState(true);
+  const hasLegacyB20=!displayOnly&&bars.some(b=>typeof b.bb20==='number'&&b.bb20>0),hasLegacyB30=!displayOnly&&bars.some(b=>typeof b.bb30==='number'&&b.bb30>0);
   const hasMA112=bars.some(b=>typeof b.ma112==='number'&&Number.isFinite(b.ma112)&&b.ma112>0);
   const hasMA224=bars.some(b=>typeof b.ma224==='number'&&Number.isFinite(b.ma224)&&b.ma224>0);
   const hasEnv20=bars.some(b=>typeof b.env20==='number'&&Number.isFinite(b.env20)&&b.env20>0);
@@ -98,8 +99,8 @@ function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=fal
       if(!points.some(p=>'value'in p))return;
       chart.addSeries(LineSeries,{color,lineWidth:1,lineStyle:field==='upper'||field==='lower'?0:2,priceLineVisible:false,lastValueVisible:false}).setData(points);
     };
-    compareLine('b20','#8757c5',showB20&&!layers.bb20);
-    compareLine('b30','#e99132',showB30&&(displayOnly||!layers.bb30));
+    compareLine('b20','#8757c5',showB20&&!(layers.bb20&&hasLegacyB20));
+    compareLine('b30','#e99132',showB30&&(!hasLegacyB30||!layers.bb30));
     compareLine('upper','#58a7c1',showCloud);compareLine('lower','#58a7c1',showCloud);compareLine('mid','#458ca4',showCloud);
     if(layers.env20Lower){
       const lower=bars.filter(b=>typeof b.env20==='number'&&Number.isFinite(b.env20)&&b.env20>0)
@@ -116,8 +117,8 @@ function PriceChart({bars:rawBars,day,lineCandidates,allowLegacy,displayOnly=fal
     <div className="blue-chart-label">일봉 캔들 · {viewBars==='all'?'전체':Math.min(viewBars,bars.length)+'봉'} 표시</div>
     <div className="blue-layer-tools" role="group" aria-label="표시 봉 수">{([60,90,'all'] as const).map(n=><button type="button" key={n} className={viewBars===n?'on':''} aria-pressed={viewBars===n} onClick={()=>setViewBars(n)}>{n==='all'?'전체':n+'봉'}</button>)}</div>
     <div className="blue-layer-tools" role="group" aria-label="캔들 차트 선 표시 설정">
-      <button type="button" aria-pressed={showB20&&!layers.bb20} disabled={!comparisons.some(p=>p.b20!==null)||layers.bb20} className={showB20&&!layers.bb20?'on':''} onClick={()=>setShowB20(x=>!x)}><i style={{background:'#8757c5'}}/>B20 비교</button>
-      {(displayOnly||!layers.bb30)&&<button type="button" aria-pressed={showB30} disabled={!comparisons.some(p=>p.b30!==null)&&!oldByDay.size} className={showB30?'on':''} onClick={()=>setShowB30(x=>!x)}><i style={{background:'#e99132'}}/>B30 비교</button>}
+      <button type="button" aria-pressed={showB20&&!(layers.bb20&&hasLegacyB20)} disabled={!comparisons.some(p=>p.b20!==null)||layers.bb20&&hasLegacyB20} className={showB20&&!(layers.bb20&&hasLegacyB20)?'on':''} onClick={()=>setShowB20(x=>!x)}><i style={{background:'#8757c5'}}/>B20 비교</button>
+      {(!hasLegacyB30||!layers.bb30)&&<button type="button" aria-pressed={showB30} disabled={!comparisons.some(p=>p.b30!==null)&&!oldByDay.size} className={showB30?'on':''} onClick={()=>setShowB30(x=>!x)}><i style={{background:'#e99132'}}/>B30 비교</button>}
       <button type="button" aria-pressed={showCloud} disabled={!comparisons.some(p=>p.upper!==null)} className={showCloud?'on':''} onClick={()=>setShowCloud(x=>!x)}><i style={{background:'#58a7c1'}}/>구름대 상·하단/중심</button>
       {researchBars.length>0&&<><button type="button" aria-pressed={showResearchBlue} className={showResearchBlue?'on':''} onClick={()=>setShowResearchBlue(x=>!x)}><i style={{background:'#285cc8'}}/>연구 파란점선</button><button type="button" aria-pressed={showResearchEma} className={showResearchEma?'on':''} onClick={()=>setShowResearchEma(x=>!x)}><i style={{background:'#218c65'}}/>EMA112</button></>}
       {!displayOnly&&<><button type="button" aria-pressed={layers.env20} className={layers.env20?'on':''} onClick={()=>toggle('env20')}><i style={{background:'#21a786'}}/>ENV20</button>
