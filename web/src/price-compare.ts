@@ -65,14 +65,14 @@ export function sourceName(s:string|null|undefined):string {
  * Turso results. D1-only comparison remains available for D1 search mode.
  */
 export async function fetchComparedTursoFirst(items:{code:string;day:string}[],signal?:AbortSignal,
- onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRhythm=false,includeRepeats=false):Promise<Record<string,PriceCompare>>{
- return fetchComparedTursoInternal(items,signal,onBatch,true,includeRhythm,includeRepeats);
+ onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRhythm=false,includeRepeats=false,includeChartContext=false):Promise<Record<string,PriceCompare>>{
+ return fetchComparedTursoInternal(items,signal,onBatch,true,includeRhythm,includeRepeats,includeChartContext);
 }
 /** Used after a Turso-only KIS request. A D1 error must not create another
  * dependency or make a saved Turso price look unavailable. */
 export async function fetchComparedTursoOnly(items:{code:string;day:string}[],signal?:AbortSignal,
- onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRepeats=false):Promise<Record<string,PriceCompare>>{
- return fetchComparedTursoInternal(items,signal,onBatch,false,false,includeRepeats);
+ onBatch?:(partial:Record<string,PriceCompare>)=>void,includeRepeats=false,includeChartContext=false):Promise<Record<string,PriceCompare>>{
+ return fetchComparedTursoInternal(items,signal,onBatch,false,false,includeRepeats,includeChartContext);
 }
 /** Optional chart enrichment is isolated from the verified saved-price request. */
 async function fetchChartContext(batch:{code:string;day:string}[],signal?:AbortSignal){
@@ -94,10 +94,11 @@ async function fetchChartContext(batch:{code:string;day:string}[],signal?:AbortS
  }catch{return null}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 async function fetchComparedTursoInternal(items:{code:string;day:string}[],signal:AbortSignal|undefined,
- onBatch:((partial:Record<string,PriceCompare>)=>void)|undefined,allowD1Fallback:boolean,includeRhythm=false,includeRepeats=false):Promise<Record<string,PriceCompare>>{
+ onBatch:((partial:Record<string,PriceCompare>)=>void)|undefined,allowD1Fallback:boolean,includeRhythm=false,includeRepeats=false,includeChartContext=false):Promise<Record<string,PriceCompare>>{
  const unique=[...new Map(items.filter(x=>/^[0-9A-Z]{6}$/.test(x.code)&&/^20\d{2}-\d{2}-\d{2}$/.test(x.day))
   .map(x=>[comparisonKey(x),x] as const)).values()];
  const out:Record<string,PriceCompare>={};
+ const contextBatches:{code:string;day:string}[][]=[];
  for(let i=0;i<unique.length;i+=8){
   if(signal?.aborted)throw Error('CANCELLED');
   const batch=unique.slice(i,i+8), keys=new Set(batch.map(comparisonKey));
@@ -138,12 +139,20 @@ async function fetchComparedTursoInternal(items:{code:string;day:string}[],signa
   const partial=turso??await fetchCompared(batch,signal);
   Object.assign(out,partial);
   onBatch?.(partial);
-  if(turso&&!signal?.aborted){
-   const context=await fetchChartContext(batch,signal);
-   if(signal?.aborted)throw Error('CANCELLED');
-   if(context){const enriched:Record<string,PriceCompare>={};for(const [k,v] of context)enriched[k]={...partial[k],chart_context_v1:v};Object.assign(out,enriched);onBatch?.(enriched);}
-  }
+  if(turso&&includeChartContext)contextBatches.push(batch);
  }
+ // Publish all ordinary price results first, then up to two optional context
+ // batches concurrently. A context failure never discards any verified price.
+ let next=0;
+ await Promise.all(Array.from({length:Math.min(2,contextBatches.length)},async()=>{
+  while(!signal?.aborted){
+   const batch=contextBatches[next++];if(!batch)return;
+   const context=await fetchChartContext(batch,signal);
+   if(signal?.aborted)return;
+   if(context){const enriched:Record<string,PriceCompare>={};for(const [k,v] of context)enriched[k]={...out[k],chart_context_v1:v};Object.assign(out,enriched);onBatch?.(enriched);}
+  }
+ }));
+ if(signal?.aborted)throw Error('CANCELLED');
  return out;
 }
 export async function fetchCompared(items:{code:string;day:string}[],signal?:AbortSignal,
