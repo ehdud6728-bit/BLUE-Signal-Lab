@@ -1,0 +1,54 @@
+name: BLUE KOSDAQ Industry Shadow (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      original_receipt:
+        type: string
+        required: true
+        default: '2026-12-13'
+      source_day:
+        type: string
+        required: true
+        default: '2026-12-11'
+  pull_request:
+    paths:
+      - 'collector/src/kosdaq-industry-shadow.mjs'
+      - '.github/workflows/blue_kosdaq_industry_shadow.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-market-trends-capture
+  cancel-in-progress: false
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
+      - name: Offline shadow and existing regression tests
+        run: |
+          node collector/src/kosdaq-industry-shadow.mjs --test
+          node --test collector/src/rotation-leaders.test.mjs collector/src/market-trends.test.mjs
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          python-version: '3.12'
+      - name: Current KIS master
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: python scripts/kis_sector_master.py --output /tmp/shadow-master.json
+      - name: Read-only Q3 dated history and shadow leader classification
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          RECEIPT: ${{ inputs.original_receipt }}
+          SOURCE_DAY: ${{ inputs.source_day }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: node collector/src/kosdaq-industry-shadow.mjs "$RECEIPT" "$SOURCE_DAY" /tmp/shadow-master.json
