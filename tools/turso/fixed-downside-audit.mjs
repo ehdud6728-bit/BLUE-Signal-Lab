@@ -7,6 +7,7 @@ import {bundle} from './direction-research.mjs';
 import {classifyHistory,evaluate} from './price-structure-10-20.mjs';
 import {reconstructVerifiedDay} from './research-v2-eod-export.mjs';
 import {compare} from './discovery-high15-conditional.mjs';
+import {rrStudy,rrTests} from './fixed-risk-reward.mjs';
 
 const SOURCE='48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf';
 const GLOBAL='DAILY_KRX_TARGET_KOSDAQ_GLOBAL_COPY_V1';
@@ -198,9 +199,9 @@ async function recentInputs(){
  need(lag.schema==='BLUE_FLOW_ENTRY_LAG_V1'&&lag.source===SOURCE&&lag.frozen_outcomes_recomputed===8371&&lag.extension?.status==='ALL_10_AUDITED_DAYS'&&lag.later?.cutoff==='2026-12-11'&&JSON.stringify(lag.extension.days.map(x=>x.day))===JSON.stringify(EXTENSION_DAYS),'RISK_EXTENSION_REPORT_SCOPE');
  const cal=[...b.calendar,...EXTENSION_DAYS],pins=new Map([...b.coverage.map(p=>[p.day,{n:p.n,sha256:p.sha256}]),...lag.extension.days.map(p=>[p.day,{n:p.rows,sha256:p.sha256}])]);
  need(cal.length===50&&cal.every((d,i)=>!i||d>cal[i-1])&&cal.at(-1)==='2026-12-11'&&cal.includes('2026-10-12')&&pins.size===cal.length&&cal.every(d=>positive(pins.get(d)?.n)&&/^[a-f0-9]{64}$/.test(pins.get(d)?.sha256)),'RISK_RECENT_CALENDAR_PINS');
- return {proof:{provider:'AUTHENTICATED_PRIOR_FROZEN_CALENDAR_AND_EXTENSION',source:SOURCE,extension_report_sha256:LAG_REPORT_SHA,sessions:cal},cal,pins};
+ return {proof:{provider:'AUTHENTICATED_PRIOR_FROZEN_CALENDAR_AND_EXTENSION',source:SOURCE,extension_report_sha256:LAG_REPORT_SHA,sessions:cal},cal,pins,b};
 }
-async function forward(recent=false){
+async function forward(recent=false,riskReward=false){
  const discovery=recent?EXTENSION_DAYS:DISCOVERY,cutoff=recent?'2026-12-11':CUTOFF,horizons=recent?[1,3,5]:[3,5],period=recent?'RECENT':'FORWARD';
  need(Date.now()>=Date.parse(cutoff+'T22:30:00+09:00'),'RISK_FORWARD_NOT_MATURE');
  const inputs=recent?await recentInputs():null;
@@ -245,6 +246,13 @@ async function forward(recent=false){
    need(count===n&&signals===ne&&hash.digest('hex')===a.source_payload_sha256,'RISK_SIGNAL_PAYLOAD');
    signalProof.push({day:d,observed,n,signals,sha256:a.source_payload_sha256});
   }
+  if(riskReward){
+   need(sha(JSON.stringify(signalProof))==='c8bd65c16fadd9151f3e47059e0c233889a3d29bacb0fa523423526a5e27432d','RR_RECENT_SIGNAL_PROOF_CHANGED');
+   const b=inputs.b,original=b.events.map(e=>extendEvent(e,b.calendar,cal,at));
+   const checks=original.reduce((n,x)=>n+x.checked,0);need(checks===8371,'RR_FROZEN_PATH_COUNT');
+   const study=rrStudy(original.map(x=>x.event),events,cal,at);
+   return {...study,events:b.events.length+events.length,source:SOURCE,cutoff,coverage,signal_proof:signalProof,calendar_proof:proof,frozen_path_checks:checks,rows:study.rows};
+  }
   if(recent){
    const windows=recentReport(events,cal);
    return {status:'RECENT_DATE_RETROSPECTIVE_NOT_BLIND_HOLDOUT',events:events.length,discovery,cutoff,calendar_proof:proof,coverage,signal_proof:signalProof,windows,rows:windows.flatMap(w=>w.rows),primary:'ALL_D5',limits_recent:['New discovery dates disjoint from original 11/02–26, but overlap other prior research dates and older extended outcome dates; not untouched independent holdout.','Fixed cutoff; eligible denominator determined by calendar before outcomes, missing bars remain incomplete, first stock chosen before maturity. D1/D3 secondary; common D5 dates sensitivity.','Cash return assumes equal initial event allocations and uninvested excluded allocation, not actual portfolio. Cost sensitivity 0.3pp. No automatic operational promotion.']};
@@ -286,11 +294,12 @@ function test(){
  need(recent.every(w=>w.rows[0].rules[0].mature===w.calendar_eligible&&w.rows[0].rules[0].baseline.loss===w.calendar_eligible&&w.rows[0].rules[0].cash_equal_initial_event_mean===0),'RISK_TEST_RECENT_LOSS_CASH');
  need(recent.every(w=>w.common_d5_dates[0].rules[0].mature===5),'RISK_TEST_RECENT_COMMON_DATES');
  console.log('BLUE_FIXED_DOWNSIDE_TESTS 15');
+ console.log('BLUE_FIXED_RISK_REWARD_TESTS',rrTests());
 }
 async function main(){
  const mode=process.argv.find(x=>x.startsWith('--mode='))?.slice(7);
- need(['retrospective','extended','recent','forward'].includes(mode),'RISK_MODE');
- const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(mode==='recent');
+ need(['retrospective','extended','recent','forward','risk_reward'].includes(mode),'RISK_MODE');
+ const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(mode==='recent'||mode==='risk_reward',mode==='risk_reward');
  const out={schema:'BLUE_FIXED_DOWNSIDE_V1',mode,rules:RULES,...r,writes:0,research_eligible:false,limits:['Extended mode reuses the original frozen 3775 discovery events and unchanged feature values, extends only outcome paths to Dec 11, authenticates exact prior EOD hashes and reproduces original paths. Not independent OOS. First-stock sensitivity selects earliest date before checking outcome maturity; periods overlap, no trade portfolio simulation.','Four previously examined bins only. No joint rule, ranking, threshold tuning or operational filtering. Unknown retained but not safe.','Forward dates fixed before reading new observations; current audit does not independently establish original observation timestamp, vendor adjustment, official exchange calendar, corporate actions or execution costs. Missing full day blocks report.','T+1 open through H-th close; 0.3pp sensitivity illustrative, no execution or actual fees. 15% and -10% targets may overlap.','Same day/market matching not causal; repeated stocks/overlapping paths and multiple testing, subgroup rows overlap. No independent long-period confirmation.','Observation gate proposed in advance: >=30 unique stocks each known group, >=3 excluded dates, matched weight >=30, >=90% mature, <=10% unknown, >=1pp downside reduction, >=85% upside retention, both mean and median improve and matched downside difference positive. Passing only permits consideration of further independent validation, never production promotion.']};
  await mkdir('output/risk/public',{recursive:true});const raw=JSON.stringify(out);await writeFile('output/risk/public/report.json',raw,{flag:'wx'});
  console.log('BLUE_FIXED_DOWNSIDE',JSON.stringify({mode,status:r.status,events:r.events,parity_checks:r.parity_checks??null,rows:r.rows.length,report_sha256:sha(raw),writes:0,research_eligible:false}));
