@@ -153,8 +153,10 @@ def run(plan_path,previous,output):
     progress=collect_all(state,scope,p["calendar"],stock,save,time.monotonic()+120*60)
     validate(state,scope);after=summarize(state,scope,p)
     digest=save(state)
-    if not progress["unattempted_codes"] and not progress["stopped_provider_streak"] and not after["series_status"].get("UNAVAILABLE",0):
+    report_ready=not progress["unattempted_codes"] and not progress["stopped_provider_streak"] and not after["series_status"].get("UNAVAILABLE",0)
+    if report_ready:
         feature_export(state,p,scope,str(Path(output).parent/"flow-features.json"))
+    print("BLUE_FLOW_REPORT_GATE",json.dumps({"ready":report_ready,"unattempted":progress["unattempted_codes"],"unavailable":after["series_status"].get("UNAVAILABLE",0),"partial":after["series_status"].get("PARTIAL",0),"missing_windows_remain_unknown":True}))
     print("BLUE_FLOW_EXACT_COVERAGE",json.dumps({"status":"PROVIDER_STALLED" if progress["stopped_provider_streak"] else "TIME_BUDGET_REACHED" if progress["deadline_reached"] else "MORE_CODES" if progress["unattempted_codes"] else "ALL_CODES_ATTEMPTED","source_digest":SOURCE,"prior_checkpoint_digest":prior_digest,"checkpoint_digest":digest,"scope_digest":sha(raw(scope)),"provider":"KRX_VIA_PYKRX_1.2.9","before":before,"after":after,"progress":progress,"writes":0,"research_eligible":False,"limits":["NO_ORIGINAL_RAW_CACHE","FRESH_EXACT_SERIES_REBUILD","NO_ZERO_IMPUTATION","NO_NEW_OUTCOME_PRICE_CALCULATION","NO_FULL_INDEPENDENT_PARITY"]}))
 class Tests(unittest.TestCase):
     def fixture(self):
@@ -188,6 +190,20 @@ class Tests(unittest.TestCase):
         with patch(__name__+".LIMIT",2):
             r=collect_all(s,scope,p["calendar"],None,lambda x:"fixture",10,clock=lambda:0,fetch=lambda *a:{},wait=lambda _:None)
         self.assertTrue(r["stopped_provider_streak"]);self.assertEqual(r["attempted_this_run"],3)
+    def test_feature_export_prior_and_unknown(self):
+        import tempfile
+        p=self.fixture();scope=plan_scope(p,False);s=fresh()
+        d=p["calendar"]
+        s["series"]["000001"]={"status":"COMPLETE","days":{t:dict(zip(ACTORS,[3,-2,-1,0])) for t in d}}
+        s["series"]["000001"]["days"][d[-1]]=dict(zip(ACTORS,[-9,10,-1,0]))
+        with tempfile.TemporaryDirectory() as folder:
+            path=str(Path(folder)/"features.json")
+            feature_export(s,p,scope,path)
+            x=read(path)["features"]
+        self.assertEqual(x[d[-1]+"|000001"]["prior_flow_foreign_total_1_direction"]["v"],"BUY")
+        self.assertEqual(x[d[-1]+"|000001"]["flow_foreign_total_1_direction"]["v"],"SELL")
+        self.assertEqual(x[d[-1]+"|000002"]["prior_flow_foreign_total_1_direction"]["v"],"UNKNOWN")
+        self.assertFalse(any("joint_buy" in k for k in x[d[-1]+"|000001"]))
     def test_envelope(self):
         k=bytes(32);s=fresh();env=seal(s,k)
         self.assertEqual(unseal(env,k),s)
