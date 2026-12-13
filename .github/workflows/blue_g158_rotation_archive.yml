@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [inspect, apply]
+        options: [inspect, verify, apply]
         default: inspect
         required: true
       confirm_write:
@@ -19,6 +19,9 @@ on:
   pull_request:
     paths:
       - 'collector/src/rotation-archive-guard*'
+      - 'collector/src/rotation-archive-industry*'
+      - 'collector/src/market-trends*'
+      - 'scripts/rotation_archive_krx_proof.py'
       - 'collector/src/rotation-leaders*'
       - 'collector/src/rotation-outcomes*'
       - 'collector/src/rotation-pattern-research*'
@@ -42,7 +45,7 @@ jobs:
           node-version: '22'
       - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
       - name: Offline regression
-        run: node --test collector/src/rotation-archive-guard.test.mjs collector/src/rotation-leaders.test.mjs collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs collector/src/market-trends.test.mjs collector/src/market-trends-regime.test.mjs
+        run: node --test collector/src/rotation-archive-guard.test.mjs collector/src/rotation-leaders.test.mjs collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs collector/src/market-trends.test.mjs collector/src/market-trends-regime.test.mjs collector/src/rotation-archive-industry.test.mjs
       - uses: actions/setup-python@v5
         if: github.event_name != 'pull_request'
         with:
@@ -75,18 +78,37 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: node collector/src/rotation-archive-guard.mjs /tmp/g158-calendar.json "$MODE"
-      - name: Refresh existing dated industry trends
+      - name: Fetch current official master and install independent KRX reader
+        if: steps.guard.outputs.ready == 'true'
+        run: |
+          test "$(TZ=Asia/Seoul date +%F)" = "$ROTATION_EXPECTED_RECEIPT"
+          python -m pip install 'pykrx==1.2.9'
+          python scripts/kis_sector_master.py --output output/rotation/master.json
+      - name: Fresh K0 and Q3 exact-day industry trends with independent Q3 proof
         if: steps.guard.outputs.ready == 'true'
         env:
+          MODE: ${{ github.event_name == 'workflow_run' && 'apply' || inputs.mode }}
+          ROTATION_CALENDAR_FILE: /tmp/g158-calendar.json
+          ROTATION_MASTER_FILE: output/rotation/master.json
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
         run: |
           test "$(TZ=Asia/Seoul date +%F)" = "$ROTATION_EXPECTED_RECEIPT"
-          node collector/src/market-trends.mjs apply
+          if [[ "$MODE" == verify ]]; then
+            node collector/src/market-trends.mjs inspect
+          elif [[ "$MODE" == apply ]]; then
+            node collector/src/market-trends.mjs apply
+          else
+            exit 1
+          fi
       - name: Existing official membership and exact-day leader calculation
-        if: steps.guard.outputs.ready == 'true'
+        if: steps.guard.outputs.ready == 'true' && (github.event_name == 'workflow_run' || inputs.mode == 'apply')
         env:
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
@@ -96,11 +118,9 @@ jobs:
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: |
           test "$(TZ=Asia/Seoul date +%F)" = "$ROTATION_EXPECTED_RECEIPT"
-          python -m pip install 'pykrx==1.2.9'
-          python scripts/kis_sector_master.py --output output/rotation/master.json
           node collector/src/rotation-leaders.mjs apply output/rotation/master.json
       - name: Record original receipt once; do not recalculate or write outcome reports
-        if: steps.guard.outputs.ready == 'true'
+        if: steps.guard.outputs.ready == 'true' && (github.event_name == 'workflow_run' || inputs.mode == 'apply')
         env:
           ROTATION_ARCHIVE_ONLY: '1'
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
