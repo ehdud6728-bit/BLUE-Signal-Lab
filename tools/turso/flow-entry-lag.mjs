@@ -8,7 +8,7 @@ import {loadDays} from './pre-discovery-path.mjs';
 import {reconstructVerifiedDay} from './research-v2-eod-export.mjs';
 
 const SOURCE='48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf';
-const CHECKPOINT='08aa4fb6cb482a0dc8dc1257b5cd3fee63d8872476b6e0d98fcb2b7ad0';
+const CHECKPOINT='08aa4fb6cb482a0dc8dc1257b5cd3fee63d8872476b6c23833424eef416d8c16';
 const LAGS=[1,2,3,5,10],HOLDS=[3,5,10],ACTORS=['foreign_total','institution'],KINDS=['daily','rolling'];
 const EXTRA=['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11'];
 const need=(ok,m)=>{if(!ok)throw Error(m)},sha=x=>createHash('sha256').update(x).digest('hex');
@@ -117,6 +117,7 @@ async function main(){
  console.log('BLUE_FLOW_ENTRY_LAG',JSON.stringify({status:report.status,anchors:report.anchors,frozen_outcomes_recomputed:checked,extension:extension.status,rows:frozen.rows.length,report_sha256:sha(raw),writes:0,research_eligible:false}));
 }
 function test(){
+ need(/^[a-f0-9]{64}$/.test(CHECKPOINT)&&/^[a-f0-9]{64}$/.test(SOURCE),'LAG_TEST_SOURCE_PIN');
  const cal=Array.from({length:16},(_,i)=>String(i)),e={day:'0',code:'A'},at=(d,c)=>({market:'KOSPI',open:100+Number(d),close:101+Number(d),high:103+Number(d),low:99+Number(d)});
  const a=outcome(e,cal,at,1,3),b=outcome(e,cal,at,3,3);
  need(a.complete&&b.complete&&Math.abs(a.ret-pct(104,101))<1e-10&&Math.abs(b.ret-pct(106,103))<1e-10&&b.peakDay===5,'LAG_TEST_ENTRY');
@@ -126,6 +127,6 @@ function test(){
  const z=r.rows.find(x=>x.actor==='institution'&&x.definition==='daily'&&x.lane==='DISCOVERED_BY_ANCHOR'&&x.period==='ALL');
  need(z.comparisons.find(x=>x.lag===3&&x.hold===3).paired_delayed.n===1,'LAG_TEST_PAIR');
  need(z.comparisons.find(x=>x.lag===10&&x.hold===10).paired_delayed.n===0,'LAG_TEST_PAIR_MATURITY');
- console.log('BLUE_FLOW_ENTRY_LAG_TESTS 5');
+ console.log('BLUE_FLOW_ENTRY_LAG_TESTS 6');
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){(async()=>{if(process.argv.includes('--test'))test();else await main()})().catch(e=>{console.error('BLUE_FLOW_ENTRY_LAG_FAILED',/^[A-Z_]+$/.test(e.message)?e.message:'SANITIZED');process.exitCode=1})}
