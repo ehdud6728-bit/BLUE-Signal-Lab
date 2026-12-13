@@ -123,7 +123,20 @@ export function summarize(rows){
   }
   if(byDay.size)roleMatched.push({pattern,h:20,dates:byDay.size,followers:followers.size,leaders:leaders.size,follower_minus_leader_pp:mean([...byDay.values()].map(mean)),status:'DESCRIPTIVE_ONLY'});
  }
- return {unique_role_observations:pool.rows.length,role_conflicts:pool.conflicts,reports,matched,role_matched:roleMatched};
+ // Entry type is a property of the archived sector observation. A stock can
+ // appear in both entry types in different sectors; dedup separately and label overlap.
+ const entryReports=[];
+ for(const entry of ['NEW_ENTRY','CONTINUING','UNKNOWN']){
+  const scoped=dedup(rows.filter(r=>r.entry_type===entry));
+  for(const role of ['LEADER','FOLLOWER']){
+   const roleRows=scoped.rows.filter(r=>r.role===role);
+   for(const pattern of ['ALL','ANY_TECH','NO_TECH','UNKNOWN_TECH']){
+    const v=roleRows.filter(r=>pattern==='ALL'||(pattern==='ANY_TECH'?r.labels?.length>0:pattern==='NO_TECH'?r.labels?.length===0:r.labels===null));
+    entryReports.push({entry,role,pattern,h:20,...stats(v,20)});
+   }
+  }
+ }
+ return {unique_role_observations:pool.rows.length,role_conflicts:pool.conflicts,reports,matched,role_matched:roleMatched,entry_reports:entryReports,entry_groups_may_overlap:true};
 }
 export async function study(db,calendar,now=new Date()){
  const today=kst(now);let reads=0;
