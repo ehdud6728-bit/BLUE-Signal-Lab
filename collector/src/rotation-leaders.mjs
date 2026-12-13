@@ -202,7 +202,7 @@ export async function publishLeaders(snapshot,factory,opts,{wait=ms=>new Promise
    }
  }
 }
-export async function captureLeaders(env=process.env,{mode='plan',master=null,now=new Date(),factory=createClient,lookup=request=>krxLookup(request,env)}={}){
+export async function captureLeaders(env=process.env,{mode='plan',master=null,now=new Date(),factory=createClient,lookup=request=>krxLookup(request,env),expectedDay=null}={}){
   if(mode==='plan')return {status:'PLAN_ONLY',turso_reads:0,turso_writes:0};
   if(!['inspect','apply'].includes(mode))throw Error('LEADERS_MODE_INVALID');
   const members=masterRows(master,now),receipt=kst(now);
@@ -215,6 +215,7 @@ export async function captureLeaders(env=process.env,{mode='plan',master=null,no
     const read=async(sql,args=[])=>{reads++;return (await db.execute({sql,args})).rows;};
     const selected=await selectAlignedTrend(read,receipt);
     const {tr,trend,day,dates,counts,latest_trend_day,reference_basis}=selected;
+    if(expectedDay!==null&&(!validDay(expectedDay)||day!==expectedDay||latest_trend_day!==expectedDay||reference_basis!=='EXACT_BENCHMARK_DATES'))throw Error('ROTATION_EXPECTED_SOURCE_DAY_MISMATCH');
     const signalMap=new Map();let signalStatus='MISSING';
     try{
       const a=(await read('SELECT row_count,observed_stocks,signal_events,source_payload_sha256 FROM blue_research_signal_audit_v1 WHERE trade_day=?',[day]))[0];
@@ -234,6 +235,7 @@ export async function captureLeaders(env=process.env,{mode='plan',master=null,no
         signalStatus='AUDITED';
       }
     }catch{signalMap.clear();signalStatus='UNAVAILABLE';}
+    if(expectedDay!==null&&signalStatus!=='AUDITED')throw Error('ROTATION_EXPECTED_SIGNAL_AUDIT_REQUIRED');
     const rows=[];
     // Exact date matches and prior 5 observed daily amounts (excluding current).
     // Page by code; no request to KIS quote API and no D1 dependency.
@@ -308,6 +310,6 @@ export async function captureLeaders(env=process.env,{mode='plan',master=null,no
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{const mode=process.argv[2]||'plan',master=mode==='plan'?null:JSON.parse(await readFile(process.argv[3],'utf8'));
-    const r=await captureLeaders(process.env,{mode,master});console.log('BLUE_ROTATION_LEADERS',JSON.stringify(r));if(!['PLAN_ONLY','INSPECT_ONLY','OK'].includes(r.status))process.exitCode=1;
+    const r=await captureLeaders(process.env,{mode,master,expectedDay:process.env.ROTATION_EXPECTED_DAY||null});console.log('BLUE_ROTATION_LEADERS',JSON.stringify(r));if(!['PLAN_ONLY','INSPECT_ONLY','OK'].includes(r.status))process.exitCode=1;
   }catch(e){console.error('BLUE_ROTATION_LEADERS_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:leaderStorageFailure('RUNTIME',e));process.exitCode=1;}
 }

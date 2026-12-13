@@ -183,23 +183,27 @@ export async function study(db,calendar,now=new Date()){
   for(let i=0;i<targets.length;i+=50){const cs=targets.slice(i,i+50);for(const x of await read('SELECT code,close_price,signal_names FROM blue_research_signals_v1 WHERE trade_day=? AND source_payload_sha256=? AND code IN ('+cs.map(()=>'?').join(',')+')',[d,a.source_payload_sha256,...cs])){ok(!map.has(x.code)&&cs.includes(x.code),'SIGNAL_SCOPE');map.set(x.code,x);}}
   signalProof.set(d,map);
  }
- const rows=[];let stale=0,anchorMismatch=0;
+ const rows=[],delayed=[];let stale=0,anchorMismatch=0,delayedAnchorMismatch=0;
  for(const a of snapshots)for(const c of a.candidates){
-  if(a.source_day!==a.recorded_day){stale++;continue;} // separate stale source; not a same-day technical signal
+  const isDelayed=a.source_day!==a.recorded_day;if(isDelayed)stale++; // never pool delayed signals with same-day signals
   const b=bars.get(barKey(a.source_day,c.market,c.code));
-  if(!b||b.close!==c.signal_close){anchorMismatch++;continue;}
+  if(!b||b.close!==c.signal_close){if(isDelayed)delayedAnchorMismatch++;else anchorMismatch++;continue;}
   const get=d=>bars.get(barKey(d,c.market,c.code)),prior=calendar.slice(Math.max(0,calendar.indexOf(a.source_day)-20),calendar.indexOf(a.source_day)).map(get);
   const proof=signalProof.get(a.source_day),s=proof?.get(c.code);
   const expected=s?String(s.signal_names).split(',').sort():[];
   const labels=proof&&Array.isArray(c.signals)&&JSON.stringify([...c.signals].sort())===JSON.stringify(expected)&&(!s||integer(s.close_price)===b.close)?labelPatterns(expected,b,prior):null;
   const path=dates.filter(d=>d>a.recorded_day).slice(0,20).map(get);
-  // A suspicious first-session gap from the recorded close invalidates all horizons.
-  const firstGap=path[0]&&Math.abs(path[0].open/b.close-1)>=.4;
-  const outcomes=Object.fromEntries(horizons.map(h=>[h,firstGap?{status:'SUSPICIOUS_GAP'}:pathOutcome(path,h)]));
+  // Delayed receipts must also have a complete source-to-entry bridge.
+  // Never use a stale signal close as the preceding close for the gap check.
+  const bridge=dates.filter(d=>d>=a.source_day&&d<=a.recorded_day).map(get);
+  const bridgeMissing=!bridge.length||!bridge.every(knownBar);
+  const bridgeGap=!bridgeMissing&&bridge.some((q,i)=>i>0&&Math.abs(q.open/bridge[i-1].close-1)>=.4);
+  const firstGap=!bridgeMissing&&path[0]&&Math.abs(path[0].open/bridge.at(-1).close-1)>=.4;
+  const outcomes=Object.fromEntries(horizons.map(h=>[h,path.length<h?{status:'PENDING'}:bridgeMissing?{status:'MISSING'}:bridgeGap||firstGap?{status:'SUSPICIOUS_GAP'}:pathOutcome(path,h)]));
   const detailKnown=prior.length===20&&prior.every(x=>knownBar(x)&&Number.isSafeInteger(x.amount)&&x.amount>=0)&&Number.isSafeInteger(b.amount)&&b.amount>=0&&prior.slice(-10).some(x=>x.amount>0);
-  rows.push({...c,recorded_day:a.recorded_day,source_day:a.source_day,labels,detailKnown,outcomes});
+  (isDelayed?delayed:rows).push({...c,recorded_day:a.recorded_day,source_day:a.source_day,source_delay_sessions:calendar.filter(d=>d>a.source_day&&d<=a.recorded_day).length,labels,detailKnown,outcomes});
  }
- return {status:rows.length?'RESEARCH_ONLY':'NO_ALIGNED_COHORT',archived_receipts:snapshots.length,archive_first:stored.at(-1).receipt_day,archive_last:stored[0].receipt_day,asof,stale_candidates_excluded:stale,anchor_mismatch:anchorMismatch,group_observations:rows.length,unknown_signal:rows.filter(r=>r.labels===null).length,unknown_detail:rows.filter(r=>r.labels?.includes('ENV20_LOWER_TOUCH|BULL')&&!r.detailKnown).length,missing_calendar_days:dates.filter(d=>!audited.has(d)),calendar_basis:'XKRX_LIBRARY_NOT_INDEPENDENT_OFFICIAL',entry_basis:'NEXT_SESSION_OPEN_AFTER_RECORDING',cost_pp:.25,corporate_actions_verified:false,independent_oos:false,...summarize(rows),reads,writes:0};
+ return {status:rows.length?'RESEARCH_ONLY':'NO_ALIGNED_COHORT',archived_receipts:snapshots.length,archive_first:stored.at(-1).receipt_day,archive_last:stored[0].receipt_day,asof,stale_candidates_excluded:stale,anchor_mismatch:anchorMismatch,delayed_cohort:{status:delayed.length?'DELAYED_DESCRIPTIVE_ONLY':'NO_DELAYED_COHORT',anchor_mismatch:delayedAnchorMismatch,group_observations:delayed.length,unknown_signal:delayed.filter(r=>r.labels===null).length,source_delay_sessions:[...new Set(delayed.map(r=>r.source_delay_sessions))].sort((a,b)=>a-b),...summarize(delayed)},group_observations:rows.length,unknown_signal:rows.filter(r=>r.labels===null).length,unknown_detail:rows.filter(r=>r.labels?.includes('ENV20_LOWER_TOUCH|BULL')&&!r.detailKnown).length,missing_calendar_days:dates.filter(d=>!audited.has(d)),calendar_basis:'XKRX_LIBRARY_NOT_INDEPENDENT_OFFICIAL',entry_basis:'NEXT_SESSION_OPEN_AFTER_RECORDING',cost_pp:.25,corporate_actions_verified:false,independent_oos:false,...summarize(rows),reads,writes:0};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  let db;

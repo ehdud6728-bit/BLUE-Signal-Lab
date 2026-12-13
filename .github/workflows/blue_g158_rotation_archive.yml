@@ -1,0 +1,108 @@
+name: BLUE G158 Rotation Archive Continuity (guarded)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [inspect, apply]
+        default: inspect
+        required: true
+      confirm_write:
+        description: 'For manual apply enter blue-rotation-archive'
+        type: string
+        required: false
+        default: ''
+  workflow_run:
+    workflows: ['BLUE Turso Daily EOD + Research (NO D1)']
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - 'collector/src/rotation-archive-guard*'
+      - 'collector/src/rotation-leaders*'
+      - 'collector/src/rotation-outcomes*'
+      - 'collector/src/rotation-pattern-research*'
+      - '.github/workflows/blue_g158_rotation_archive.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-market-trends-capture
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.BLUE_ROTATION_AUTO_ARCHIVE_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
+      - name: Offline regression
+        run: node --test collector/src/rotation-archive-guard.test.mjs collector/src/rotation-leaders.test.mjs collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs collector/src/market-trends.test.mjs collector/src/market-trends-regime.test.mjs
+      - uses: actions/setup-python@v5
+        if: github.event_name != 'pull_request'
+        with:
+          python-version: '3.12'
+      - name: Confirm scope and build last closed-session calendar
+        if: github.event_name != 'pull_request'
+        env:
+          MODE: ${{ github.event_name == 'workflow_run' && 'apply' || inputs.mode }}
+          CONFIRM: ${{ inputs.confirm_write }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == workflow_dispatch && "$MODE" == apply && "$CONFIRM" != blue-rotation-archive ]]; then
+            echo 'Manual apply requires explicit confirmation'; exit 1
+          fi
+          python -m pip install 'exchange-calendars>=4.5,<5'
+          python - <<'PY'
+          import json, exchange_calendars as xc
+          from datetime import datetime,timedelta,timezone
+          today=datetime.now(timezone(timedelta(hours=9))).date()
+          cal=xc.get_calendar('XKRX')
+          days=cal.sessions_in_range(str(today-timedelta(days=45)),str(today+timedelta(days=10)))
+          with open('/tmp/g158-calendar.json','w') as f:
+              json.dump([{'day':d.strftime('%Y-%m-%d'),'close':cal.session_close(d).isoformat()} for d in days],f)
+          PY
+      - name: Read only EOD, signal and archive preflight
+        id: guard
+        if: github.event_name != 'pull_request'
+        env:
+          MODE: ${{ github.event_name == 'workflow_run' && 'apply' || inputs.mode }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node collector/src/rotation-archive-guard.mjs /tmp/g158-calendar.json "$MODE"
+      - name: Refresh existing dated industry trends
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: |
+          test "$(TZ=Asia/Seoul date +%F)" = "$ROTATION_EXPECTED_RECEIPT"
+          node collector/src/market-trends.mjs apply
+      - name: Existing official membership and exact-day leader calculation
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          test "$(TZ=Asia/Seoul date +%F)" = "$ROTATION_EXPECTED_RECEIPT"
+          python -m pip install 'pykrx==1.2.9'
+          python scripts/kis_sector_master.py --output output/rotation/master.json
+          node collector/src/rotation-leaders.mjs apply output/rotation/master.json
+      - name: Record original receipt once; do not recalculate or write outcome reports
+        if: steps.guard.outputs.ready == 'true'
+        env:
+          ROTATION_ARCHIVE_ONLY: '1'
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node collector/src/rotation-outcomes.mjs apply

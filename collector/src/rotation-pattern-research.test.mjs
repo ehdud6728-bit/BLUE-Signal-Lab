@@ -48,6 +48,14 @@ test('SQLite read-only archived receipt, exact anchor, audited signal and no fut
   assert.equal(r.reports.find(x=>x.role==='LEADER'&&x.pattern==='ENV20'&&x.h===20).stable15_pct,100);
   assert.equal(r.reports.find(x=>x.role==='FOLLOWER'&&x.pattern==='NO_TECH'&&x.h===20).hit15_pct,0);
   assert.deepEqual(r.missing_calendar_days,[calendar[22]]);
+  // A receipt made one session later must not count the pre-recording spike.
+  const later=calendar[1],laterAt=later+'T08:00:00Z',delayedRaw=JSON.stringify({...JSON.parse(raw),receipt_day:later,observed_at_utc:laterAt});
+  db.prepare('UPDATE blue_rotation_observations_v1 SET receipt_day=?,source_observed_at=?,recorded_at=?,payload_json=?,payload_sha256=?').run(later,laterAt,laterAt,delayedRaw,createHash('sha256').update(delayedRaw).digest('hex'));
+  const delayed=await study(readOnly,calendar,now);
+  assert.equal(delayed.status,'NO_ALIGNED_COHORT');assert.equal(delayed.stale_candidates_excluded,2);assert.equal(delayed.delayed_cohort.group_observations,2);
+  assert.equal(delayed.delayed_cohort.reports.find(x=>x.role==='LEADER'&&x.pattern==='ENV20'&&x.h===20).hit15_pct,0);
+  assert.deepEqual(delayed.delayed_cohort.source_delay_sessions,[1]);
+  db.prepare('UPDATE blue_rotation_observations_v1 SET receipt_day=?,source_observed_at=?,recorded_at=?,payload_json=?,payload_sha256=?').run(d,at,at,raw,digest);
   db.prepare('DELETE FROM blue_eod_ingest_audit_v1 WHERE trade_day=?').run(calendar[2]);
   const missing=await study(readOnly,calendar,now);assert.equal(missing.reports.find(x=>x.role==='LEADER'&&x.pattern==='ENV20'&&x.h===20).missing,1);
   db.prepare('UPDATE blue_research_signal_audit_v1 SET observed_stocks=1699').run();
