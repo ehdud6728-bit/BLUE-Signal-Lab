@@ -56,7 +56,7 @@ const aggregate=rows=>horizons.flatMap(h=>['LEADER','FOLLOWER'].map(role=>{
  const relevant=rows.filter(r=>r.role===role);const v=relevant.map(r=>r.results.find(x=>x.horizon===h)).filter(x=>x.status==='OBSERVED').map(x=>x.return_pct).sort((a,b)=>a-b);
  return {role,horizon:h,candidates:relevant.length,observed:v.length,waiting_or_missing:relevant.length-v.length,positive_pct:v.length?Math.round(10000*v.filter(x=>x>0).length/v.length)/100:null,mean_pct:v.length?Math.round(10000*v.reduce((s,x)=>s+x,0)/v.length)/10000:null,median_pct:v.length?(v[Math.floor((v.length-1)/2)]+v[Math.floor(v.length/2)])/2:null};
 }));
-export async function track(env=process.env,{mode='inspect',now=new Date(),factory=createClient}={}){
+export async function track(env=process.env,{mode='inspect',now=new Date(),factory=createClient,expectedDay=null}={}){
  check(['inspect','apply'].includes(mode),'ROTATION_OUTCOME_MODE_INVALID');
  const today=kst(now),at=now.toISOString(),url=String(env.TURSO_DATABASE_URL||''),authToken=String(env.TURSO_AUTH_TOKEN||'');
  check(/^(libsql|https):\/\//.test(url)&&authToken,'ROTATION_OUTCOME_DB_MISSING');
@@ -72,6 +72,12 @@ export async function track(env=process.env,{mode='inspect',now=new Date(),facto
   const load=async()=>names.has(archiveTable)?await read('SELECT receipt_day,source_observed_at,payload_json,payload_sha256,recorded_at FROM '+archiveTable+' ORDER BY receipt_day DESC LIMIT 60'):[];
   let saved=await load();
   const already=saved.some(x=>x.receipt_day===today);
+  if(expectedDay!==null){
+   check(day(expectedDay)&&candidate?.source_day===expectedDay&&JSON.parse(latest.payload_json).signal_status==='AUDITED','ROTATION_EXPECTED_SNAPSHOT_REQUIRED');
+   check(candidate.candidates.length>0,'ROTATION_NO_CANDIDATES');
+   const recorded=saved.map(r=>decodeSnapshot({...r,observed_at_utc:r.source_observed_at}));
+   if(already||recorded.some(a=>a.source_day===expectedDay))return {status:'ALREADY_ARCHIVED',source_day:expectedDay,receipt_day:today,turso_reads:reads,turso_writes:0};
+  }
   if(mode==='apply'&&latest&&candidate.candidates.length>0&&!already){
    await write('CREATE TABLE IF NOT EXISTS '+archiveTable+' (receipt_day TEXT PRIMARY KEY,source_observed_at TEXT NOT NULL,payload_json TEXT NOT NULL,payload_sha256 TEXT NOT NULL,recorded_at TEXT NOT NULL)');
    await write('INSERT INTO '+archiveTable+'(receipt_day,source_observed_at,payload_json,payload_sha256,recorded_at) VALUES(?,?,?,?,?) ON CONFLICT(receipt_day) DO NOTHING',[today,latest.observed_at_utc,latest.payload_json,latest.payload_sha256,at]);
@@ -127,6 +133,6 @@ export async function track(env=process.env,{mode='inspect',now=new Date(),facto
  }finally{db.close();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{const r=await track(process.env,{mode:process.argv[2]||'inspect'});console.log('BLUE_ROTATION_OUTCOMES',JSON.stringify(r));}
+ try{const r=await track(process.env,{mode:process.argv[2]||'inspect',expectedDay:process.env.ROTATION_EXPECTED_DAY||null});console.log('BLUE_ROTATION_OUTCOMES',JSON.stringify(r));}
  catch(e){console.error('BLUE_ROTATION_OUTCOMES_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1;}
 }
