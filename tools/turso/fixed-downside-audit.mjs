@@ -247,6 +247,7 @@ async function forward(recent=false,riskReward=false){
    signalProof.push({day:d,observed,n,signals,sha256:a.source_payload_sha256});
   }
   if(riskReward){
+   need(sha(JSON.stringify(signalProof))==='c8bd65c16fadd9151f3e47059e0c233889a3d29bacb0fa523423526a5e27432d','RR_RECENT_SIGNAL_PROOF_CHANGED');
    const b=inputs.b,original=b.events.map(e=>extendEvent(e,b.calendar,cal,at));
    const checks=original.reduce((n,x)=>n+x.checked,0);need(checks===8371,'RR_FROZEN_PATH_COUNT');
    const study=rrStudy(original.map(x=>x.event),events,cal,at);
