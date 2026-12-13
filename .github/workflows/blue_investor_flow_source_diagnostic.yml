@@ -44,6 +44,7 @@ jobs:
           python3 scripts/blue_direction_flow.py --test
           python3 scripts/blue_investor_flow_parity.py --test
           python3 scripts/blue_flow_sparse_parity.py --test
+          node --check tools/turso/exact-flow-frozen-report.mjs
   krx:
     needs: tests
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && (inputs.provider == 'krx' || inputs.provider == 'both')
