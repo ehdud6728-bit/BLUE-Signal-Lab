@@ -5,7 +5,7 @@ on:
       provider:
         description: 'krx = coverage; kis = bounded historical probe; both = separate jobs; parity = original benchmarks; sparse_parity = fixed smaller-cap missing/control sample'
         type: choice
-        options: [krx, kis, both, parity, sparse_parity, exact_coverage]
+        options: [krx, kis, both, parity, sparse_parity, exact_coverage, lag_study]
         default: krx
       prior_run:
         description: 'Exact coverage: blank for first full run; previous run ID only to recover interrupted collection'
@@ -19,6 +19,8 @@ on:
       - 'scripts/blue_investor_flow_parity.py'
       - 'scripts/blue_flow_sparse_parity.py'
       - 'scripts/blue_flow_exact_checkpoint.py'
+      - 'scripts/blue_flow_lag_anchors.py'
+      - 'tools/turso/flow-entry-lag.mjs'
       - 'tools/turso/exact-flow-frozen-report.mjs'
       - '.github/workflows/blue_investor_flow_source_diagnostic.yml'
 permissions:
@@ -45,6 +47,8 @@ jobs:
           python3 scripts/blue_investor_flow_parity.py --test
           python3 scripts/blue_flow_sparse_parity.py --test
           node --check tools/turso/exact-flow-frozen-report.mjs
+          python3 scripts/blue_flow_lag_anchors.py --test
+          node tools/turso/flow-entry-lag.mjs --test
   krx:
     needs: tests
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && (inputs.provider == 'krx' || inputs.provider == 'both')
@@ -307,3 +311,82 @@ jobs:
       - name: Remove plaintext research plan and flow features
         if: always()
         run: rm -f output/direction/flow-plan.json output/direction/flow-features.json output/direction/exact-flow.sealed.json.tmp
+  lag_study:
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.provider == 'lag_study'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9' 'cryptography>=43,<48'
+      - name: Confirm original complete exact-flow run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/49119170586 | jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and .path==".github/workflows/blue_investor_flow_source_diagnostic.yml"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_DIRECTION_INPUT_ENCRYPTED
+          path: output/direction
+          run-id: 49119170586
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_FLOW_EXACT_CHECKPOINT
+          path: output/direction
+          run-id: 49119170586
+          github-token: ${{ github.token }}
+      - name: Authenticate frozen input and flow checkpoint; derive causal anchors
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: |
+          set -euo pipefail
+          jq -e '.digest=="48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf"' output/direction/input.sealed.json >/dev/null
+          jq -e '.digest=="08aa4fb6cb482a0dc8dc1257b5cd3fee63d8872476b6e0d98fcb2b7ad0"' output/direction/exact-flow.sealed.json >/dev/null
+          node tools/turso/direction-research.mjs --flow-plan
+          python scripts/blue_flow_lag_anchors.py output/direction/flow-plan.json output/direction/exact-flow.sealed.json output/direction/flow-lag-anchors.json
+      - name: Read original audited price path without database writes
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/daily-global-preflight-export.mjs
+      - name: Recover only original October overlap with strict source parity
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+        run: |
+          set -euo pipefail
+          jq -r '.calendar[] | select(. < "2026-10-12")' output/direction/flow-plan.json > output/direction/prior-extra.txt
+          test "$(wc -l < output/direction/prior-extra.txt)" -le 10
+          while IFS= read -r DAY; do
+            [[ "$DAY" =~ ^2026-10-[0-9]{2}$ ]]
+            python scripts/turso_verified_eod_range.py --start "$DAY" --end "$DAY" --provider auto --out "output/early-nov-gc/extra-eod/$DAY"
+            node tools/turso/eod-range-import.mjs --mode=dry_run --input-dir="output/early-nov-gc/extra-eod/$DAY"
+          done < output/direction/prior-extra.txt
+      - name: Reproduce original outcomes and compare entry delays
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/flow-entry-lag.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_FLOW_ENTRY_LAG_REPORT
+          path: output/direction/public/flow-entry-lag.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Remove private inputs
+        if: always()
+        run: rm -f output/direction/flow-plan.json output/direction/flow-lag-anchors.json
