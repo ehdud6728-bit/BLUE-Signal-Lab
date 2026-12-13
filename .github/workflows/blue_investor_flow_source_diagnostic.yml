@@ -5,8 +5,12 @@ on:
       provider:
         description: 'krx = coverage; kis = bounded historical probe; both = separate jobs; parity = original benchmarks; sparse_parity = fixed smaller-cap missing/control sample'
         type: choice
-        options: [krx, kis, both, parity, sparse_parity]
+        options: [krx, kis, both, parity, sparse_parity, exact_coverage]
         default: krx
+      prior_run:
+        description: 'Exact coverage only: blank for first batch; next batch uses previous successful run ID'
+        type: string
+        required: false
   pull_request:
     paths:
       - 'scripts/blue_krx_flow_diagnostic.py'
@@ -14,6 +18,7 @@ on:
       - 'tools/turso/kis-flow-parity-input.mjs'
       - 'scripts/blue_investor_flow_parity.py'
       - 'scripts/blue_flow_sparse_parity.py'
+      - 'scripts/blue_flow_exact_checkpoint.py'
       - '.github/workflows/blue_investor_flow_source_diagnostic.yml'
 permissions:
   contents: read
@@ -189,3 +194,98 @@ jobs:
       - name: Remove private temporary inputs
         if: always()
         run: rm -f /tmp/blue-sparse-kis.json /tmp/blue-sparse-sample.json output/direction/flow-plan.json
+  exact_coverage_tests:
+    if: github.event_name == 'pull_request' || inputs.provider == 'exact_coverage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install 'cryptography>=43,<48'
+      - run: python scripts/blue_flow_exact_checkpoint.py --test
+  exact_coverage:
+    needs: [tests, exact_coverage_tests]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.provider == 'exact_coverage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9' 'cryptography>=43,<48'
+      - name: Validate exact source or previous checkpoint producer
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR: ${{ inputs.prior_run }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PRIOR" ]]; then
+            RUN=46331847039
+            WORKFLOW=.github/workflows/blue_direction_features.yml
+          else
+            [[ "$PRIOR" =~ ^[0-9]+$ ]]
+            RUN="$PRIOR"
+            WORKFLOW=.github/workflows/blue_investor_flow_source_diagnostic.yml
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" | jq -e '[.artifacts[] | select(.name=="BLUE_FLOW_EXACT_CHECKPOINT" and .expired==false)]|length==1' >/dev/null
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg path "$WORKFLOW" '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and .path==$path' >/dev/null
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_DIRECTION_INPUT_ENCRYPTED
+          path: output/direction
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: inputs.prior_run != ''
+        with:
+          name: BLUE_FLOW_EXACT_CHECKPOINT
+          path: output/flow-prior
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Authenticate original 3775-event source
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: |
+          jq -e '.digest=="48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf"' output/direction/input.sealed.json >/dev/null
+          node tools/turso/direction-research.mjs --flow-plan
+      - name: Bounded exact KRX series recovery; no outcomes
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          PRIOR: ${{ inputs.prior_run }}
+        run: |
+          set -euo pipefail
+          PREVIOUS=-
+          if [[ -n "$PRIOR" ]]; then PREVIOUS=output/flow-prior/exact-flow.sealed.json; fi
+          python scripts/blue_flow_exact_checkpoint.py output/direction/flow-plan.json "$PREVIOUS" output/direction/exact-flow.sealed.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_FLOW_EXACT_CHECKPOINT
+          path: output/direction/exact-flow.sealed.json
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_DIRECTION_INPUT_ENCRYPTED
+          path: output/direction/input.sealed.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Remove plaintext research plan
+        if: always()
+        run: rm -f output/direction/flow-plan.json
