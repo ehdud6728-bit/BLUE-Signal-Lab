@@ -350,8 +350,9 @@ jobs:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
         run: |
           set -euo pipefail
-          jq -e '.digest=="48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf"' output/direction/input.sealed.json >/dev/null
-          jq -e '.digest=="08aa4fb6cb482a0dc8dc1257b5cd3fee63d8872476b6e0d98fcb2b7ad0"' output/direction/exact-flow.sealed.json >/dev/null
+          jq -e '.digest=="48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf"' output/direction/input.sealed.json >/dev/null || { echo LAG_INPUT_DIGEST_MISMATCH; exit 1; }
+          jq -e '.digest=="08aa4fb6cb482a0dc8dc1257b5cd3fee63d8872476b6c23833424eef416d8c16"' output/direction/exact-flow.sealed.json >/dev/null || { echo LAG_FLOW_DIGEST_MISMATCH; exit 1; }
+          echo BLUE_FLOW_LAG_SOURCE_PINS_MATCH
           node tools/turso/direction-research.mjs --flow-plan
           python scripts/blue_flow_lag_anchors.py output/direction/flow-plan.json output/direction/exact-flow.sealed.json output/direction/flow-lag-anchors.json
       - name: Read original audited price path without database writes
