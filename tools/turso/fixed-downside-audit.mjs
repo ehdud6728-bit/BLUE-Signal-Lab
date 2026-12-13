@@ -155,7 +155,10 @@ function test(){
  const f=forwardFeatures(record,base,cal,at);bars[46].close=9999;
  need(JSON.stringify(f)===JSON.stringify(forwardFeatures(record,base,cal,at)),'RISK_TEST_NO_FUTURE');
  need(f.TECH_AMOUNT.current_amount_vs_prior10.raw===1,'RISK_TEST_AMOUNT');
- console.log('BLUE_FIXED_DOWNSIDE_TESTS 6');
+ const direct=(n,o)=>{let t=0;for(let j=45-o-n+1;j<=45-o;j++)t+=bars[j].close;return t/n};
+ for(const [a,b] of [[5,10],[20,40]])need(Math.abs(f.MA['ma'+a+'_'+b+'_gap_change5'].raw-(Math.abs(pct(direct(a,0),direct(b,0)))-Math.abs(pct(direct(a,5),direct(b,5)))))<1e-10,'RISK_TEST_MA_PARITY');
+ need(Math.abs(f.PRICE.prior10_range_width.raw-pct(bars[44].high,bars[35].low))<1e-10,'RISK_TEST_RANGE_PARITY');
+ console.log('BLUE_FIXED_DOWNSIDE_TESTS 9');
 }
 async function main(){
  const mode=process.argv.find(x=>x.startsWith('--mode='))?.slice(7);
