@@ -1,4 +1,5 @@
 /** Read-only join to existing frozen search ledgers. No new signal or re-entry rule. */
+import {priceLocation} from './reobserved-signal-price-location.mjs';
 const need=(x,m)=>{if(!x)throw Error(m)};
 const key=(d,c)=>d+'|'+c;
 const pct=(a,b)=>100*(a/b-1),rate=(n,d)=>d?100*n/d:null;
@@ -59,7 +60,7 @@ function summarize(a){
  }
  return {n:a.length,types,groups,riskset};
 }
-export function recheck(original,recent,cal,at,sourceDays){
+export function recheck(original,recent,cal,at,sourceDays,prior=null){
  const all=[...original,...recent],lookup=new Map(all.map(e=>[key(e.day,e.code),e]));
  need(lookup.size===all.length&&original.length===3775&&recent.length===2863,'RECHECK_LEDGER_IDENTITY');
  const dates=new Set(sourceDays);need(dates.size===29,'RECHECK_LEDGER_DATES');
@@ -69,7 +70,10 @@ export function recheck(original,recent,cal,at,sourceDays){
  need(cohorts[0].length===997&&cohorts[1].length===281,'RECHECK_DOWN_COUNT');
  const s=summarize(result);need(s.types.DOWN_BEFORE_UP===49&&s.types.UP_BEFORE_DOWN===39&&s.types.SAME_DAY_UNKNOWN===12&&s.types.DOWN_ONLY===1178,'RECHECK_ORDER_PARITY');
  need(summarize(cohorts[0]).types.DOWN_BEFORE_UP===36&&summarize(cohorts[1]).types.DOWN_BEFORE_UP===13,'RECHECK_PERIOD_PARITY');
- return {status:'EXISTING_SIGNAL_REOBSERVATION_ONLY',primary:'Existing ledger search after first -10% and strictly before first +15%, same original H5; no re-entry simulation',rows:[{period:'ALL',...s},{period:'ORIGINAL',...summarize(cohorts[0])},{period:'RECENT',...summarize(cohorts[1])}],coverage_days:[...dates].sort(),missing_signal_days:cal.filter(d=>d>='2026-11-02'&&!dates.has(d)),success_cases:result.filter(x=>x.type==='DOWN_BEFORE_UP'),limits_recheck:['Original dates are authenticated corrected historical replay, recent dates authenticated GLOBAL saved records. Not equivalent to live timestamp proof. No new signal computation. Missing date or ticker not observed is UNKNOWN, not NONE.','Signal on first -10% day counted only at close; strict later date sensitivity separate. Target day excluded from advance capture; H5 final day not eligible for next-open observation. Other three path-order groups separate. Down-only group has different opportunity duration; slot risk-set controls remaining horizon but not market or stock dependence.','First known subsequent signal may not be earliest if coverage unknown. Next-open price and remaining original H5 range are descriptive, not simulated re-entry, orders or risk-reward proof. No target-day lookahead in signal matching.','Overlapping events and repeated tickers; retrospective outcome-defined cases, not independent blind OOS. No policy selection or scanner change.']};
+ const report={status:'EXISTING_SIGNAL_REOBSERVATION_ONLY',primary:'Existing ledger search after first -10% and strictly before first +15%, same original H5; no re-entry simulation',rows:[{period:'ALL',...s},{period:'ORIGINAL',...summarize(cohorts[0])},{period:'RECENT',...summarize(cohorts[1])}],coverage_days:[...dates].sort(),missing_signal_days:cal.filter(d=>d>='2026-11-02'&&!dates.has(d)),success_cases:result.filter(x=>x.type==='DOWN_BEFORE_UP'),limits_recheck:['Original dates are authenticated corrected historical replay, recent dates authenticated GLOBAL saved records. Not equivalent to live timestamp proof. No new signal computation. Missing date or ticker not observed is UNKNOWN, not NONE.','Signal on first -10% day counted only at close; strict later date sensitivity separate. Target day excluded from advance capture; H5 final day not eligible for next-open observation. Other three path-order groups separate. Down-only group has different opportunity duration; slot risk-set controls remaining horizon but not market or stock dependence.','First known subsequent signal may not be earliest if coverage unknown. Next-open price and remaining original H5 range are descriptive, not simulated re-entry, orders or risk-reward proof. No target-day lookahead in signal matching.','Overlapping events and repeated tickers; retrospective outcome-defined cases, not independent blind OOS. No policy selection or scanner change.']};
+ if(!prior)return report;
+ for(const k of ['rows','coverage_days','missing_signal_days','success_cases'])need(JSON.stringify(report[k])===JSON.stringify(prior[k]),'LOCATION_PRIOR_REPORT_PARITY');
+ return {...priceLocation(result,cal,at),prior_recheck_rows:report.rows,coverage_days:report.coverage_days,missing_signal_days:report.missing_signal_days};
 }
 export function recheckTests(){
  const days=['a','b','c','d','e','f'],code='000001',bars=[{open:100,high:100,low:100,close:100},{open:100,high:105,low:89,close:92},{open:92,high:100,low:91,close:98},{open:98,high:116,low:96,close:110},{open:110,high:111,low:108,close:109},{open:109,high:110,low:106,close:108}].map(x=>({...x,market:'KOSPI'})),at=d=>bars[days.indexOf(d)],e={day:'a',code,market:'KOSPI',signalNames:['A'],results:{5:{complete:true,down10:true,hit15:true,return_pct:8,min_pct:-11,max_pct:16}}};
