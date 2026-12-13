@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from blue_flow_exact_checkpoint import SOURCE, plan_scope, validate, unseal, key, read, need
 
-DIGEST="08aa4fb6cb482a0dc8dc1257b5cd3fee63d8872476b6e0d98fcb2b7ad0"
+DIGEST="08aa4fb6cb482a0dc8dc1257b5cd3fee63d8872476b6c23833424eef416d8c16"
 ACTORS=("foreign_total","institution")
 def state_at(vals,i,kind):
     def total(lo,hi):
@@ -41,6 +41,9 @@ def run():
     with open(sys.argv[3],"x",encoding="utf8") as f:json.dump(a,f,separators=(",",":"))
     print("BLUE_FLOW_LAG_ANCHORS",json.dumps({"rows":len(a["rows"]),"source":SOURCE,"checkpoint":DIGEST,"writes":0}))
 class Tests(unittest.TestCase):
+    def test_pin(self):
+        import re
+        self.assertIsNotNone(re.fullmatch(r'[0-9a-f]{64}', DIGEST))
     def test_day(self):
         self.assertEqual(state_at([-1,2],1,"DAILY_NEG_TO_POS"),"YES")
         self.assertEqual(state_at([0,2],1,"DAILY_NEG_TO_POS"),"NO")
@@ -57,6 +60,7 @@ if __name__=="__main__":
     if "--test" in sys.argv:unittest.main(argv=[sys.argv[0]])
     else:
         try:run()
-        except Exception:
-            print("BLUE_FLOW_LAG_ANCHORS_FAILED")
+        except Exception as e:
+            msg=str(e)
+            print("BLUE_FLOW_LAG_ANCHORS_FAILED",msg if msg.startswith(("LAG_","CHECKPOINT_")) and msg.replace("_","").isalnum() else "SANITIZED")
             sys.exit(1)
