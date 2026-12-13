@@ -33,15 +33,19 @@ export async function probe(client,env,{now=new Date(),fetchFn=fetch,tokenFn=tur
   await sleep(1000)
  }
  const anchors=results.filter(r=>r.anchor_present).length;
- return {status:stopped??(anchors===6?'SHAPE_PROBE_COMPLETE':'PARTIAL_OR_UNAVAILABLE'),requests,anchors,results,writes:0,limitations:['PUBLIC_BENCHMARK_3_STOCKS','NO_PAGINATION_IN_PROBE','NO_KRX_PARITY','AMOUNT_UNIT_UNVERIFIED','NO_TOKEN_ISSUANCE']};
+ return {status:stopped??(anchors===6?'SHAPE_PROBE_COMPLETE':'PARTIAL_OR_UNAVAILABLE'),requests,anchors,results,writes:0,limitations:['BOUNDED_SIX_REQUESTS','NO_PAGINATION_IN_PROBE','NO_KRX_PARITY','AMOUNT_UNIT_UNVERIFIED','NO_TOKEN_ISSUANCE']};
 }
-function test(){
+async function test(){
  const row={stck_bsop_date:'20261102',...Object.fromEntries(keys.map((k,i)=>[k,String([3,2,-4,-1,30,20,-40,-10][i])]))};
  const a=inspectRows({output2:[row]},'20261102');need(a.anchor_present&&a.quantity_balanced===1&&a.amount_balanced_raw===1&&!a.research_eligible,'TEST');
  let fail=false;try{inspectRows({output2:[row,row]},'20261102')}catch{fail=true}need(fail,'TEST');
  fail=false;try{inspectRows({output2:[row]},'20261101')}catch{fail=true}need(fail,'TEST');
- console.log('BLUE_KIS_FLOW_PROBE_TESTS 3')
+ const targets=Array.from({length:6},(_,i)=>({code:String(i+1).padStart(6,'0'),anchor:'20261102'})),calls=[];
+ const r=await probe(null,{}, {now:new Date('2026-12-13T13:00:00Z'),targets,tokenFn:async()=>({token:'fixture'}),sleep:async()=>{},fetchFn:async url=>{calls.push(new URL(url).searchParams.get('FID_INPUT_ISCD'));return new Response(JSON.stringify({rt_cd:'0',output2:[row]}))}});
+ need(r.requests===6&&r.anchors===6&&JSON.stringify(calls)===JSON.stringify(targets.map(t=>t.code)),'TEST_TARGETS');
+ let invalid=false;try{await probe(null,{}, {now:new Date('2026-12-13T13:00:00Z'),targets:[...targets,targets[0]],tokenFn:async()=>({token:'fixture'}),fetchFn:()=>{throw Error('unexpected call')}})}catch(e){invalid=e.message==='KIS_FLOW_TARGETS'}need(invalid,'TEST_CAP');
+ console.log('BLUE_KIS_FLOW_PROBE_TESTS 5')
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- if(process.argv.includes('--test'))test();else (async()=>{const env=process.env,c=createClient({url:env.TURSO_DATABASE_URL,authToken:env.TURSO_AUTH_TOKEN,intMode:'string'});try{const r=await probe(c,env);console.log('BLUE_KIS_FLOW_PROBE',JSON.stringify(r))}finally{c.close()}})().catch(()=>{console.error('BLUE_KIS_FLOW_PROBE_FAILED');process.exitCode=1})
+ if(process.argv.includes('--test'))await test();else (async()=>{const env=process.env,c=createClient({url:env.TURSO_DATABASE_URL,authToken:env.TURSO_AUTH_TOKEN,intMode:'string'});try{const r=await probe(c,env);console.log('BLUE_KIS_FLOW_PROBE',JSON.stringify(r))}finally{c.close()}})().catch(()=>{console.error('BLUE_KIS_FLOW_PROBE_FAILED');process.exitCode=1})
 }
