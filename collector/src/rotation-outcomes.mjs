@@ -56,9 +56,12 @@ const aggregate=rows=>horizons.flatMap(h=>['LEADER','FOLLOWER'].map(role=>{
  const relevant=rows.filter(r=>r.role===role);const v=relevant.map(r=>r.results.find(x=>x.horizon===h)).filter(x=>x.status==='OBSERVED').map(x=>x.return_pct).sort((a,b)=>a-b);
  return {role,horizon:h,candidates:relevant.length,observed:v.length,waiting_or_missing:relevant.length-v.length,positive_pct:v.length?Math.round(10000*v.filter(x=>x>0).length/v.length)/100:null,mean_pct:v.length?Math.round(10000*v.reduce((s,x)=>s+x,0)/v.length)/10000:null,median_pct:v.length?(v[Math.floor((v.length-1)/2)]+v[Math.floor(v.length/2)])/2:null};
 }));
-export async function track(env=process.env,{mode='inspect',now=new Date(),factory=createClient,expectedDay=null}={}){
+export async function track(env=process.env,{mode='inspect',now=new Date(),factory=createClient,expectedDay=null,expectedReceipt=null,archiveOnly=false}={}){
  check(['inspect','apply'].includes(mode),'ROTATION_OUTCOME_MODE_INVALID');
- const today=kst(now),at=now.toISOString(),url=String(env.TURSO_DATABASE_URL||''),authToken=String(env.TURSO_AUTH_TOKEN||'');
+ const today=kst(now),at=now.toISOString();
+ check(expectedReceipt===null||expectedReceipt===today,'ROTATION_RECEIPT_CHANGED');
+ check(!archiveOnly||(mode==='apply'&&expectedDay!==null),'ROTATION_ARCHIVE_ONLY_GUARD');
+ const url=String(env.TURSO_DATABASE_URL||''),authToken=String(env.TURSO_AUTH_TOKEN||'');
  check(/^(libsql|https):\/\//.test(url)&&authToken,'ROTATION_OUTCOME_DB_MISSING');
  const db=factory({url,authToken,intMode:'string'});let reads=0,writes=0;
  const read=async(sql,args=[])=>{reads++;return (await db.execute({sql,args})).rows};
@@ -85,6 +88,7 @@ export async function track(env=process.env,{mode='inspect',now=new Date(),facto
    const proof=saved.find(x=>x.receipt_day===today);
    check(proof&&proof.payload_sha256===latest.payload_sha256&&proof.payload_json===latest.payload_json&&proof.recorded_at===at,'ROTATION_ARCHIVE_READBACK_MISMATCH');
   }
+  if(archiveOnly)return {status:'ARCHIVED',source_day:expectedDay,receipt_day:today,candidates:candidate.candidates.length,turso_reads:reads,turso_writes:writes};
   const archives=saved.map(r=>{
    const a=decodeSnapshot({...r,observed_at_utc:r.source_observed_at});
    check(Number.isFinite(Date.parse(r.recorded_at))&&kst(new Date(r.recorded_at))===a.receipt_day&&Date.parse(r.recorded_at)>=Date.parse(a.source_observed_at)&&Date.parse(r.recorded_at)<=now.getTime(),'ROTATION_ARCHIVE_TIMESTAMP_INVALID');
@@ -133,6 +137,6 @@ export async function track(env=process.env,{mode='inspect',now=new Date(),facto
  }finally{db.close();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{const r=await track(process.env,{mode:process.argv[2]||'inspect',expectedDay:process.env.ROTATION_EXPECTED_DAY||null});console.log('BLUE_ROTATION_OUTCOMES',JSON.stringify(r));}
+ try{const r=await track(process.env,{mode:process.argv[2]||'inspect',expectedDay:process.env.ROTATION_EXPECTED_DAY||null,expectedReceipt:process.env.ROTATION_EXPECTED_RECEIPT||null,archiveOnly:process.env.ROTATION_ARCHIVE_ONLY==='1'});console.log('BLUE_ROTATION_OUTCOMES',JSON.stringify(r));}
  catch(e){console.error('BLUE_ROTATION_OUTCOMES_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1;}
 }
