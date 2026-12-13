@@ -1,0 +1,44 @@
+name: BLUE G157 Rotation AI Pattern Research (read only)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'collector/src/rotation-pattern-research*'
+      - '.github/workflows/blue_g157_rotation_pattern_research.yml'
+permissions:
+  contents: read
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
+      - run: node --test collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          python-version: '3.11'
+      - name: Build independent library session calendar
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: |
+          pip install 'exchange-calendars>=4.5,<5'
+          python - <<'PY'
+          import json, exchange_calendars as xc
+          from datetime import datetime, timedelta, timezone
+          today=datetime.now(timezone(timedelta(hours=9))).date()
+          cal=xc.get_calendar('XKRX')
+          days=cal.sessions_in_range(str(today-timedelta(days=300)),str(today))
+          with open('/tmp/g157-calendar.json','w') as f:json.dump([d.strftime('%Y-%m-%d') for d in days],f)
+          PY
+      - name: Read recorded archive, compare mature paths and pattern groups
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node collector/src/rotation-pattern-research.mjs /tmp/g157-calendar.json
