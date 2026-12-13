@@ -1,0 +1,171 @@
+/** Fixed individual downside feature checks. Never modifies searches, ranking, DB or prior holdouts. */
+import {createHash} from 'node:crypto';
+import {writeFile,mkdir,readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {createClient} from '@libsql/client';
+import {bundle} from './direction-research.mjs';
+import {classifyHistory,evaluate} from './price-structure-10-20.mjs';
+import {reconstructVerifiedDay} from './research-v2-eod-export.mjs';
+import {compare} from './discovery-high15-conditional.mjs';
+
+const SOURCE='48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf';
+const GLOBAL='DAILY_KRX_TARGET_KOSDAQ_GLOBAL_COPY_V1';
+const RULES=[
+ {family:'MA',feature:'ma5_10_gap_change5',value:'1',name:'MA5_10',lower:-5,upper:-2},
+ {family:'MA',feature:'ma20_40_gap_change5',value:'1',name:'MA20_40',lower:-5,upper:-2},
+ {family:'PRICE',feature:'prior10_range_width',value:'4',name:'RANGE10',lower:40,upper:80},
+ {family:'TECH_AMOUNT',feature:'current_amount_vs_prior10',value:'7',name:'AMOUNT10',lower:10,upper:null}];
+const EXPECTED={"ma5_10_gap_change5":{"EARLY_3":[2096,241,86,20,16,0.38482653],"EARLY_5":[2093,241,111,39,16,0.05165447],"EARLY_10":[2086,240,147,57,16,-2.95712359],"LATE_3":[1298,142,44,14,9,-0.4078151],"LATE_5":[798,106,56,12,4,-2.46534719]},"ma20_40_gap_change5":{"EARLY_3":[2096,202,67,28,62,0.32348669],"EARLY_5":[2093,202,104,40,62,-0.0374755],"EARLY_10":[2086,202,134,53,61,-2.99197154],"LATE_3":[1298,121,31,17,39,-0.41681063],"LATE_5":[798,62,33,9,29,-2.53840231]},"prior10_range_width":{"EARLY_3":[2096,243,92,63,16,0.22757083],"EARLY_5":[2093,242,125,83,16,-0.0274983],"EARLY_10":[2086,240,159,104,16,-2.84507361],"LATE_3":[1298,154,56,22,9,-0.40737694],"LATE_5":[798,105,69,13,4,-2.40098926]},"current_amount_vs_prior10":{"EARLY_3":[2096,88,45,20,15,0.30494751],"EARLY_5":[2093,88,53,24,15,-0.00414605],"EARLY_10":[2086,87,65,27,15,-2.96857812],"LATE_3":[1298,54,23,10,8,-0.32125201],"LATE_5":[798,37,21,5,3,-2.53937519]}};
+const DISCOVERY=['2026-12-14','2026-12-15','2026-12-16','2026-12-17','2026-12-18'],CUTOFF='2026-12-28';
+const need=(v,m)=>{if(!v)throw Error(m)},sha=v=>createHash('sha256').update(v).digest('hex');
+const num=x=>typeof x==='number'&&Number.isFinite(x),mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null,pct=(a,b)=>100*(a/b-1),rate=(n,d)=>d?100*n/d:null;
+const med=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?(s[(s.length-1)>>1]+s[s.length>>1])/2:null};
+const positive=x=>Number.isSafeInteger(x)&&x>0;
+const bin=(x,edges)=>!num(x)?'UNKNOWN':String(edges.findIndex(v=>x<v)===-1?edges.length:edges.findIndex(v=>x<v));
+function state(e,rule){
+ const f=e.features[rule.family]?.[rule.feature];
+ if(!f||f.v==='UNKNOWN')return 'UNKNOWN';
+ need(num(f.raw),'RISK_RAW_FEATURE');
+ const yes=f.raw>=rule.lower&&(rule.upper===null||f.raw<rule.upper);
+ need(yes===(f.v===rule.value),'RISK_BIN_PARITY');
+ return yes?'RISK':'OTHER';
+}
+function stats(a,h){
+ const r=a.map(e=>e.results[h]),n=r.length,hit=r.filter(x=>x.hit15).length,down=r.filter(x=>x.down10).length,both=r.filter(x=>x.hit15&&x.down10).length;
+ return {n,stocks:new Set(a.map(e=>e.code)).size,dates:new Set(a.map(e=>e.day)).size,hit15:hit,down10:down,both,down_only:down-both,positive:r.filter(x=>x.return_pct>0).length,hit15_pct:rate(hit,n),down10_pct:rate(down,n),mean:mean(r.map(x=>x.return_pct)),median:med(r.map(x=>x.return_pct)),mean_peak:mean(r.map(x=>x.max_pct)),mean_low:mean(r.map(x=>x.min_pct)),net_mean_cost_0_3pp: n?mean(r.map(x=>x.return_pct))-.3:null};
+}
+function reportOne(events,h,rule){
+ const a=events.filter(e=>e.results[h]?.complete),yes=a.filter(e=>state(e,rule)==='RISK'),no=a.filter(e=>state(e,rule)==='OTHER'),unknown=a.filter(e=>state(e,rule)==='UNKNOWN'),kept=[...no,...unknown];
+ need(a.length===yes.length+kept.length,'RISK_PARTITION');
+ const base=stats(a,h),excluded=stats(yes,h),remaining=stats(kept,h),other=stats(no,h),u=stats(unknown,h);
+ const match=k=>compare(a.map(e=>({...e,base:{market:e.market},result:{status:e.results[h][k]?'HIT':'MISS'}})),e=>state(e,rule)==='UNKNOWN'?null:state(e,rule)==='RISK').overlap;
+ const m=match('down10'),hp=match('hit15');
+ const diff=(x,y)=>num(x)&&num(y)?x-y:null;
+ const retention=rate(remaining.hit15,base.hit15),riskReduction=diff(base.down10_pct,remaining.down10_pct),meanDelta=diff(remaining.mean,base.mean),medianDelta=diff(remaining.median,base.median);
+ const incompleteReasons={};for(const e of events.filter(e=>!e.results[h]?.complete)){const k=e.results[h]?.reason??'UNSPECIFIED';incompleteReasons[k]=(incompleteReasons[k]??0)+1}
+ const gate={sufficient:events.length>0&&a.length/events.length>=.9&&excluded.stocks>=30&&other.stocks>=30&&excluded.dates>=3&&m.weight>=30&&a.length>0&&unknown.length/a.length<=.1,down_reduction_ge1: num(riskReduction)&&riskReduction>=1,hit_retention_ge85:num(retention)&&retention>=85,mean_improved:num(meanDelta)&&meanDelta>0,median_improved:num(medianDelta)&&medianDelta>0,matched_risk_positive:num(m.difference_pp)&&m.difference_pp>0};
+ return {feature:rule.feature,period_horizon_n:events.length,mature:a.length,not_complete:events.length-a.length,incomplete_reasons:incompleteReasons,baseline:base,excluded,remaining,known_other:other,unknown:u,down_capture_pct:rate(excluded.down10,base.down10),hit_retention_pct:retention,down_reduction_pp:riskReduction,mean_delta_pp:meanDelta,median_delta_pp:medianDelta,matched_down:m,matched_hit:hp,gate,passes_proposed_observation_gate:Object.values(gate).every(Boolean)};
+}
+function summarize(events,periods,horizons,patterns=true){
+ const rows=[];
+ for(const p of periods){
+  const pool=events.filter(e=>p==='ALL'||e.period===p);
+  const names=patterns?['ALL',...new Set(pool.flatMap(e=>e.signalNames))]:['ALL'];
+  for(const pattern of names)for(const h of horizons){
+   const a=pattern==='ALL'?pool:pool.filter(e=>e.signalNames.includes(pattern));
+   rows.push({period:p,pattern,horizon:h,rules:RULES.map(rule=>reportOne(a,h,rule))});
+  }
+ }
+ return rows;
+}
+function verifyFrozen(rows){
+ let n=0;
+ for(const x of rows.filter(x=>x.pattern==='ALL'&&x.period!=='ALL'))for(const g of x.rules){
+  const v=EXPECTED[g.feature][x.period+'_'+x.horizon];
+  if(!v){need(g.mature===0,'RISK_FROZEN_UNEXPECTED_MATURE');continue}
+  const actual=[g.mature,g.excluded.n,g.excluded.down10,g.excluded.hit15,g.unknown.n];
+  need(actual.every((v2,i)=>v2===v[i])&&Math.abs(g.remaining.mean-v[5])<1e-7,'RISK_FROZEN_REPORT_PARITY');n++;
+ }
+ return n;
+}
+async function retrospective(){
+ const b=await bundle();need(sha(JSON.stringify(b))===SOURCE,'RISK_SOURCE_DIGEST');
+ const rows=summarize(b.events,['ALL','EARLY','LATE'],[3,5,10]),checked=verifyFrozen(rows);
+ return {status:'RETROSPECTIVE_DESCRIPTIVE_ONLY',source:SOURCE,events:b.events.length,parity_checks:checked,rows};
+}
+function forwardFeatures(record,base,calendar,at){
+ const f={MA:{},PRICE:{},TECH_AMOUNT:{}},day=base.day,code=base.code;
+ const hist=n=>classifyHistory(record.chart,day,calendar,code,at,n,'2026-10-12').bars;
+ const ma=(n,o)=>{const a=hist(Math.max(21,n+o));return a?mean(a.slice(a.length-o-n,a.length-o).map(b=>b.c)):null};
+ const put=(family,k,x,edges)=>f[family][k]={raw:num(x)?x:null,v:bin(x,edges)};
+ for(const [a,b] of [[5,10],[20,40]]){
+  const v=[ma(a,0),ma(b,0),ma(a,5),ma(b,5)];
+  put('MA','ma'+a+'_'+b+'_gap_change5',v.every(num)?Math.abs(pct(v[0],v[1]))-Math.abs(pct(v[2],v[3])):null,[-5,-2,-.5,.5,2,5]);
+ }
+ const h=hist(21)?.slice(-11,-1);
+ put('PRICE','prior10_range_width',h?pct(Math.max(...h.map(b=>b.h)),Math.min(...h.map(b=>b.l))):null,[5,10,20,40,80]);
+ const i=calendar.indexOf(day),a=i>=20?calendar.slice(i-20,i+1).map(d=>at(d,code)):null;
+ const valid=a?.every((x,j)=>x&&x.market===base.market&&positive(x.amount)&&(!j||Math.abs(x.open/a[j-1].close-1)<.4));
+ put('TECH_AMOUNT','current_amount_vs_prior10',valid?base.amount/mean(a.slice(-11,-1).map(x=>x.amount)):null,[.5,1,1.5,2,3,5,10]);
+ return f;
+}
+function makeResult(e,cal,at,h){
+ const r=evaluate(e,cal,at,h,'NEXT_OPEN');
+ if(!r.complete)return {complete:false,reason:r.reason};
+ return {complete:true,return_pct:r.return_pct,max_pct:r.max_pct,min_pct:r.min_pct,hit15:r.first[15]!==null,down10:r.risk.downside_first[10]!==null};
+}
+async function forward(){
+ need(Date.now()>=Date.parse(CUTOFF+'T22:30:00+09:00'),'RISK_FORWARD_NOT_MATURE');
+ const proof=JSON.parse(await readFile('output/risk/calendar.json','utf8')),cal=proof.sessions;
+ need(proof.provider==='XKRX_EXCHANGE_CALENDARS'&&Array.isArray(cal)&&cal[0]==='2026-10-12'&&cal.at(-1)===CUTOFF&&cal.every((d,i)=>!i||d>cal[i-1])&&DISCOVERY.every(d=>cal.includes(d))&&cal.indexOf(CUTOFF)-cal.indexOf(DISCOVERY.at(-1))===5,'RISK_FORWARD_CALENDAR');
+ const db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});
+ const select=async(sql,args)=>{need(/^SELECT\b/i.test(sql),'RISK_SELECT_ONLY');return (await db.execute({sql,args})).rows};
+ const all=new Map(),coverage=[],events=[];
+ try{
+  for(const d of cal){
+   const a=await select('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day=?',[d]);
+   need(a.length===1,'RISK_EOD_AUDIT_MISSING');
+   const raw=await select('SELECT trade_day,code,market,name,open,high,low,close,volume,amount,source FROM blue_eod_daily_v1 WHERE trade_day=? ORDER BY code',[d]);
+   const {manifest}=reconstructVerifiedDay(d,a[0],raw);
+   const rows=new Map(raw.map(r=>[r.code,{day:d,code:r.code,market:r.market,...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
+   need(rows.size===manifest.total_rows&&[...rows.values()].every(r=>['open','high','low','close','amount'].every(k=>positive(r[k]))),'RISK_EOD_VALUES');
+   all.set(d,rows);coverage.push({day:d,n:rows.size,sha256:manifest.data_sha256});
+  }
+  const at=(d,c)=>all.get(d)?.get(c),signalProof=[];
+  for(const d of DISCOVERY){
+   const audit=await select('SELECT row_count,observed_stocks,signal_events,source_payload_sha256 FROM blue_research_signal_audit_v1 WHERE trade_day=?',[d]);
+   need(audit.length===1,'RISK_SIGNAL_AUDIT_MISSING');
+   const a=audit[0],n=Number(a.row_count),observed=Number(a.observed_stocks),ne=Number(a.signal_events);
+   need(Number.isSafeInteger(n)&&n>=0&&n<=observed&&observed===all.get(d).size&&Number.isSafeInteger(ne)&&ne>=n&&ne<=30*n&&/^[a-f0-9]{64}$/.test(a.source_payload_sha256),'RISK_SIGNAL_SCOPE');
+   let last='',count=0,signals=0;const hash=createHash('sha256');
+   for(let offset=0;offset<=n;offset+=5){
+    const page=await select('SELECT trade_day,code,close_price,signal_names,record_json,row_sha256,source_payload_sha256 FROM blue_research_signals_v1 WHERE trade_day=? ORDER BY code LIMIT ? OFFSET ?',[d,5,offset]);
+    for(const row of page){
+     need(row.trade_day===d&&/^[0-9A-Z]{6}$/.test(row.code)&&row.code>last&&row.source_payload_sha256===a.source_payload_sha256&&sha(row.record_json)===row.row_sha256,'RISK_SIGNAL_ROW');
+     last=row.code;count++;need(count<=n,'RISK_SIGNAL_EXTRA');
+     hash.update(row.record_json+'\n');
+     const record=JSON.parse(row.record_json),base=at(d,row.code),names=String(row.signal_names).split(',');
+     need(base&&base.close===Number(row.close_price)&&record.trade_day===d&&record.code===row.code&&record.close_price===base.close&&record.signal_names===row.signal_names&&record.run_id==='blue_market_'+d.replaceAll('-','')&&record.extras?.history_scope===GLOBAL&&record.chart?.version==='R10_CHART_V1'&&record.chart?.asof===d&&record.chart?.bars?.at(-1)?.c===base.close&&names.length>0&&names.length<=30&&names.every(s=>/^[A-Z0-9_]{2,60}$/.test(s))&&names.join(',')===[...new Set(names)].sort().join(','),'RISK_SIGNAL_RECORD');
+     signals+=names.length;
+     const e={day:d,code:row.code,market:base.market,base,period:'FORWARD',signalNames:names,features:forwardFeatures(record,base,cal,at),results:{}};
+     for(const h of [3,5])e.results[h]=makeResult(e,cal,at,h);
+     events.push(e);
+    }
+    if(page.length<5)break;
+   }
+   need(count===n&&signals===ne&&hash.digest('hex')===a.source_payload_sha256,'RISK_SIGNAL_PAYLOAD');
+   signalProof.push({day:d,observed,n,signals,sha256:a.source_payload_sha256});
+  }
+  return {status:'FIXED_NEW_DATE_REPLAY_NOT_LIVE_TRADING',events:events.length,discovery:DISCOVERY,cutoff:CUTOFF,calendar_proof:proof,coverage,signal_proof:signalProof,rows:summarize(events,['FORWARD'],[3,5])};
+ }finally{db.close()}
+}
+function test(){
+ const rule=RULES[0],ev=(c,x,r,hit,down)=>({code:c,day:'2026-11-02',market:'KOSPI',signalNames:['A'],features:{MA:{[rule.feature]:{raw:x,v:bin(x,[-5,-2,-.5,.5,2,5])}}},results:{5:{complete:true,return_pct:r,max_pct:hit?20:2,min_pct:down?-12:-1,hit15:hit,down10:down}}});
+ need(state(ev('a',-5,0,false,false),rule)==='RISK'&&state(ev('a',-2,0,false,false),rule)==='OTHER'&&state(ev('a',-6,0,false,false),rule)==='OTHER','RISK_TEST_BIN');
+ const g=reportOne([ev('a',-3,-10,false,true),ev('b',0,8,true,false),ev('c',null,-2,false,false)],5,rule);
+ need(g.excluded.n===1&&g.unknown.n===1&&g.remaining.n===2&&g.remaining.mean===3&&g.remaining.median===3&&g.hit_retention_pct===100&&g.down_reduction_pp>0&&!g.passes_proposed_observation_gate,'RISK_TEST_COMPLEMENT');
+ const h=reportOne([ev('a',-3,-10,true,true)],5,rule);need(h.excluded.both===1&&h.excluded.down_only===0&&h.remaining.mean===null&&h.hit_retention_pct===0,'RISK_TEST_BOTH');
+ need(reportOne([],5,rule).passes_proposed_observation_gate===false,'RISK_TEST_EMPTY');
+ // Known source history fixture: all OHLC agree; D+1 mutation cannot affect D0 features.
+ const cal=Array.from({length:47},(_,i)=>'2026-'+String(10+Math.floor(i/28)).padStart(2,'0')+'-'+String(i%28+1).padStart(2,'0'));
+ const bars=cal.map((d,i)=>({day:d,code:'000001',market:'KOSPI',open:100+i,high:103+i,low:99+i,close:101+i,amount:100}));
+ const day=cal[45],base=bars[45],record={chart:{asof:day,bars:bars.slice(0,46).map(b=>({t:b.day,o:b.open,h:b.high,l:b.low,c:b.close,v:100}))}};
+ const at=d=>bars[cal.indexOf(d)];
+ // classifyHistory has stricter validBar checks; unknown remains safe.
+ const f=forwardFeatures(record,base,cal,at);bars[46].close=9999;
+ need(JSON.stringify(f)===JSON.stringify(forwardFeatures(record,base,cal,at)),'RISK_TEST_NO_FUTURE');
+ need(f.TECH_AMOUNT.current_amount_vs_prior10.raw===1,'RISK_TEST_AMOUNT');
+ const direct=(n,o)=>{let t=0;for(let j=45-o-n+1;j<=45-o;j++)t+=bars[j].close;return t/n};
+ for(const [a,b] of [[5,10],[20,40]])need(Math.abs(f.MA['ma'+a+'_'+b+'_gap_change5'].raw-(Math.abs(pct(direct(a,0),direct(b,0)))-Math.abs(pct(direct(a,5),direct(b,5)))))<1e-10,'RISK_TEST_MA_PARITY');
+ need(Math.abs(f.PRICE.prior10_range_width.raw-pct(bars[44].high,bars[35].low))<1e-10,'RISK_TEST_RANGE_PARITY');
+ console.log('BLUE_FIXED_DOWNSIDE_TESTS 9');
+}
+async function main(){
+ const mode=process.argv.find(x=>x.startsWith('--mode='))?.slice(7);
+ need(['retrospective','forward'].includes(mode),'RISK_MODE');
+ const r=mode==='retrospective'?await retrospective():await forward();
+ const out={schema:'BLUE_FIXED_DOWNSIDE_V1',mode,rules:RULES,...r,writes:0,research_eligible:false,limits:['Four previously examined bins only. No joint rule, ranking, threshold tuning or operational filtering. Unknown retained but not safe.','Forward dates fixed before reading new observations; current audit does not independently establish original observation timestamp, vendor adjustment, official exchange calendar, corporate actions or execution costs. Missing full day blocks report.','T+1 open through H-th close; 0.3pp sensitivity illustrative, no execution or actual fees. 15% and -10% targets may overlap.','Same day/market matching not causal; repeated stocks/overlapping paths and multiple testing, subgroup rows overlap. No independent long-period confirmation.','Observation gate proposed in advance: >=30 unique stocks each known group, >=3 excluded dates, matched weight >=30, >=90% mature, <=10% unknown, >=1pp downside reduction, >=85% upside retention, both mean and median improve and matched downside difference positive. Passing only permits consideration of further independent validation, never production promotion.']};
+ await mkdir('output/risk/public',{recursive:true});const raw=JSON.stringify(out);await writeFile('output/risk/public/report.json',raw,{flag:'wx'});
+ console.log('BLUE_FIXED_DOWNSIDE',JSON.stringify({mode,status:r.status,events:r.events,parity_checks:r.parity_checks??null,rows:r.rows.length,report_sha256:sha(raw),writes:0,research_eligible:false}));
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){(async()=>{if(process.argv.includes('--test'))test();else await main()})().catch(e=>{console.error('BLUE_FIXED_DOWNSIDE_FAILED',/^[A-Z_0-9]+$/.test(e.message)?e.message:'SANITIZED');process.exitCode=1})}
