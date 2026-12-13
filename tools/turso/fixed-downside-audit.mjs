@@ -8,6 +8,7 @@ import {classifyHistory,evaluate} from './price-structure-10-20.mjs';
 import {reconstructVerifiedDay} from './research-v2-eod-export.mjs';
 import {compare} from './discovery-high15-conditional.mjs';
 import {rrStudy,rrTests} from './fixed-risk-reward.mjs';
+import {recheck,recheckTests} from './down10-existing-signal-recheck.mjs';
 
 const SOURCE='48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf';
 const GLOBAL='DAILY_KRX_TARGET_KOSDAQ_GLOBAL_COPY_V1';
@@ -250,7 +251,7 @@ async function forward(recent=false,riskReward=false){
    need(sha(JSON.stringify(signalProof))==='c8bd65c16fadd9151f3e47059e0c233889a3d29bacb0fa523423526a5e27432d','RR_RECENT_SIGNAL_PROOF_CHANGED');
    const b=inputs.b,original=b.events.map(e=>extendEvent(e,b.calendar,cal,at));
    const checks=original.reduce((n,x)=>n+x.checked,0);need(checks===8371,'RR_FROZEN_PATH_COUNT');
-   const study=rrStudy(original.map(x=>x.event),events,cal,at);
+   const study=riskReward==='recheck'?recheck(original.map(x=>x.event),events,cal,at,[...b.sources.map(x=>x.day),...signalProof.map(x=>x.day)]):rrStudy(original.map(x=>x.event),events,cal,at);
    return {...study,events:b.events.length+events.length,source:SOURCE,cutoff,coverage,signal_proof:signalProof,calendar_proof:proof,frozen_path_checks:checks,rows:study.rows};
   }
   if(recent){
@@ -295,11 +296,12 @@ function test(){
  need(recent.every(w=>w.common_d5_dates[0].rules[0].mature===5),'RISK_TEST_RECENT_COMMON_DATES');
  console.log('BLUE_FIXED_DOWNSIDE_TESTS 15');
  console.log('BLUE_FIXED_RISK_REWARD_TESTS',rrTests());
+ console.log('BLUE_DOWN10_RECHECK_TESTS',recheckTests());
 }
 async function main(){
  const mode=process.argv.find(x=>x.startsWith('--mode='))?.slice(7);
- need(['retrospective','extended','recent','forward','risk_reward'].includes(mode),'RISK_MODE');
- const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(mode==='recent'||mode==='risk_reward',mode==='risk_reward');
+ need(['retrospective','extended','recent','forward','risk_reward','signal_recheck'].includes(mode),'RISK_MODE');
+ const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(['recent','risk_reward','signal_recheck'].includes(mode),mode==='signal_recheck'?'recheck':mode==='risk_reward');
  const out={schema:'BLUE_FIXED_DOWNSIDE_V1',mode,rules:RULES,...r,writes:0,research_eligible:false,limits:['Extended mode reuses the original frozen 3775 discovery events and unchanged feature values, extends only outcome paths to Dec 11, authenticates exact prior EOD hashes and reproduces original paths. Not independent OOS. First-stock sensitivity selects earliest date before checking outcome maturity; periods overlap, no trade portfolio simulation.','Four previously examined bins only. No joint rule, ranking, threshold tuning or operational filtering. Unknown retained but not safe.','Forward dates fixed before reading new observations; current audit does not independently establish original observation timestamp, vendor adjustment, official exchange calendar, corporate actions or execution costs. Missing full day blocks report.','T+1 open through H-th close; 0.3pp sensitivity illustrative, no execution or actual fees. 15% and -10% targets may overlap.','Same day/market matching not causal; repeated stocks/overlapping paths and multiple testing, subgroup rows overlap. No independent long-period confirmation.','Observation gate proposed in advance: >=30 unique stocks each known group, >=3 excluded dates, matched weight >=30, >=90% mature, <=10% unknown, >=1pp downside reduction, >=85% upside retention, both mean and median improve and matched downside difference positive. Passing only permits consideration of further independent validation, never production promotion.']};
  await mkdir('output/risk/public',{recursive:true});const raw=JSON.stringify(out);await writeFile('output/risk/public/report.json',raw,{flag:'wx'});
  console.log('BLUE_FIXED_DOWNSIDE',JSON.stringify({mode,status:r.status,events:r.events,parity_checks:r.parity_checks??null,rows:r.rows.length,report_sha256:sha(raw),writes:0,research_eligible:false}));
