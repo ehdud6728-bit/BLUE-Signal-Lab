@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'retrospective = original exact event analysis; forward = fixed new dates after maturity'
+        description: 'extended = complete old outcomes through Dec 11; retrospective = original; forward = fixed new dates after maturity'
         type: choice
-        options: [retrospective, forward]
-        default: retrospective
+        options: [extended, retrospective, forward]
+        default: extended
   pull_request:
     paths:
       - 'tools/turso/fixed-downside-audit.mjs'
@@ -47,13 +47,13 @@ jobs:
       - run: npm install --prefix tools/turso --no-audit --no-fund --ignore-scripts --no-package-lock
       - run: npm install --prefix collector --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Check original frozen run
-        if: inputs.mode == 'retrospective'
+        if: inputs.mode == 'retrospective' || inputs.mode == 'extended'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api repos/$GITHUB_REPOSITORY/actions/runs/49119170586 | jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and .path==".github/workflows/blue_investor_flow_source_diagnostic.yml"' >/dev/null
       - uses: actions/download-artifact@v4
-        if: inputs.mode == 'retrospective'
+        if: inputs.mode == 'retrospective' || inputs.mode == 'extended'
         with:
           name: BLUE_DIRECTION_INPUT_ENCRYPTED
           path: output/direction
@@ -64,6 +64,26 @@ jobs:
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
         run: node tools/turso/fixed-downside-audit.mjs --mode=retrospective
+      - name: Check previously verified extended price source run
+        if: inputs.mode == 'extended'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/49125786300 | jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and .path==".github/workflows/blue_investor_flow_source_diagnostic.yml"' >/dev/null
+      - uses: actions/download-artifact@v4
+        if: inputs.mode == 'extended'
+        with:
+          name: BLUE_FLOW_ENTRY_LAG_REPORT
+          path: output/risk/lag
+          run-id: 49125786300
+          github-token: ${{ github.token }}
+      - name: Reproduce original paths and complete frozen outcomes only
+        if: inputs.mode == 'extended'
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/fixed-downside-audit.mjs --mode=extended
       - name: Block early forward evaluation
         if: inputs.mode == 'forward'
         run: |
