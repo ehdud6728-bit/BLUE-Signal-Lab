@@ -22,6 +22,7 @@ on:
       - 'collector/src/rotation-archive-industry*'
       - 'collector/src/market-trends*'
       - 'scripts/rotation_archive_krx_proof.py'
+      - 'scripts/test_rotation_archive_krx_proof.py'
       - 'collector/src/rotation-leaders*'
       - 'collector/src/rotation-outcomes*'
       - 'collector/src/rotation-pattern-research*'
@@ -47,9 +48,10 @@ jobs:
       - name: Offline regression
         run: node --test collector/src/rotation-archive-guard.test.mjs collector/src/rotation-leaders.test.mjs collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs collector/src/market-trends.test.mjs collector/src/market-trends-regime.test.mjs collector/src/rotation-archive-industry.test.mjs
       - uses: actions/setup-python@v5
-        if: github.event_name != 'pull_request'
         with:
           python-version: '3.12'
+      - name: Offline KRX identity proof regression
+        run: python scripts/test_rotation_archive_krx_proof.py
       - name: Confirm scope and build last closed-session calendar
         if: github.event_name != 'pull_request'
         env:
