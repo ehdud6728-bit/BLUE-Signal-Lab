@@ -1,0 +1,45 @@
+name: BLUE Rotation Universe Audit (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      receipt_day:
+        description: 'Exact previously recorded leader receipt day (KST)'
+        type: string
+        required: true
+        default: '2026-12-13'
+  pull_request:
+    paths:
+      - 'collector/src/rotation-universe-audit.mjs'
+      - '.github/workflows/blue_rotation_universe_audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
+      - name: Offline diagnostic and existing leader tests
+        run: |
+          node collector/src/rotation-universe-audit.mjs --test
+          node --test collector/src/rotation-leaders.test.mjs
+      - uses: actions/setup-python@v5
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          python-version: '3.12'
+      - name: Fetch existing official KIS master files only
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: python scripts/kis_sector_master.py --output /tmp/rotation-audit-master.json
+      - name: Read exact stored trend and leader snapshots and replay candidate ranking
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+        env:
+          RECEIPT_DAY: ${{ inputs.receipt_day }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node collector/src/rotation-universe-audit.mjs "$RECEIPT_DAY" /tmp/rotation-audit-master.json
