@@ -116,3 +116,6 @@ export function rrTests(){
  const z=study([{...e,day:'k',results:{5:{complete:false,reason:'HORIZON_NOT_MATURE'}}}],cal,at,5);need(z.eligible===0&&z.mature===0&&z.reasons.HORIZON_NOT_MATURE===1,'RR_TEST_PENDING');
  return 9;
 }
+
+// Reuse unchanged authenticated price path and fixed-policy statistics in ENV20 observation study.
+export {getPath as riskPath,stats as riskStats};
