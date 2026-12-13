@@ -73,7 +73,7 @@ export function dedup(rows){
  return {rows:[...m].filter(([k])=>!conflicts.has(k)).map(([,r])=>r),conflicts:conflicts.size};
 }
 export function summarize(rows){
- const pool=dedup(rows),reports=[],matched=[];
+ const pool=dedup(rows),reports=[],matched=[],roleMatched=[];
  for(const role of ['LEADER','FOLLOWER']){
   const scope=pool.rows.filter(r=>r.role===role);
   const known=scope.filter(r=>r.labels!==null);
@@ -93,7 +93,10 @@ export function summarize(rows){
    const byDay=new Map(),positive=new Set(),negative=new Set();
    for(const cell of cells.values()){
     const has=r=>pattern==='ANY_TECH'?r.labels.length>0:r.labels.includes(pattern);
-    const a=cell.filter(has),b=cell.filter(r=>!has(r));if(!a.length||!b.length)continue;
+    // Detail controls must be within the same BULL base; absent prior data is not a negative.
+    const pieces=pattern.split('|'),detail=pieces.length>2;
+    const eligible=detail?cell.filter(r=>r.detailKnown&&r.labels.includes(pieces.slice(0,2).join('|'))):cell;
+    const a=eligible.filter(has),b=eligible.filter(r=>!has(r));if(!a.length||!b.length)continue;
     const rate=x=>100*x.filter(r=>r.outcomes[20].state==='STABLE').length/x.length;
     const date=cell[0].recorded_day,x=byDay.get(date)||[];
     x.push(rate(a)-rate(b));byDay.set(date,x);
@@ -103,7 +106,24 @@ export function summarize(rows){
    if(byDay.size)matched.push({role,pattern,h:20,dates:byDay.size,positive:positive.size,negative:negative.size,stable_lift_pp:mean([...byDay.values()].map(mean)),status:'DESCRIPTIVE_ONLY'});
   }
  }
- return {unique_role_observations:pool.rows.length,role_conflicts:pool.conflicts,reports,matched};
+ const cells=new Map();
+ for(const r of rows.filter(r=>r.labels!==null&&r.outcomes[20].status==='OBSERVED')){
+  const k=groupKey(r),a=cells.get(k)||[];a.push(r);cells.set(k,a);
+ }
+ for(const pattern of ['ALL','ANY_TECH','NO_TECH',...new Set(rows.flatMap(r=>r.labels??[]))]){
+  const byDay=new Map(),leaders=new Set(),followers=new Set();
+  for(const cell of cells.values()){
+   const has=r=>pattern==='ALL'||(pattern==='ANY_TECH'?r.labels.length>0:pattern==='NO_TECH'?r.labels.length===0:r.labels.includes(pattern));
+   const a=cell.filter(r=>r.role==='FOLLOWER'&&has(r)),b=cell.filter(r=>r.role==='LEADER'&&has(r));
+   if(!a.length||!b.length)continue;
+   const rate=x=>100*x.filter(r=>r.outcomes[20].state==='STABLE').length/x.length;
+   const date=cell[0].recorded_day,x=byDay.get(date)||[];x.push(rate(a)-rate(b));byDay.set(date,x);
+   for(const r of a)followers.add(barKey(r.recorded_day,r.market,r.code));
+   for(const r of b)leaders.add(barKey(r.recorded_day,r.market,r.code));
+  }
+  if(byDay.size)roleMatched.push({pattern,h:20,dates:byDay.size,followers:followers.size,leaders:leaders.size,follower_minus_leader_pp:mean([...byDay.values()].map(mean)),status:'DESCRIPTIVE_ONLY'});
+ }
+ return {unique_role_observations:pool.rows.length,role_conflicts:pool.conflicts,reports,matched,role_matched:roleMatched};
 }
 export async function study(db,calendar,now=new Date()){
  const today=kst(now);let reads=0;
@@ -163,9 +183,10 @@ export async function study(db,calendar,now=new Date()){
   // A suspicious first-session gap from the recorded close invalidates all horizons.
   const firstGap=path[0]&&Math.abs(path[0].open/b.close-1)>=.4;
   const outcomes=Object.fromEntries(horizons.map(h=>[h,firstGap?{status:'SUSPICIOUS_GAP'}:pathOutcome(path,h)]));
-  rows.push({...c,recorded_day:a.recorded_day,source_day:a.source_day,labels,outcomes});
+  const detailKnown=prior.length===20&&prior.every(x=>knownBar(x)&&Number.isSafeInteger(x.amount)&&x.amount>=0)&&Number.isSafeInteger(b.amount)&&b.amount>=0&&prior.slice(-10).some(x=>x.amount>0);
+  rows.push({...c,recorded_day:a.recorded_day,source_day:a.source_day,labels,detailKnown,outcomes});
  }
- return {status:rows.length?'RESEARCH_ONLY':'NO_ALIGNED_COHORT',archived_receipts:snapshots.length,archive_first:stored.at(-1).receipt_day,archive_last:stored[0].receipt_day,asof,stale_candidates_excluded:stale,anchor_mismatch:anchorMismatch,group_observations:rows.length,unknown_signal:rows.filter(r=>r.labels===null).length,missing_calendar_days:dates.filter(d=>!audited.has(d)),calendar_basis:'XKRX_LIBRARY_NOT_INDEPENDENT_OFFICIAL',entry_basis:'NEXT_SESSION_OPEN_AFTER_RECORDING',cost_pp:.25,corporate_actions_verified:false,independent_oos:false,...summarize(rows),reads,writes:0};
+ return {status:rows.length?'RESEARCH_ONLY':'NO_ALIGNED_COHORT',archived_receipts:snapshots.length,archive_first:stored.at(-1).receipt_day,archive_last:stored[0].receipt_day,asof,stale_candidates_excluded:stale,anchor_mismatch:anchorMismatch,group_observations:rows.length,unknown_signal:rows.filter(r=>r.labels===null).length,unknown_detail:rows.filter(r=>r.labels?.includes('ENV20_LOWER_TOUCH|BULL')&&!r.detailKnown).length,missing_calendar_days:dates.filter(d=>!audited.has(d)),calendar_basis:'XKRX_LIBRARY_NOT_INDEPENDENT_OFFICIAL',entry_basis:'NEXT_SESSION_OPEN_AFTER_RECORDING',cost_pp:.25,corporate_actions_verified:false,independent_oos:false,...summarize(rows),reads,writes:0};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  let db;
