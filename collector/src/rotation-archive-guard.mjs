@@ -8,14 +8,14 @@ const day=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&Number.isFini
 const kst=t=>new Date(t.getTime()+32400000).toISOString().slice(0,10);
 const sha=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const num=x=>x!==null&&x!==undefined&&/^\d+$/.test(String(x))&&Number.isSafeInteger(Number(x))?Number(x):null;
-export async function preflight(db,calendar,now=new Date()){
+export async function preflight(db,calendar,now=new Date(),{allowArchived=false}={}){
  const receipt=kst(now);
  ok(Array.isArray(calendar)&&calendar.length>=2&&calendar.length<=400&&calendar.every((x,i)=>day(x.day)&&Number.isFinite(Date.parse(x.close))&&kst(new Date(x.close))===x.day&&(!i||x.day>calendar[i-1].day)),'ROTATION_CALENDAR_INVALID');
  // Require calendar to cover the present date, even around weekends/holidays.
  ok(calendar[0].day<=receipt&&calendar.at(-1).day>receipt,'ROTATION_CALENDAR_RANGE');
  const expected=calendar.filter(x=>Date.parse(x.close)<=now.getTime()).at(-1)?.day;
  ok(expected,'ROTATION_CALENDAR_NO_CLOSED_SESSION');
- let reads=0;
+ let reads=0,alreadyArchived=false;
  const read=async(sql,args=[])=>{reads++;return (await db.execute({sql,args})).rows};
  const done=(status,extra={})=>({status,expected_day:expected,receipt_day:receipt,reads,writes:0,...extra});
  const tables=new Set((await read("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('blue_eod_ingest_audit_v1','blue_eod_daily_v1','blue_research_signal_audit_v1','blue_research_signals_v1','blue_rotation_observations_v1')")).map(r=>r.name));
@@ -27,7 +27,7 @@ export async function preflight(db,calendar,now=new Date()){
    const a=decodeSnapshot({...r,observed_at_utc:r.source_observed_at}),at=Date.parse(r.recorded_at);
    ok(Number.isFinite(at)&&at>=Date.parse(a.source_observed_at)&&at<=now.getTime()&&kst(new Date(at))===a.receipt_day&&!seen.has(a.receipt_day),'ROTATION_ARCHIVE_TIMESTAMP');
    seen.add(a.receipt_day);
-   if(a.receipt_day===receipt||a.source_day===expected)return done('ALREADY_ARCHIVED');
+   if(a.receipt_day===receipt||a.source_day===expected){if(!allowArchived)return done('ALREADY_ARCHIVED');alreadyArchived=true;}
   }
  }
  const e=(await read('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day=?',[expected]))[0];
@@ -40,19 +40,19 @@ export async function preflight(db,calendar,now=new Date()){
  if(!a||num(a.observed_stocks)!==n||!sha(a.source_payload_sha256))return done('SIGNAL_NOT_READY');
  const sc=(await read('SELECT COUNT(*) AS n FROM blue_research_signals_v1 WHERE trade_day=? AND source_payload_sha256=?',[expected,a.source_payload_sha256]))[0];
  ok(num(a.row_count)!==null&&num(sc?.n)===num(a.row_count),'ROTATION_SIGNAL_COUNT');
- return done('READY',{eod_rows:n,signal_rows:num(a.row_count)});
+ return done('READY',{eod_rows:n,signal_rows:num(a.row_count),...(allowArchived?{already_archived:alreadyArchived}:{})});
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  let db;
  try{
   const mode=process.argv[3]||'inspect';
-  ok(['inspect','apply'].includes(mode),'ROTATION_GUARD_MODE');
+  ok(['inspect','verify','apply'].includes(mode),'ROTATION_GUARD_MODE');
   ok(process.env.TURSO_DATABASE_URL&&process.env.TURSO_AUTH_TOKEN,'ROTATION_DB_CONFIG');
   db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});
-  const r=await preflight(db,JSON.parse(await readFile(process.argv[2],'utf8')));
+  const r=await preflight(db,JSON.parse(await readFile(process.argv[2],'utf8')),new Date(),{allowArchived:mode==='verify'});
   console.log('G158_ROTATION_ARCHIVE_PREFLIGHT',JSON.stringify(r));
-  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'ready='+(r.status==='READY'&&mode==='apply'?'true':'false')+'\n');
-  if(r.status==='READY'&&mode==='apply'&&process.env.GITHUB_ENV)await appendFile(process.env.GITHUB_ENV,'ROTATION_EXPECTED_DAY='+r.expected_day+'\nROTATION_EXPECTED_RECEIPT='+r.receipt_day+'\n');
+  if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'ready='+(r.status==='READY'&&mode!=='inspect'?'true':'false')+'\n');
+  if(r.status==='READY'&&mode!=='inspect'&&process.env.GITHUB_ENV)await appendFile(process.env.GITHUB_ENV,'ROTATION_EXPECTED_DAY='+r.expected_day+'\nROTATION_EXPECTED_RECEIPT='+r.receipt_day+'\n');
  }catch(e){console.error('G158_PREFLIGHT_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1;}
  finally{db?.close();}
 }

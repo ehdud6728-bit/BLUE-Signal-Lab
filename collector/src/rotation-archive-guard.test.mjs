@@ -43,6 +43,7 @@ test('archive-only guard rejects wrong day, records immutable original once, and
   const r=await track(env,opts);assert.equal(r.status,'ARCHIVED');assert.equal(r.candidates,1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='blue_rotation_outcomes_v1'").get().n,0);
   assert.equal((await preflight(client,calendar,at)).status,'ALREADY_ARCHIVED');
+  const verify=await preflight(client,calendar,at,{allowArchived:true});assert.equal(verify.status,'READY');assert.equal(verify.already_archived,true);assert.equal(verify.writes,0);
   const again=await track(env,opts);assert.equal(again.status,'ALREADY_ARCHIVED');assert.equal(again.turso_writes,0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM blue_rotation_observations_v1').get().n,1);
  }finally{db.close()}

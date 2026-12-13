@@ -5,7 +5,9 @@ import {createClient} from '@libsql/client';
 import {tursoDirectCachedToken} from './turso-direct.mjs';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
-import {writeFile,mkdir} from 'node:fs/promises';
+import {writeFile,mkdir,readFile} from 'node:fs/promises';
+import {parseCategory} from './market-rotation.mjs';
+import {completedCutoff,guardedQ3,archiveProofRequest,krxProof,completeProof} from './rotation-archive-industry.mjs';
 import {dirname} from 'node:path';
 import {readBenchmarkEvidence,inspectBenchmark} from './market-trends-regime.mjs';
 const HOST='https://openapi.koreainvestment.com:9443';
@@ -82,17 +84,19 @@ export function globalSummary(series){
   return {day:last.day,close:last.close,previous_day:prev.day,change_pct:rounded(100*(last.close/prev.close-1)),
     change5_pct:older?rounded(100*(last.close/older.close-1)):null,sessions:series.length};
 }
-export async function captureTrends(env=process.env,{mode='plan',now=new Date(),factory=createClient,token=tursoDirectCachedToken,fetchFn=fetch,wait=pause,stateFile=null}={}){
+export async function captureTrends(env=process.env,{mode='plan',now=new Date(),factory=createClient,token=tursoDirectCachedToken,fetchFn=fetch,wait=pause,stateFile=null,archiveContext=null,verifyArchive=krxProof}={}){
   if(mode==='plan')return {status:'PLAN_ONLY',kis_calls:0,turso_writes:0};
   if(!['inspect','apply','global_inspect','global_apply','benchmark_inspect'].includes(mode))throw Error('INVALID_TREND_MODE');
   const globalOnly=mode.startsWith('global_');
+  if(archiveContext&&!['inspect','apply'].includes(mode))throw Error('ARCHIVE_SOURCE_MODE');
+  const archiveEnd=archiveContext?completedCutoff(archiveContext,now):null;
   const url=String(env.TURSO_DATABASE_URL||''),authToken=String(env.TURSO_AUTH_TOKEN||'');
   if(!/^(libsql|https):\/\//.test(url)||!authToken)throw Error('TREND_DB_NOT_CONFIGURED');
   const db=factory({url,authToken,intMode:'string'});
   try{
     const auth=await token(db,env,now);
     if(!auth.token)throw Error('TREND_TOKEN_NOT_READY');
-    const receipt=localDay(now,'Asia/Seoul'),end=prior(receipt,1),usEnd=prior(localDay(now,'America/New_York'),1);
+    const receipt=localDay(now,'Asia/Seoul'),end=archiveEnd??prior(receipt,1),usEnd=prior(localDay(now,'America/New_York'),1);
     const start=prior(end,55),usStart=prior(usEnd,55);
     let calls=0;
     async function get(expected,overseas=false){
@@ -157,11 +161,29 @@ export async function captureTrends(env=process.env,{mode='plan',now=new Date(),
       }
       return summary;
     }
-    const r=await db.execute({sql:'SELECT receipt_day,payload_json FROM blue_market_rotation_v1 WHERE receipt_day<=? ORDER BY receipt_day DESC LIMIT 1',args:[receipt]});
-    if(!r.rows.length)throw Error('TREND_CATEGORY_CAPTURE_REQUIRED');
-    const category=JSON.parse(String(r.rows[0].payload_json));
-    if(category.schema!=='BLUE_KIS_MARKET_V1'||category.receipt_day!==r.rows[0].receipt_day||
-      !validDay(category.receipt_day)||category.receipt_day>receipt||!Array.isArray(category.markets)||category.markets.length!==2)throw Error('TREND_BAD_CATEGORY');
+    let category;
+    if(archiveContext){
+      const fresh=[];
+      for(const [market,benchmarkCode] of markets){
+        if(calls>=160)throw Error('TREND_CALL_CAP');
+        if(calls++)await wait(1200);
+        const u=new URL(HOST+'/uapi/domestic-stock/v1/quotations/inquire-index-category-price');
+        const params={FID_COND_MRKT_DIV_CODE:'U',FID_INPUT_ISCD:benchmarkCode,FID_COND_SCR_DIV_CODE:'20214',FID_MRKT_CLS_CODE:market==='KOSDAQ'?'Q':'K',FID_BLNG_CLS_CODE:market==='KOSDAQ'?'3':'0'};
+        for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
+        const res=await fetchFn(u,{headers:{authorization:'Bearer '+auth.token,appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET,tr_id:'FHPUP02140000',custtype:'P'},signal:AbortSignal.timeout(12000)});
+        if(!res.ok||['M','F'].includes(res.headers.get('tr_cont')))throw Error('ARCHIVE_CATEGORY_RESPONSE');
+        const parsed=parseCategory(await res.json(),market,benchmarkCode);
+        if(parsed.sector_coverage.status!=='COMPLETE_RESPONSE')throw Error('ARCHIVE_CATEGORY_PARTIAL');
+        fresh.push(market==='KOSDAQ'?guardedQ3(parsed,archiveContext.master):parsed);
+      }
+      category={schema:'BLUE_KIS_MARKET_V1',receipt_day:receipt,markets:fresh};
+    }else{
+      const r=await db.execute({sql:'SELECT receipt_day,payload_json FROM blue_market_rotation_v1 WHERE receipt_day<=? ORDER BY receipt_day DESC LIMIT 1',args:[receipt]});
+      if(!r.rows.length)throw Error('TREND_CATEGORY_CAPTURE_REQUIRED');
+      category=JSON.parse(String(r.rows[0].payload_json));
+      if(category.schema!=='BLUE_KIS_MARKET_V1'||category.receipt_day!==r.rows[0].receipt_day||
+        !validDay(category.receipt_day)||category.receipt_day>receipt||!Array.isArray(category.markets)||category.markets.length!==2)throw Error('TREND_BAD_CATEGORY');
+    }
     const data=[];
     for(const [market,benchmarkCode] of markets){
       const m=category.markets.find(x=>x.market===market);
@@ -174,7 +196,7 @@ export async function captureTrends(env=process.env,{mode='plan',now=new Date(),
       const benchmark=await safe(benchmarkCode);
       const base=benchmark.series;
       const rows=[];
-      const target=mode==='inspect'?m.sectors.slice(0,2):m.sectors;
+      const target=mode==='inspect'&&!archiveContext?m.sectors.slice(0,2):m.sectors;
       if(base.length>=26){
         for(const s of target){
           const result=await safe(s.code);
@@ -188,12 +210,20 @@ export async function captureTrends(env=process.env,{mode='plan',now=new Date(),
       }
       data.push({market,benchmark:globalSummary(base),benchmark_sessions:base.length,benchmark_days:base.map(x=>x.day),universe:m.sectors.length,attempted:target.length,rows});
     }
+    let archiveProof=null;
+    if(archiveContext){
+      const request=archiveProofRequest(data,archiveContext);
+      const proof=await verifyArchive(request,env);
+      archiveProof={pass:completeProof(proof,request),status:proof?.status??'UNAVAILABLE',groups:proof?.groups??[]};
+      console.log('G158_KRX_Q3_PROOF',JSON.stringify(archiveProof));
+      if(mode==='apply'&&!archiveProof.pass)throw Error('ARCHIVE_KRX_PROOF_REQUIRED');
+    }
     const snapshot={schema:'BLUE_ROTATION_TRENDS_V1',receipt_day:receipt,observed_at_utc:now.toISOString(),category_receipt_day:category.receipt_day,
-      domestic_cutoff:end,overseas_cutoff:usEnd,markets:data,global};
+      domestic_cutoff:end,overseas_cutoff:usEnd,markets:data,global,...(archiveContext?{archive_source:{kospi_category:'K0',kosdaq_category:'Q3',expected_day:end,krx_q3_proof:archiveProof.pass}}:{})};
     const summary={status:mode==='inspect'?'INSPECT_ONLY':'OK',kis_calls:calls,
       markets:data.map(m=>({market:m.market,universe:m.universe,attempted:m.attempted,benchmark_sessions:m.benchmark_sessions,available:m.rows.filter(r=>r.trend).length,
         missing_reasons:m.rows.reduce((a,r)=>{if(r.reason)a[r.reason]=(a[r.reason]||0)+1;return a;},{})})),
-      global:global.map(x=>({symbol:x.symbol,status:x.status,reason:x.reason}))};
+      global:global.map(x=>({symbol:x.symbol,status:x.status,reason:x.reason})),...(archiveContext?{archive_source:{expected_day:end,kosdaq_category:'Q3',krx_q3_proof:archiveProof.pass,proof_status:archiveProof.status},turso_writes:mode==='inspect'?0:undefined}:{})};
     if(mode==='apply'){
       // Partial history is explicit; never overwrite the last good snapshot
       // if the complete attempted universe yielded no usable domestic trend.
@@ -210,6 +240,9 @@ export async function captureTrends(env=process.env,{mode='plan',now=new Date(),
   }finally{db.close();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  try{const result=await captureTrends(process.env,{mode:process.argv[2]||'plan',stateFile:process.env.BLUE_BENCHMARK_STATE_FILE||null});console.log('BLUE_MARKET_TRENDS',JSON.stringify(result));if(!['PLAN_ONLY','INSPECT_ONLY','OK'].includes(result.status))process.exitCode=1;}
+  try{
+    const env=process.env;
+    const archiveContext=env.ROTATION_EXPECTED_DAY?{expectedDay:env.ROTATION_EXPECTED_DAY,expectedReceipt:env.ROTATION_EXPECTED_RECEIPT,calendar:JSON.parse(await readFile(env.ROTATION_CALENDAR_FILE,'utf8')),master:JSON.parse(await readFile(env.ROTATION_MASTER_FILE,'utf8'))}:null;
+    const result=await captureTrends(env,{mode:process.argv[2]||'plan',stateFile:env.BLUE_BENCHMARK_STATE_FILE||null,archiveContext});console.log('BLUE_MARKET_TRENDS',JSON.stringify(result));if(!['PLAN_ONLY','INSPECT_ONLY','OK'].includes(result.status))process.exitCode=1;}
   catch(e){console.error('BLUE_MARKET_TRENDS_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1;}
 }
