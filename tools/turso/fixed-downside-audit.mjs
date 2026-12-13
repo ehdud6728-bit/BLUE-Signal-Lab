@@ -185,7 +185,7 @@ function recentReport(events,cal){
   const mature=matureByCalendar(events,cal,h),firstMature=matureByCalendar(first,cal,h);
   const decorate=rows=>rows.map(row=>({...row,rules:row.rules.map(g=>{
    const b=g.baseline,k=g.remaining,x=g.excluded;
-   return {...g,cash_equal_initial_event_mean:b.n? k.n?k.mean*k.n/b.n:0:null,cash_equal_initial_event_net_mean:b.n?k.n?(k.mean-.3)*k.n/b.n:0:null,strict_loss_reduction_pp:b.n&&k.n?b.loss_pct-k.loss_pct:null,mean_low_improvement_pp:b.n&&k.n?k.mean_low-b.mean_low:null,excluded_loss_not_down10:x.loss_pct};
+   return {...g,cash_equal_initial_event_mean:b.n? k.n?k.mean*k.n/b.n:0:null,cash_equal_initial_event_net_mean:b.n?k.n?(k.mean-.3)*k.n/b.n:0:null,strict_loss_reduction_pp:b.n&&k.n?b.loss_pct-k.loss_pct:null,mean_low_improvement_pp:b.n&&k.n?k.mean_low-b.mean_low:null,excluded_close_loss_pct:x.loss_pct};
   })}));
   byH.push({horizon:h,total_events:events.length,calendar_eligible:mature.length,calendar_pending:events.length-mature.length,eligible_days:EXTENSION_DAYS.filter(d=>cal.indexOf(d)+h<cal.length),rows:decorate(summarize(mature,['RECENT'],[h])),first_stock:decorate(summarize(firstMature,['RECENT'],[h],false)),common_d5_dates:decorate(summarize(common,['RECENT'],[h],false))});
  }
