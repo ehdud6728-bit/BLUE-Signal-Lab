@@ -8,7 +8,7 @@ on:
         options: [krx, kis, both, parity, sparse_parity, exact_coverage]
         default: krx
       prior_run:
-        description: 'Exact coverage only: blank for first batch; next batch uses previous successful run ID'
+        description: 'Exact coverage: blank for first full run; previous run ID only to recover interrupted collection'
         type: string
         required: false
   pull_request:
@@ -19,6 +19,7 @@ on:
       - 'scripts/blue_investor_flow_parity.py'
       - 'scripts/blue_flow_sparse_parity.py'
       - 'scripts/blue_flow_exact_checkpoint.py'
+      - 'tools/turso/exact-flow-frozen-report.mjs'
       - '.github/workflows/blue_investor_flow_source_diagnostic.yml'
 permissions:
   contents: read
@@ -43,6 +44,7 @@ jobs:
           python3 scripts/blue_direction_flow.py --test
           python3 scripts/blue_investor_flow_parity.py --test
           python3 scripts/blue_flow_sparse_parity.py --test
+          node --check tools/turso/exact-flow-frozen-report.mjs
   krx:
     needs: tests
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && (inputs.provider == 'krx' || inputs.provider == 'both')
@@ -211,7 +213,7 @@ jobs:
     needs: [tests, exact_coverage_tests]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.provider == 'exact_coverage'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
@@ -240,7 +242,7 @@ jobs:
             WORKFLOW=.github/workflows/blue_investor_flow_source_diagnostic.yml
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" | jq -e '[.artifacts[] | select(.name=="BLUE_FLOW_EXACT_CHECKPOINT" and .expired==false)]|length==1' >/dev/null
           fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg path "$WORKFLOW" '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and .path==$path' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg path "$WORKFLOW" '(.conclusion=="success" or ($path==".github/workflows/blue_investor_flow_source_diagnostic.yml" and .conclusion=="failure")) and .head_branch=="main" and .event=="workflow_dispatch" and .path==$path' >/dev/null
           echo "run=$RUN" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
@@ -261,7 +263,8 @@ jobs:
         run: |
           jq -e '.digest=="48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf"' output/direction/input.sealed.json >/dev/null
           node tools/turso/direction-research.mjs --flow-plan
-      - name: Bounded exact KRX series recovery; no outcomes
+      - name: Collect all frozen-cohort ticker series in sequential bounded batches
+        timeout-minutes: 140
         env:
           BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
@@ -275,17 +278,32 @@ jobs:
           if [[ -n "$PRIOR" ]]; then PREVIOUS=output/flow-prior/exact-flow.sealed.json; fi
           python scripts/blue_flow_exact_checkpoint.py output/direction/flow-plan.json "$PREVIOUS" output/direction/exact-flow.sealed.json
       - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('output/direction/exact-flow.sealed.json') != ''
         with:
           name: BLUE_FLOW_EXACT_CHECKPOINT
           path: output/direction/exact-flow.sealed.json
           retention-days: 90
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('output/direction/exact-flow.sealed.json') != '' && hashFiles('output/direction/input.sealed.json') != ''
         with:
           name: BLUE_DIRECTION_INPUT_ENCRYPTED
           path: output/direction/input.sealed.json
           retention-days: 90
           if-no-files-found: error
-      - name: Remove plaintext research plan
+      - name: Existing frozen outcome report if all ticker series verified or explicitly partial
+        if: success() && hashFiles('output/direction/flow-features.json') != ''
+        timeout-minutes: 25
+        env:
+          BLUE_RESEARCH_CACHE_KEY: ${{ secrets.BLUE_RESEARCH_CACHE_KEY }}
+        run: node tools/turso/exact-flow-frozen-report.mjs
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('output/direction/public/exact-flow-report.json') != ''
+        with:
+          name: BLUE_FLOW_FROZEN_OUTCOME_REPORT
+          path: output/direction/public/exact-flow-report.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Remove plaintext research plan and flow features
         if: always()
-        run: rm -f output/direction/flow-plan.json
+        run: rm -f output/direction/flow-plan.json output/direction/flow-features.json output/direction/exact-flow.sealed.json.tmp

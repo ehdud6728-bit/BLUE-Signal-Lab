@@ -11,7 +11,7 @@ import unittest
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from blue_direction_flow import exact_series
+from blue_direction_flow import exact_series, features, prior_flow_features
 
 SOURCE="48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf"
 SCHEMA="BLUE_FLOW_EXACT_CHECKPOINT_V1"
@@ -48,12 +48,12 @@ def validate(state,scope):
         need((r["status"]=="COMPLETE")== (set(r["days"])==set(scope[c])) and (r["status"]=="UNAVAILABLE")== (not r["days"]),"CHECKPOINT_STATUS")
         for v in r["days"].values():
             need(set(v)==set(ACTORS) and all(type(x) is int and abs(x)<=2**53-1 for x in v.values()) and sum(v.values())==0,"CHECKPOINT_BALANCE")
-def collect(state,scope,calendar,stock,limit=LIMIT,wait=time.sleep,fetch=exact_series):
+def collect(state,scope,calendar,stock,limit=LIMIT,wait=time.sleep,fetch=exact_series,initial_streak=0,deadline=None,clock=time.monotonic,checkpoint=None):
     need(1<=limit<=LIMIT,"CHECKPOINT_LIMIT")
     pending=sorted(set(scope)-set(state["series"]),key=lambda c:(-len(scope[c]),c))
-    streak=0;attempted=0
+    streak=initial_streak;attempted=0
     for c in pending[:limit]:
-        if streak>=3:break
+        if streak>=3 or (deadline is not None and clock()>=deadline):break
         ds=scope[c];attempted+=1
         try:
             result=fetch(stock,c,ds[0],ds[-1],calendar)
@@ -67,8 +67,9 @@ def collect(state,scope,calendar,stock,limit=LIMIT,wait=time.sleep,fetch=exact_s
         except Exception:
             state["series"][c]={"status":"UNAVAILABLE","days":{}}
             streak+=1
+        if checkpoint and attempted%100==0:checkpoint(state)
         wait(.65)
-    return {"attempted_this_run":attempted,"stopped_provider_streak":streak>=3,"unattempted_codes":len(set(scope)-set(state["series"]))}
+    return {"attempted_this_run":attempted,"stopped_provider_streak":streak>=3,"unattempted_codes":len(set(scope)-set(state["series"])),"consecutive_unavailable":streak,"deadline_reached":deadline is not None and clock()>=deadline}
 def summarize(state,scope,p):
     series=state["series"];cal=p["calendar"];idx={d:i for i,d in enumerate(cal)}
     coverage={}
@@ -101,6 +102,41 @@ def unseal(env,k):
     with gzip.GzipFile(fileobj=io.BytesIO(z)) as f:b=f.read(MAX_BYTES+1)
     need(len(b)<=MAX_BYTES and sha(b)==env["digest"],"CHECKPOINT_DIGEST")
     return json.loads(b)
+def persist(state,k,output):
+    env=seal(state,k)
+    need(unseal(env,k)==state,"CHECKPOINT_ROUNDTRIP")
+    tmp=output+".tmp"
+    with open(tmp,"w",encoding="utf8") as f:
+        json.dump(env,f,separators=(",",":"))
+        f.flush();os.fsync(f.fileno())
+    os.replace(tmp,output)
+    return env["digest"]
+def collect_all(state,scope,calendar,stock,persist_batch,deadline,clock=time.monotonic,fetch=exact_series,wait=time.sleep):
+    need(0<len(scope)<=3775,"CHECKPOINT_SCOPE_LIMIT")
+    total=0;batch=0;streak=0;stalled=False;timed_out=False
+    for _ in range((len(scope)+LIMIT-1)//LIMIT):
+        if not set(scope)-set(state["series"]):break
+        if clock()>=deadline:timed_out=True;break
+        batch+=1
+        r=collect(state,scope,calendar,stock,limit=LIMIT,wait=wait,fetch=fetch,initial_streak=streak,deadline=deadline,clock=clock,checkpoint=persist_batch)
+        total+=r["attempted_this_run"];streak=r["consecutive_unavailable"]
+        digest=persist_batch(state)
+        print("BLUE_FLOW_BATCH",json.dumps({"batch":batch,"attempted":total,"remaining":r["unattempted_codes"],"checkpoint_digest":digest,"provider_stalled":r["stopped_provider_streak"]}),flush=True)
+        if r["stopped_provider_streak"]:stalled=True;break
+        if r["deadline_reached"]:timed_out=True;break
+        if r["attempted_this_run"]==0:break
+    return {"attempted_this_run":total,"batches":batch,"unattempted_codes":len(set(scope)-set(state["series"])),"stopped_provider_streak":stalled,"deadline_reached":timed_out}
+def feature_export(state,p,scope,output):
+    days={}
+    for c,r in state["series"].items():
+        for d,v in r["days"].items():days.setdefault(d,{})[c]=v
+    out={}
+    for e in p["events"]:
+        # Existing independent flow definitions only; no joint rules or new thresholds.
+        a=features(e,p["calendar"],days);b=prior_flow_features(e,p["calendar"],days)
+        merged={k:v for k,v in {**a,**b}.items() if "foreign_institution" not in k and ("foreign_total" in k or "institution" in k)}
+        out[e["day"]+"|"+e["code"]]=merged
+    with open(output,"x",encoding="utf8") as f:json.dump({"schema":"BLUE_DIRECTION_FLOW_FEATURES_V1","source_digest":SOURCE,"features":out,"proof":{"provider":"KRX_VIA_PYKRX_1.2.9","status":"EXACT_SERIES_FROZEN_COHORT_DESCRIPTIVE_ONLY","unit":"KRW","coverage":summarize(state,scope,p),"research_eligible":False,"limits":["NO_FULL_INDEPENDENT_PARITY","FROZEN_OUTCOME_PRICES_NOT_INDEPENDENTLY_VERIFIED","NO_NEW_STRATEGY"]}},f,allow_nan=False,separators=(",",":"))
 def run(plan_path,previous,output):
     from pykrx import stock
     from importlib.metadata import version
@@ -111,11 +147,17 @@ def run(plan_path,previous,output):
     else:state=fresh();prior_digest=None
     validate(state,scope)
     before=summarize(state,scope,p)
-    progress=collect(state,scope,p["calendar"],stock)
+    need(not Path(output).exists(),"CHECKPOINT_OUTPUT_EXISTS")
+    save=lambda s:persist(s,k,output)
+    save(state)
+    progress=collect_all(state,scope,p["calendar"],stock,save,time.monotonic()+120*60)
     validate(state,scope);after=summarize(state,scope,p)
-    env=seal(state,k)
-    with open(output,"x",encoding="utf8") as f:json.dump(env,f,separators=(",",":"))
-    print("BLUE_FLOW_EXACT_COVERAGE",json.dumps({"status":"PROVIDER_STALLED" if progress["stopped_provider_streak"] else "MORE_CODES" if progress["unattempted_codes"] else "ALL_CODES_ATTEMPTED","source_digest":SOURCE,"prior_checkpoint_digest":prior_digest,"checkpoint_digest":env["digest"],"scope_digest":sha(raw(scope)),"provider":"KRX_VIA_PYKRX_1.2.9","before":before,"after":after,"progress":progress,"writes":0,"research_eligible":False,"limits":["NO_ORIGINAL_RAW_CACHE","FRESH_EXACT_SERIES_REBUILD","NO_ZERO_IMPUTATION","NO_OUTCOME_RECALCULATION","NO_FULL_INDEPENDENT_PARITY"]}))
+    digest=save(state)
+    report_ready=not progress["unattempted_codes"] and not progress["stopped_provider_streak"] and not after["series_status"].get("UNAVAILABLE",0)
+    if report_ready:
+        feature_export(state,p,scope,str(Path(output).parent/"flow-features.json"))
+    print("BLUE_FLOW_REPORT_GATE",json.dumps({"ready":report_ready,"unattempted":progress["unattempted_codes"],"unavailable":after["series_status"].get("UNAVAILABLE",0),"partial":after["series_status"].get("PARTIAL",0),"missing_windows_remain_unknown":True}))
+    print("BLUE_FLOW_EXACT_COVERAGE",json.dumps({"status":"PROVIDER_STALLED" if progress["stopped_provider_streak"] else "TIME_BUDGET_REACHED" if progress["deadline_reached"] else "MORE_CODES" if progress["unattempted_codes"] else "ALL_CODES_ATTEMPTED","source_digest":SOURCE,"prior_checkpoint_digest":prior_digest,"checkpoint_digest":digest,"scope_digest":sha(raw(scope)),"provider":"KRX_VIA_PYKRX_1.2.9","before":before,"after":after,"progress":progress,"writes":0,"research_eligible":False,"limits":["NO_ORIGINAL_RAW_CACHE","FRESH_EXACT_SERIES_REBUILD","NO_ZERO_IMPUTATION","NO_NEW_OUTCOME_PRICE_CALCULATION","NO_FULL_INDEPENDENT_PARITY"]}))
 class Tests(unittest.TestCase):
     def fixture(self):
         cal=["2026-11-24","2026-11-25","2026-11-26"];cs=["000001","000002"]
@@ -136,6 +178,32 @@ class Tests(unittest.TestCase):
         p=self.fixture();scope=plan_scope(p,False);s=fresh()
         collect(s,scope,p["calendar"],None,1,lambda _:None,lambda *args:{"2026-11-26":dict(zip(ACTORS,[1,1,1,1]))})
         self.assertEqual(s["series"]["000001"],{"status":"UNAVAILABLE","days":{}})
+    def test_all_batches_and_stall(self):
+        from unittest.mock import patch
+        p=self.fixture();scope=plan_scope(p,False);s=fresh();saved=[];calls=[]
+        def fetch(stock,c,start,end,calendar):
+            calls.append(c);return {d:dict(zip(ACTORS,[3,-2,-1,0])) for d in calendar}
+        with patch(__name__+".LIMIT",1):
+            r=collect_all(s,scope,p["calendar"],None,lambda x:saved.append(len(x["series"])) or "fixture",10,clock=lambda:0,fetch=fetch,wait=lambda _:None)
+        self.assertEqual((r["batches"],r["unattempted_codes"],calls,saved),(2,0,["000001","000002"],[1,2]))
+        scope={str(i).zfill(6):p["calendar"] for i in range(5)};s=fresh()
+        with patch(__name__+".LIMIT",2):
+            r=collect_all(s,scope,p["calendar"],None,lambda x:"fixture",10,clock=lambda:0,fetch=lambda *a:{},wait=lambda _:None)
+        self.assertTrue(r["stopped_provider_streak"]);self.assertEqual(r["attempted_this_run"],3)
+    def test_feature_export_prior_and_unknown(self):
+        import tempfile
+        p=self.fixture();scope=plan_scope(p,False);s=fresh()
+        d=p["calendar"]
+        s["series"]["000001"]={"status":"COMPLETE","days":{t:dict(zip(ACTORS,[3,-2,-1,0])) for t in d}}
+        s["series"]["000001"]["days"][d[-1]]=dict(zip(ACTORS,[-9,10,-1,0]))
+        with tempfile.TemporaryDirectory() as folder:
+            path=str(Path(folder)/"features.json")
+            feature_export(s,p,scope,path)
+            x=read(path)["features"]
+        self.assertEqual(x[d[-1]+"|000001"]["prior_flow_foreign_total_1_direction"]["v"],"BUY")
+        self.assertEqual(x[d[-1]+"|000001"]["flow_foreign_total_1_direction"]["v"],"SELL")
+        self.assertEqual(x[d[-1]+"|000002"]["prior_flow_foreign_total_1_direction"]["v"],"UNKNOWN")
+        self.assertFalse(any("joint_buy" in k for k in x[d[-1]+"|000001"]))
     def test_envelope(self):
         k=bytes(32);s=fresh();env=seal(s,k)
         self.assertEqual(unseal(env,k),s)
