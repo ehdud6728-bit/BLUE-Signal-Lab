@@ -48,6 +48,13 @@ test('SQLite read-only archived receipt, exact anchor, audited signal and no fut
   assert.equal(r.reports.find(x=>x.role==='LEADER'&&x.pattern==='ENV20'&&x.h===20).stable15_pct,100);
   assert.equal(r.reports.find(x=>x.role==='FOLLOWER'&&x.pattern==='NO_TECH'&&x.h===20).hit15_pct,0);
   assert.deepEqual(r.missing_calendar_days,[calendar[22]]);
+  const extended=await study(readOnly,calendar,now,{long:true});
+  assert.equal(extended.writes,0);
+  assert.deepEqual(extended.reports,r.reports);
+  assert.equal(extended.long_research.coverage.aligned,2);
+  assert.equal(extended.long_research.coverage.aligned_history_known,0);
+  assert.equal(extended.long_research.reports.find(x=>x.cohort==='ALIGNED'&&x.role==='LEADER'&&x.group==='ALL'&&x.h===20).observed,1);
+  assert.equal(extended.long_research.reports.find(x=>x.cohort==='ALIGNED'&&x.role==='LEADER'&&x.group==='ALL'&&x.h===60).pending,1);
   // A receipt made one session later must not count the pre-recording spike.
   const later=calendar[1],laterAt=later+'T08:00:00Z',delayedRaw=JSON.stringify({...JSON.parse(raw),receipt_day:later,observed_at_utc:laterAt});
   db.prepare('UPDATE blue_rotation_observations_v1 SET receipt_day=?,source_observed_at=?,recorded_at=?,payload_json=?,payload_sha256=?').run(later,laterAt,laterAt,delayedRaw,createHash('sha256').update(delayedRaw).digest('hex'));
