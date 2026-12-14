@@ -12,6 +12,7 @@ import {recheck,recheckTests} from './down10-existing-signal-recheck.mjs';
 import {locationTests} from './reobserved-signal-price-location.mjs';
 import {envStudy,envTests} from './env20-lower-risk-stability.mjs';
 import {stopLineStudy,stopLineTests} from './stock-specific-stop-lines.mjs';
+import {storedCandidates,patternStopStudy,patternStopTests} from './pattern-stop-context.mjs';
 import {contextStudy,contextTests} from './stop-line-context-audit.mjs';
 
 const SOURCE='48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf';
@@ -206,7 +207,7 @@ async function recentInputs(){
  need(cal.length===50&&cal.every((d,i)=>!i||d>cal[i-1])&&cal.at(-1)==='2026-12-11'&&cal.includes('2026-10-12')&&pins.size===cal.length&&cal.every(d=>positive(pins.get(d)?.n)&&/^[a-f0-9]{64}$/.test(pins.get(d)?.sha256)),'RISK_RECENT_CALENDAR_PINS');
  return {proof:{provider:'AUTHENTICATED_PRIOR_FROZEN_CALENDAR_AND_EXTENSION',source:SOURCE,extension_report_sha256:LAG_REPORT_SHA,sessions:cal},cal,pins,b};
 }
-async function forward(recent=false,riskReward=false){
+async function forward(recent=false,riskReward=false,patternContext=false){
  const discovery=recent?EXTENSION_DAYS:DISCOVERY,cutoff=recent?'2026-12-11':CUTOFF,horizons=recent?[1,3,5]:[3,5],period=recent?'RECENT':'FORWARD';
  need(Date.now()>=Date.parse(cutoff+'T22:30:00+09:00'),'RISK_FORWARD_NOT_MATURE');
  const inputs=recent?await recentInputs():null;
@@ -214,7 +215,7 @@ async function forward(recent=false,riskReward=false){
  if(!recent)need(proof.provider==='XKRX_EXCHANGE_CALENDARS'&&Array.isArray(cal)&&cal[0]==='2026-10-12'&&cal.at(-1)===CUTOFF&&cal.every((d,i)=>!i||d>cal[i-1])&&DISCOVERY.every(d=>cal.includes(d))&&cal.indexOf(CUTOFF)-cal.indexOf(DISCOVERY.at(-1))===5,'RISK_FORWARD_CALENDAR');
  const db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});
  const select=async(sql,args)=>{need(/^SELECT\b/i.test(sql),'RISK_SELECT_ONLY');return (await db.execute({sql,args})).rows};
- const all=new Map(),coverage=[],events=[];
+ const all=new Map(),coverage=[],events=[],storedLines=new Map();
  try{
   for(const d of cal.filter(d=>!recent||d>='2026-10-12')){
    const a=await select('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day=?',[d]);
@@ -242,6 +243,7 @@ async function forward(recent=false,riskReward=false){
      const record=JSON.parse(row.record_json),base=at(d,row.code),names=String(row.signal_names).split(',');
      need(base&&base.close===Number(row.close_price)&&record.trade_day===d&&record.code===row.code&&record.close_price===base.close&&record.signal_names===row.signal_names&&record.run_id==='blue_market_'+d.replaceAll('-','')&&record.extras?.history_scope===GLOBAL&&record.chart?.version==='R10_CHART_V1'&&record.chart?.asof===d&&record.chart?.bars?.at(-1)?.c===base.close&&names.length>0&&names.length<=30&&names.every(s=>/^[A-Z0-9_]{2,60}$/.test(s))&&names.join(',')===[...new Set(names)].sort().join(','),'RISK_SIGNAL_RECORD');
      signals+=names.length;
+     if(patternContext)storedLines.set(d+'|'+row.code,storedCandidates(record,names,base.close));
      const e={day:d,code:row.code,market:base.market,base,period,signalNames:names,features:forwardFeatures(record,base,cal,at),results:{}};
      for(const h of horizons)e.results[h]=makeResult(e,cal,at,h);
      events.push(e);
@@ -272,7 +274,8 @@ async function forward(recent=false,riskReward=false){
      const namesOff=x=>({...x,name:null}),examplesOff=x=>x.map(y=>({...y,case:namesOff(y.case)}));
      need(JSON.stringify(replay.methods)===JSON.stringify(oldStop.methods)&&JSON.stringify(replay.rows)===JSON.stringify(oldStop.rows)&&JSON.stringify(replay.repeat_detail.map(namesOff))===JSON.stringify(oldStop.repeat_detail.map(namesOff))&&JSON.stringify(examplesOff(replay.examples))===JSON.stringify(examplesOff(oldStop.examples)),'STOP_CONTEXT_PRIOR_PARITY');
      need(h5&&h5.a.length===6638&&h5.r.length===154,'STOP_CONTEXT_H5_CAPTURE');
-     study={...contextStudy(h5.a,h5.r,cal,at),name_coverage:{repeat_n:h5.r.length,repeat_named:h5.r.filter(x=>typeof x.name==='string'&&x.name.trim()).length,all_n:h5.a.length,all_named:h5.a.filter(x=>typeof x.name==='string'&&x.name.trim()).length}};
+     if(patternContext){need(storedLines.size===events.length,'PATTERN_STOP_STORED_LEDGER');study=patternStopStudy(h5.a,cal,at,storedLines);}
+     else study={...contextStudy(h5.a,h5.r,cal,at),name_coverage:{repeat_n:h5.r.length,repeat_named:h5.r.filter(x=>typeof x.name==='string'&&x.name.trim()).length,all_n:h5.a.length,all_named:h5.a.filter(x=>typeof x.name==='string'&&x.name.trim()).length}};
     }else study=riskReward==='stop_lines'?stopLineStudy(original.map(x=>x.event),events,study,cal,at):envStudy(original.map(x=>x.event),events,study,cal,at);
    }
    return {...study,events:b.events.length+events.length,source:SOURCE,cutoff,coverage,signal_proof:signalProof,calendar_proof:proof,frozen_path_checks:checks,rows:study.rows};
@@ -324,13 +327,14 @@ function test(){
  console.log('BLUE_ENV20_RISK_STABILITY_TESTS',envTests());
  console.log('BLUE_STOCK_STOP_LINE_TESTS',stopLineTests());
  console.log('BLUE_STOP_CONTEXT_TESTS',contextTests());
+ console.log('BLUE_PATTERN_STOP_TESTS',patternStopTests());
 }
 async function main(){
  const mode=process.argv.find(x=>x.startsWith('--mode='))?.slice(7);
- need(['retrospective','extended','recent','forward','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context'].includes(mode),'RISK_MODE');
- const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(['recent','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context'].includes(mode),mode==='stop_context'?'stop_context':mode==='stop_lines'?'stop_lines':mode==='env_stability'?'env_stability':mode==='signal_location'?'location':mode==='signal_recheck'?'recheck':mode==='risk_reward');
+ need(['retrospective','extended','recent','forward','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context','pattern_stop_context'].includes(mode),'RISK_MODE');
+ const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(['recent','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context','pattern_stop_context'].includes(mode),['stop_context','pattern_stop_context'].includes(mode)?'stop_context':mode==='stop_lines'?'stop_lines':mode==='env_stability'?'env_stability':mode==='signal_location'?'location':mode==='signal_recheck'?'recheck':mode==='risk_reward',mode==='pattern_stop_context');
  const out={schema:'BLUE_FIXED_DOWNSIDE_V1',mode,rules:RULES,...r,writes:0,research_eligible:false,limits:['Extended mode reuses the original frozen 3775 discovery events and unchanged feature values, extends only outcome paths to Dec 11, authenticates exact prior EOD hashes and reproduces original paths. Not independent OOS. First-stock sensitivity selects earliest date before checking outcome maturity; periods overlap, no trade portfolio simulation.','Four previously examined bins only. No joint rule, ranking, threshold tuning or operational filtering. Unknown retained but not safe.','Forward dates fixed before reading new observations; current audit does not independently establish original observation timestamp, vendor adjustment, official exchange calendar, corporate actions or execution costs. Missing full day blocks report.','T+1 open through H-th close; 0.3pp sensitivity illustrative, no execution or actual fees. 15% and -10% targets may overlap.','Same day/market matching not causal; repeated stocks/overlapping paths and multiple testing, subgroup rows overlap. No independent long-period confirmation.','Observation gate proposed in advance: >=30 unique stocks each known group, >=3 excluded dates, matched weight >=30, >=90% mature, <=10% unknown, >=1pp downside reduction, >=85% upside retention, both mean and median improve and matched downside difference positive. Passing only permits consideration of further independent validation, never production promotion.']};
- await mkdir('output/risk/public',{recursive:true});if(mode==='stop_lines'){delete out.rules;out.limits=r.limits_stop;}if(mode==='stop_context'){delete out.rules;out.limits=r.limits_context;}
+ await mkdir('output/risk/public',{recursive:true});if(mode==='stop_lines'){delete out.rules;out.limits=r.limits_stop;}if(['stop_context','pattern_stop_context'].includes(mode)){delete out.rules;out.limits=r.limits_context;}
  const raw=JSON.stringify(out);await writeFile('output/risk/public/report.json',raw,{flag:'wx'});
  console.log('BLUE_FIXED_DOWNSIDE',JSON.stringify({mode,status:r.status,events:r.events,parity_checks:r.parity_checks??null,rows:r.rows.length,report_sha256:sha(raw),writes:0,research_eligible:false}));
 }
