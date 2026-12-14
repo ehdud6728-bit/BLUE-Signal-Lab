@@ -1,4 +1,6 @@
 /** Verified search-day trend filters. Operate on D1 extras BEFORE result paging. */
+import {indicatorStateClauses} from './indicator-state-sql.ts';
+const indicatorClauses=indicatorStateClauses('extras_json');
 export const TECHNICAL_KEYS=['inverse','ma50','ma60','ma112','ma224'] as const;
 export type TechnicalKey=typeof TECHNICAL_KEYS[number];
 const safeJson="(CASE WHEN json_valid(extras_json) THEN extras_json ELSE '{}' END)";
@@ -14,7 +16,8 @@ const validNum=(name:string)=>{
  return `(${numeric(name)}>0 AND (${kind} IN ('integer','real') OR `+
    `(${kind}='text' AND ${value} GLOB '*[0-9]*' AND ${value} NOT GLOB '*[^0-9.eE+-]*')))`;
 };
-const clauses:Record<TechnicalKey,string>={
+const clauses:Record<string,string>={
+ ...indicatorClauses,
  inverse:`(${validNum('ma20')} AND ${validNum('ma40')} AND ${validNum('ma60')} AND ${numeric('ma20')}<${numeric('ma40')} AND ${numeric('ma40')}<${numeric('ma60')})`,
  ma50:`LOWER(CAST(json_extract(${safeJson},'$.ma50_cross') AS TEXT)) IN ('true','1')`,
  ma60:`LOWER(CAST(json_extract(${safeJson},'$.ma60_cross') AS TEXT)) IN ('true','1')`,
@@ -24,8 +27,8 @@ const clauses:Record<TechnicalKey,string>={
 
 export function technicalFilterWhere(raw:string,logic:string):string|null{
  const names=raw?raw.split(',').map(x=>x.trim()):[];
- if(!['any','all'].includes(logic)||names.length>TECHNICAL_KEYS.length||
-    new Set(names).size!==names.length||names.some(x=>!TECHNICAL_KEYS.includes(x as TechnicalKey)))return null;
+ if(!['any','all'].includes(logic)||names.length>Object.keys(clauses).length||
+    new Set(names).size!==names.length||names.some(x=>!Object.prototype.hasOwnProperty.call(clauses,x)))return null;
  if(!names.length)return '';
  return '('+names.map(x=>clauses[x as TechnicalKey]).join(logic==='all'?' AND ':' OR ')+')';
 }
