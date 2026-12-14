@@ -1,6 +1,12 @@
 name: BLUE G157 Rotation AI Pattern Research (read only)
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'long: actual archive D20/40/60; original: existing G157'
+        type: choice
+        options: [long, original]
+        default: long
   pull_request:
     paths:
       - 'collector/src/rotation-pattern-research*'
@@ -19,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
-      - run: node --test collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs
+      - run: node --test collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs collector/src/rotation-pattern-research-long.test.mjs
       - uses: actions/setup-python@v5
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         with:
@@ -41,4 +47,17 @@ jobs:
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-        run: node collector/src/rotation-pattern-research.mjs /tmp/g157-calendar.json
+          LONG_REPORT_PATH: /tmp/g157-long-report.json
+        run: |
+          if [ "${{ inputs.mode }}" = "long" ]; then
+            node collector/src/rotation-pattern-research.mjs /tmp/g157-calendar.json --long
+          else
+            node collector/src/rotation-pattern-research.mjs /tmp/g157-calendar.json
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'long'
+        with:
+          name: BLUE_ROTATION_ACTUAL_LONG_RESEARCH
+          path: /tmp/g157-long-report.json
+          if-no-files-found: error
