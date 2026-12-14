@@ -11,6 +11,7 @@ import { handleBasketAi } from './basket';
 import {basketWatch} from './performance';
 import {comparePrices} from './price-compare';
 import {requestSearchQuotes} from './search-quote-priority';
+import {parseResultPatterns} from '../../web/src/result-pattern-filter';
 import {technicalFilterWhere} from './technical-filters';
 import {validChartCode} from './chart-query';
 import {lookupSymbolAnalysis,lookupSymbolDirectory,validAnalysisCode} from './symbol-analysis';
@@ -649,6 +650,9 @@ export default {
               LIKE ? ESCAPE '\\')`);
           args.push('%'+escaped+'%','%'+escaped+'%');
         }
+        const resultPatterns=parseResultPatterns(u.searchParams.get('result_signals')||'');
+        if(resultPatterns===null||u.searchParams.getAll('result_signals').length>1)return respond({error:'INVALID_RESULT_SIGNALS'},400);
+        if(resultPatterns.length){filters.push('('+resultPatterns.map(()=>"instr(','||signal_names||',',?)>0").join(' OR ')+')');args.push(...resultPatterns.map(k=>','+k+','));}
         const tags = normalizedSignals(u.searchParams.get('signals'));
         if (tags.some(tag => !ALLOWED.has(tag))) return respond({error:'Unsupported signal'},400);
         const logic = u.searchParams.get('logic') || 'any';
@@ -805,7 +809,7 @@ export default {
           return { ...record, name:extras.name || extras.Name || null,
             signals:String(x.signal_names || '').split(',').filter(Boolean), extras };
         });
-        return respond({mode,start,end,q:nameQuery,sort:order,total:total?.n || 0,page,limit,items,
+        return respond({mode,start,end,result_signals:resultPatterns.join(','),q:nameQuery,sort:order,total:total?.n || 0,page,limit,items,
           daily_counts:counts.results,data_status:counts.results.length ? 'AVAILABLE' : 'NOT_IMPORTED',
           note:'Missing source days are never silently replaced by another trading day.'});
       }
