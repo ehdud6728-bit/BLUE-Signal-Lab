@@ -1,3 +1,4 @@
+import {indicatorSpec,indicatorStateMatches,stateNumber} from './indicator-state-filters.ts';
 import {blueStateMatches,type BlueStateMode} from './blue-state-filter.ts';
 import {g80MatchingBars} from './g80-mini-overlay.ts';
 import {rotationMatches,type RotationFilter,type RotationSnapshot} from './rotation-search.ts';
@@ -37,6 +38,11 @@ function gc(r:UnionRow,i:IndicatorRow|undefined,key:string):Tri{
  const def=GC[key];return def?indicatorFlag(r,i,def[0],def.slice(1),45):null;
 }
 function trend(r:UnionRow,i:IndicatorRow|undefined,k:string):Tri{
+ const spec=indicatorSpec(k);
+ if(spec){
+  if(i){for(const rule of spec.rules){for(const field of [rule.field,...(typeof rule.rhs==='string'?[rule.rhs]:[])]){const a=stateNumber(i.values[field],rule.min,rule.max),b=stateNumber(r.extras[field],rule.min,rule.max);if(a!==null&&b!==null&&Math.abs(a-b)>1e-8)return null;}}}
+  return indicatorStateMatches(k,i?i.values:r.extras);
+ }
  if(k==='inverse'){
   const v=['ma20','ma40','ma60'].map(f=>number(i?i.values[f]:r.extras[f]));
   return v.every(x=>x!==null&&x>0)?v[0]!<v[1]!&&v[1]!<v[2]!:null;
