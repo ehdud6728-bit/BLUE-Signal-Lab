@@ -1,7 +1,7 @@
 /** G157 RESEARCH_ONLY: immutable recorded rotation receipts, no writes. */
 import {createClient} from '@libsql/client';
 import {decodeSnapshot} from './rotation-outcomes.mjs';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {asofStructure,longOutcome,summarizeLong,LONG_H,HISTORY} from './rotation-pattern-research-long.mjs';
 const ok=(v,c)=>{if(!v)throw Error(c)};
@@ -216,6 +216,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   ok(process.env.TURSO_DATABASE_URL&&process.env.TURSO_AUTH_TOKEN,'DB_MISSING');
   db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});
   const r=await study(db,JSON.parse(await readFile(process.argv[2],'utf8')),new Date(),{long:process.argv.includes('--long')});
+  if(process.argv.includes('--long')&&process.env.LONG_REPORT_PATH)await writeFile(process.env.LONG_REPORT_PATH,JSON.stringify(r,null,2));
   console.log('G157_ROTATION_PATTERN_RESEARCH',JSON.stringify(r));
  }catch(e){console.error('G157_RESEARCH_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1;}
  finally{db?.close();}
