@@ -41,6 +41,7 @@ import {requestSearchPriority} from './search-priority';
 import {comparisonKey,fetchCompared,fetchComparedTursoFirst,fetchComparedTursoOnly,
   refreshKisQuoteToTurso,type PriceCompare} from './price-compare';
 import {missingKisSearchQuotes} from './auto-kis-search';
+import {RESULT_PATTERN_GROUPS,resultPatternMatches} from './result-pattern-filter';
 import {discoveryTechnicalBadges} from './discovery-technical';
 import {researchCardClasses,validatedResearchSignal} from './research-gold-highlight';
 import './r1595-group-price.css';
@@ -175,6 +176,8 @@ function App(){
   const [end,setEnd]=useState(todayKST());
   const [latest,setLatest]=useState<string|null>(null);
   const [signals,setSignals]=useState<string[]>(tags);
+  const [resultPatterns,setResultPatterns]=useState<string[]>([]);
+  const resultPatternsRef=useRef<string[]>([]);
   const [logic,setLogic]=useState('any');
   const [rows,setRows]=useState<Signal[]>([]);
   const [unionVisible,setUnionVisible]=useState<Signal[]>([]);
@@ -583,6 +586,7 @@ function App(){
   }
   async function search(p=1,scroll=true,selectedGc:GcKey[]=gcFields,selectedGcLogic:'any'|'all'=gcLogic,requestedDay?:string,patternOverride?:{enabled?:boolean;threshold?:number|null;minSamples?:number;amountEok?:number},selectedTech:TechKey[]=techFields,selectedTechLogic:'any'|'all'=techLogic,queryOverride?:{q?:string;sort?:ResultSort;aiOnly?:boolean},readOnlyAfterReady=false){
     const selectedDay=requestedDay||date;
+    const selectedResultPatterns=[...resultPatternsRef.current];
     const confirmedReadOnly=readOnlyAfterReady||((!!requestedDay||mode==='single')&&tursoReadyDays.current.has(selectedDay));
     if(searchKindRef.current!=='technical')return;
     const todaySearch=storageMode==='turso'&&searchSource==='patterns'&&(requestedDay||date)===todayKST()&&(!!requestedDay||mode==='single');
@@ -637,6 +641,7 @@ function App(){
       u.searchParams.set('mode',queryMode);
       if(queryMode==='single')u.searchParams.set('date',queryDate);
       else {u.searchParams.set('start',start);u.searchParams.set('end',end);}
+      if(selectedResultPatterns.length)u.searchParams.set('result_signals',selectedResultPatterns.join(','));
       u.searchParams.set('signals',signals.join(','));u.searchParams.set('logic',logic);u.searchParams.set('page',String(p));
       if(queryName)u.searchParams.set('q',queryName);
       u.searchParams.set('sort',querySort);
@@ -658,7 +663,7 @@ function App(){
       // the latest confirmed research date. Never feed it into EOD effects.
       if(todaySearch&&!confirmedReadOnly){
         const provisionalUrl=new URL(API+'/api/research/provisional-patterns');
-        for(const k of ['date','q','signals','logic','gc','gc_logic','tech','tech_logic','min_amount_eok','page']){
+        for(const k of ['date','q','signals','logic','gc','gc_logic','tech','tech_logic','min_amount_eok','page','result_signals']){
           const value=u.searchParams.get(k);if(value!==null)provisionalUrl.searchParams.set(k,value);
         }
         const liveSort=querySort==='amount_surge'||querySort==='amount_decline'||querySort==='recommended'?querySort:'recent';
@@ -677,6 +682,7 @@ function App(){
           !['KIS_PROVISIONAL_PATTERNS','NOT_PUBLISHED','VERIFIED_EOD_AVAILABLE'].includes(live.data_status))
           throw Error('당일 잠정 패턴 응답 검증 실패');
         if(live.data_status==='KIS_PROVISIONAL_PATTERNS'){
+          if(selectedResultPatterns.length&&((live as ProvisionalSnapshot&{result_signals?:string}).result_signals!==selectedResultPatterns.join(',')||live.items.some(r=>!resultPatternMatches(r.signals,selectedResultPatterns))))throw Error('검색식 필터 API 응답 불일치 · 재배포 후 확인해 주세요.');
           if(selectedResearchTip||selectedWatermelon)throw Error('연구 중 패턴 필터는 확정 일봉 전용입니다. 장중 잠정 검색은 필터를 해제해 주세요.');
           setAppliedResearchTip(false);setAppliedWatermelon(false);
           // Reuse the normal search-card data model, without confirmed outcomes.
@@ -745,6 +751,7 @@ function App(){
       if(d.q!==queryName||d.sort!==querySort)
         throw new Error('전체페이지 종목명 검색·정렬용 API Worker가 아직 배포되지 않았습니다. API 배포 후 다시 검색해 주세요.');
       if(serial!==searchVersion.current)return;
+      if(selectedResultPatterns.length&&(d.result_signals!==selectedResultPatterns.join(',')||!Array.isArray(d.items)||d.items.some((r:Signal)=>!Array.isArray(r.signals)||!resultPatternMatches(r.signals,selectedResultPatterns))))throw Error('검색식 필터 API 응답 불일치 · 재배포 후 확인해 주세요.');
       if(!responseMatchesSearchScope(d,dateScope))throw Error('검색 날짜와 응답 거래일이 일치하지 않습니다. 다른 날짜의 결과를 표시하지 않습니다.');
       // No imported daily candles is NOT a genuine zero-signal scan.
       if(fastPage&&d.storage==='TURSO'&&d.basic!==true)throw Error('빠른 검색 API 배포가 필요합니다.');
@@ -793,7 +800,7 @@ function App(){
             const response=await fetch(evidenceUrl.toString(),{credentials:'include',cache:'no-store',signal:ctrl.signal});
             if(!response.ok)throw Error('EVIDENCE_HTTP_'+response.status);
             const e=await response.json();
-            if((selectedWatermelon&&e.watermelon!==selectedBlueMode)||e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
+            if((selectedResultPatterns.length&&(e.result_signals!==selectedResultPatterns.join(',')||!Array.isArray(e.items)||e.items.some((r:Signal)=>!Array.isArray(r.signals)||!resultPatternMatches(r.signals,selectedResultPatterns))))||(selectedWatermelon&&e.watermelon!==selectedBlueMode)||e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
             if(ctrl.signal.aborted||serial!==searchVersion.current)return;
             if(selectedRotation&&(e.rotation_filter!==selectedRotation.filter||e.rotation_meta?.status!=='READY'||e.rotation_meta?.observed_at_utc!==selectedRotation.at||e.rotation_meta?.day!==selectedRotation.day))throw Error('ROTATION_EVIDENCE_CHANGED');
             setRows(previous=>basis(previous)===key?e.items:previous);
@@ -1237,8 +1244,14 @@ function App(){
               </div>):union?null:<div className="mobile-empty"><Search size={30}/><strong>{appliedNameQuery?'전체 검색 결과에서 일치하는 종목이 없습니다.':total===0?'해당 조건의 종목이 없습니다.':'검색 조건을 선택해 주세요.'}</strong><p>{onlyPattern?'토마토 조건은 10거래일 패턴·최소 표본 수에 더해 선택한 골든크로스와 거래대금 조건도 모두 충족해야 합니다. GC 전체 종목 및 거래대금 전체로 비교해 보세요.':gcFields.length?'선택한 골든크로스 조건을 만족하는 종목이 없습니다.':'과거 거래일을 선택한 다음 검색 버튼을 누르세요.'}</p><button onClick={()=>nav('search')}>검색 조건 열기</button></div>}
           </div>
   </>;
+  const changeResultPatterns=(next:string[])=>{resultPatternsRef.current=next;setResultPatterns(next);if(!independentMode&&total!==null)void search(1,false);};
   const renderCommonFilters=()=>(
-          <div className="gc-filter-panel r15102-unified-filter" aria-label="골든크로스 및 다중 조건 과거 패턴 필터">
+          <div className="gc-filter-panel r15102-unified-filter" aria-label="검색식, 골든크로스 및 다중 조건 과거 패턴 필터">
+              <details className="g139-filter-group" open><summary>검색식별 필터 <span>{resultPatterns.length?resultPatterns.length+'개 적용':'전체'}</span></summary><div className="g139-filter-body"><small>기존 검색 결과 전체에서 선택한 검색식만 표시 · 복수 선택 OR</small>
+                <div className="gc-quick-actions"><button type="button" className={!resultPatterns.length?'active':''} disabled={busy} aria-pressed={!resultPatterns.length} onClick={()=>changeResultPatterns([])}>전체 검색식</button></div>
+                {RESULT_PATTERN_GROUPS.map(group=><div key={group.label}><strong>{group.label}</strong><div className="gc-filter-options">{group.items.map(item=><label key={item.key} className={'gc-filter-chip '+(resultPatterns.includes(item.key)?'selected':'')}><input type="checkbox" checked={resultPatterns.includes(item.key)} disabled={busy} onChange={()=>changeResultPatterns(resultPatterns.includes(item.key)?resultPatterns.filter(k=>k!==item.key):[...resultPatterns,item.key])}/>{item.label}</label>)}</div></div>)}
+                <small>다른 검색 조건은 유지됩니다. 통합 검색에서는 해당 BB·ENV 신호가 실제 기록된 종목만 포함합니다. 최초 검색에서 제외한 검색식의 후보가 새로 추가되지는 않습니다.</small>
+              </div></details>
               <details className="g139-filter-group"><summary>골든크로스 <span>{gcFields.length?gcFields.length+'개 적용':'전체'}</span></summary><div className="g139-filter-body"><small>검색 전체 결과 · 당일 발생</small>
               <div className="gc-quick-actions">
                 <button type="button" className={!gcFields.length?'active':''} disabled={busy} onClick={()=>changeGc([])}>전체 종목</button>
@@ -1486,7 +1499,7 @@ function App(){
           <div className="result-heading"><h2><BarChart3 size={18}/> {multiSearch?'통합':SEARCH_LABELS[searchKind]} 검색</h2><span className="eod-pill">EOD</span></div>
           <p className="r1599-active-filters">{date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 복수 선택 시 각 검색의 전체 결과를 OR로 결합하고 종목코드 중복을 제거합니다. 공통 필터는 중복 제거 후 전체 결과에 적용합니다. 미판정과 불충족은 구분하며 AI 추천은 단일 기술 검색에서 사용합니다.</p></details>
-          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,date,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta} onExcludeW03={()=>chooseSearchKinds(searchKinds.length>1?searchKinds.filter(k=>k!=='w03'):['technical'])}/>}
+          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,date,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{resultPatterns,gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta} onExcludeW03={()=>chooseSearchKinds(searchKinds.length>1?searchKinds.filter(k=>k!=='w03'):['technical'])}/>}
 
         </section>:<>
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
