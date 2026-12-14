@@ -17,7 +17,7 @@ function levels(e,cal,at){
  const a20=history(e,cal,at,i,20),a10=history(e,cal,at,i,10),a5=history(e,cal,at,i,5),a15=history(e,cal,at,i,15);
  const out=Object.fromEntries(METHODS.map(k=>[k,null]));
  out.SIGNAL_LOW={price:b.low,source_day:e.day};
- if(e.known_low!==undefined)out.REPEAT_KNOWN_LOW={price:e.known_low,source_day:e.day,source:'minimum from first down10 day through reobservation close'};
+ if(e.known_low!==undefined){const j=cal.indexOf(e.down_day);need(j>=0&&j<=i,'STOP_LINE_REPEAT_LOW_DAY');const a=history(e,cal,at,i,i-j+1);need(a&&Math.min(...a.map(b=>b.low))===e.known_low,'STOP_LINE_REPEAT_LOW_PARITY');out.REPEAT_KNOWN_LOW={price:e.known_low,source_day:a.filter(b=>b.low===e.known_low).at(-1).day,confirmed_day:e.day,source:'minimum from first down10 day through reobservation close'};}
  const bull=a10?.filter(x=>x.close>x.open).sort((x,y)=>y.amount-x.amount||y.day.localeCompare(x.day))[0];
  if(bull){for(const [k,v] of [['LOW',bull.low],['OPEN',bull.open],['BODY_MID',(bull.open+bull.close)/2]])out['AMOUNT_BULL10_'+k]={price:v,source_day:bull.day,amount:bull.amount}}
  for(const [n,a] of [[5,a5],[10,a10],[20,a20]])if(a)out['MA'+n]={price:mean(a.map(x=>x.close)),source_day:e.day};
@@ -50,7 +50,7 @@ function exit(path,stop,target,order='STOP_FIRST'){
 function caseRow(e,h,cal,at){
  const l=levels(e,cal,at),p=riskPath(e.day,e.code,e.market,cal,at,h),old=e.results[h];
  need(old&&old.complete===!!p.path,'STOP_LINE_MATURITY');
- if(!p.path){need(old.reason===p.reason,'STOP_LINE_REASON');return {code:e.code,day:e.day,market:e.market,signals:e.signalNames,anchor:e.anchor??e.day,period:e.period,reason:p.reason,levels:l.levels}}
+ if(!p.path){need(old.reason===p.reason,'STOP_LINE_REASON');return {code:e.code,name:at(e.day,e.code)?.name??null,day:e.day,market:e.market,signals:e.signalNames,anchor:e.anchor??e.day,period:e.period,reason:p.reason,levels:l.levels}}
  need(close(p.close,old.return_pct)&&close(p.max,old.max_pct??old.mfe)&&close(p.min,old.min_pct??old.mae)&&(p.hit15!==null)===old.hit15&&(p.down10!==null)===old.down10,'STOP_LINE_BASELINE');
  if(e.entry!==undefined)need(p.entry===e.entry,'STOP_LINE_ENTRY');
  const entry=p.entry,stop5=simulate(p.path,fixed),rr5=simulate(p.path,fixed2);
@@ -65,7 +65,7 @@ function caseRow(e,h,cal,at){
   const time=exit(p.path,a.price,null),r2=exit(p.path,a.price,target),r2alt=exit(p.path,a.price,target,'TARGET_FIRST');
   lines[k]={...a,state:'OK',risk_pct:100*risk/entry,planned_resistance_R:resistance?(resistance.price-entry)/risk:null,target2:target,time,r2,r2alt,stop_then15:time.reason.startsWith('STOP')&&p.hit15!==null&&p.hit15>time.day,stop_then15_same_day:time.reason.startsWith('STOP')&&p.hit15===time.day};
  }
- return {code:e.code,day:e.day,anchor:e.anchor??e.day,market:e.market,signals:e.signalNames,period:e.period,entry,signal_close:l.signal_close,hold:p.close,mfe:p.max,mae:p.min,hit15:p.hit15,stop5:stop5.return_pct,rr5:rr5.return_pct,resistance,lines,path:p.path.map(b=>({day:b.day,open:b.open,high:b.high,low:b.low,close:b.close}))};
+ return {code:e.code,name:at(e.day,e.code)?.name??null,day:e.day,anchor:e.anchor??e.day,market:e.market,signals:e.signalNames,period:e.period,entry,signal_close:l.signal_close,hold:p.close,mfe:p.max,mae:p.min,hit15:p.hit15,stop5:stop5.return_pct,rr5:rr5.return_pct,resistance,lines,path:p.path.map(b=>({day:b.day,open:b.open,high:b.high,low:b.low,close:b.close}))};
 }
 function perf(a){
  const win=a.filter(v=>v>0),loss=a.filter(v=>v<0),g=win.reduce((s,v)=>s+v,0),l=-loss.reduce((s,v)=>s+v,0);
@@ -94,9 +94,9 @@ function summarize(name,a){
 export function stopLineStudy(original,recent,location,cal,at){
  const all=[...original,...recent],key=x=>x.day+'|'+x.code;
  need(all.length===6638&&new Set(all.map(key)).size===all.length,'STOP_LINE_LEDGER');
- const rep=location.pattern_observations.filter(x=>x.pattern===ENV).map(x=>({day:x.signal_day,code:x.code,market:x.market,anchor:x.discovery,period:x.discovery<'2026-11-30'?'ORIGINAL':'RECENT',entry:x.entry,known_low:x.prior_low,signalNames:x.names,results:x.results}));
+ const rep=location.pattern_observations.filter(x=>x.pattern===ENV).map(x=>({day:x.signal_day,code:x.code,market:x.market,anchor:x.discovery,period:x.discovery<'2026-11-30'?'ORIGINAL':'RECENT',entry:x.entry,known_low:x.prior_low,down_day:x.down_day,signalNames:x.names,results:x.results}));
  need(rep.length===154,'STOP_LINE_REPEAT');
- const rows=[],detail=[];
+ const rows=[],detail=[],examples=[];
  for(const h of [3,5]){
   const a=all.map(e=>caseRow(e,h,cal,at)),r=rep.map(e=>caseRow(e,h,cal,at));
   if(h===5)need(r.filter(x=>!x.reason).length===152&&close(mean(r.filter(x=>!x.reason).map(x=>x.hold-.3)),9.45647789616126),'STOP_LINE_REPEAT_PARITY');
@@ -104,9 +104,21 @@ export function stopLineStudy(original,recent,location,cal,at){
   const env=a.filter(x=>x.signals.includes(ENV)),names=[...new Set(a.flatMap(x=>x.signals))].sort();
   const groups=[['ALL',a],['ALL_ORIGINAL',a.filter(x=>x.day<'2026-11-30')],['ALL_RECENT',a.filter(x=>x.day>='2026-11-30')],['ENV20_REPEAT',r],['ENV20_REPEAT_UNIQUE',u],['ENV20_REPEAT_RECENT',r.filter(x=>x.period==='RECENT')],['ENV20_ORIGINAL',env.filter(x=>x.day<'2026-11-30')],['ENV20_RECENT',env.filter(x=>x.day>='2026-11-30')],...names.map(n=>['SIGNAL:'+n,a.filter(x=>x.signals.includes(n))])];
   rows.push({horizon:h,groups:groups.map(([n,g])=>summarize(n,g))});
-  if(h===5)detail.push(...r);
+  if(h===5){
+   detail.push(...r);
+   for(const [group,g] of [['ENV20_REPEAT',r],['ALL',a]]){
+    for(const k of METHODS){
+     const ok=g.filter(x=>!x.reason&&x.lines[k].state==='OK');
+     for(const [outcome,q] of [['POSITIVE',ok.filter(x=>x.lines[k].time.ret>.3)],['NON_POSITIVE',ok.filter(x=>x.lines[k].time.ret<=.3)]]){
+      if(!q.length)continue;
+      const t=median(q.map(x=>x.lines[k].risk_pct)),x=[...q].sort((x,y)=>Math.abs(x.lines[k].risk_pct-t)-Math.abs(y.lines[k].risk_pct-t)||x.day.localeCompare(y.day)||x.code.localeCompare(y.code))[0];
+      examples.push({group,method:k,outcome,group_n:q.length,case:x});
+     }
+    }
+   }
+  }
  }
- return {status:'STOCK_SPECIFIC_STOP_LINES_RESEARCH_ONLY',primary:'H5 ENV20 repeat and all ENV20 observations; paired stop-only vs fixed5 and HOLD; 2R sensitivity, no optimized winner',methods:METHODS,rows,repeat_detail:detail,limits_stop:['User explicitly resumed stop-line research, not automatic re-entry. No old combined stop/re-entry strategy executed, no new scanner, ranking or trading. Fixed prior levels from signal close, no future pivot confirmation; 20-day window missing => UNKNOWN.','Raw signal low, strict 2-left/2-right latest confirmed pivot, straight support through latest two confirmed rising pivots (simple research proxy, not previous trendline algorithm), reobservation known low, largest traded-amount bullish candle in last 10 sessions (research proxy, not supplied strategy), raw MA5/10/20, ENV20 lower = SMA20 x0.8, ATR14 simple TR x2.5. No buffers optimized; theoretical fractional price, no KRX tick rounding.','Stop at or above signal close or next open is invalid; compare all mature cases and same valid samples. Cash invalid zero is illustrative, not portfolio return. Target2 = 2 times actual initial risk. Next-open entry and gap stop at open; same day stop first, target-first sensitivity, target gap at target. No intraday execution proof.','Nearest confirmed swing high above entry within prior 20 bars is a resistance proxy, not proven target, missing when none. Realized payoff and net R separate; extreme tiny risk can inflate R.','Historical original/recent split is not blind OOS, repeated events, date dependence and partial maturity. Separate same-date weights, Nov6 exclusion, repeat dedup. No independent data vendor, corporate action or real execution validation.']};
+ return {status:'STOCK_SPECIFIC_STOP_LINES_RESEARCH_ONLY',primary:'H5 ENV20 repeat and all ENV20 observations; paired stop-only vs fixed5 and HOLD; 2R sensitivity, no optimized winner',methods:METHODS,rows,repeat_detail:detail,examples,limits_stop:['User explicitly resumed stop-line research, not automatic re-entry. No old combined stop/re-entry strategy executed, no new scanner, ranking or trading. Fixed prior levels from signal close, no future pivot confirmation; 20-day window missing => UNKNOWN.','Raw signal low, strict 2-left/2-right latest confirmed pivot, straight support through latest two confirmed rising pivots (simple research proxy, not previous trendline algorithm), reobservation known low, largest traded-amount bullish candle in last 10 sessions (research proxy, not supplied strategy), raw MA5/10/20, ENV20 lower = SMA20 x0.8, ATR14 simple TR x2.5. No buffers optimized; theoretical fractional price, no KRX tick rounding.','Stop at or above signal close or next open is invalid; compare all mature cases and same valid samples. Cash invalid zero is illustrative, not portfolio return. Target2 = 2 times actual initial risk. Next-open entry and gap stop at open; same day stop first, target-first sensitivity, target gap at target. No intraday execution proof.','Nearest confirmed swing high above entry within prior 20 bars is a resistance proxy, not proven target, missing when none. Realized payoff and net R separate; extreme tiny risk can inflate R.','Historical original/recent split is not blind OOS, repeated events, date dependence and partial maturity. Separate same-date weights, Nov6 exclusion, repeat dedup. No independent data vendor, corporate action or real execution validation.']};
 }
 export function stopLineTests(){
  const b=(day,open,high,low,close)=>({day,open,high,low,close,amount:1000,market:'KOSPI'});
