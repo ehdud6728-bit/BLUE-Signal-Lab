@@ -12,6 +12,7 @@ import {recheck,recheckTests} from './down10-existing-signal-recheck.mjs';
 import {locationTests} from './reobserved-signal-price-location.mjs';
 import {envStudy,envTests} from './env20-lower-risk-stability.mjs';
 import {stopLineStudy,stopLineTests} from './stock-specific-stop-lines.mjs';
+import {contextStudy,contextTests} from './stop-line-context-audit.mjs';
 
 const SOURCE='48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf';
 const GLOBAL='DAILY_KRX_TARGET_KOSDAQ_GLOBAL_COPY_V1';
@@ -154,7 +155,7 @@ async function extended(){
    const raw=await select('SELECT trade_day,code,market,name,open,high,low,close,volume,amount,source FROM blue_eod_daily_v1 WHERE trade_day=? ORDER BY code',[d]);
    const {manifest}=reconstructVerifiedDay(d,a[0],raw),p=proof.get(d);
    need(manifest.total_rows===p.n&&manifest.data_sha256===p.sha256,'RISK_EXTENSION_EOD_HASH_CHANGED');
-   const rows=new Map(raw.map(r=>[r.code,{day:d,code:r.code,market:r.market,...(riskReward==='stop_lines'?{name:r.name}:{}),...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
+   const rows=new Map(raw.map(r=>[r.code,{day:d,code:r.code,market:r.market,...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
    need(rows.size===p.n&&[...rows.values()].every(r=>['open','high','low','close','amount'].every(k=>positive(r[k]))),'RISK_EXTENSION_EOD_VALUES');
    all.set(d,rows);coverage.push({day:d,n:p.n,sha256:p.sha256});
   }
@@ -221,7 +222,7 @@ async function forward(recent=false,riskReward=false){
    const raw=await select('SELECT trade_day,code,market,name,open,high,low,close,volume,amount,source FROM blue_eod_daily_v1 WHERE trade_day=? ORDER BY code',[d]);
    const {manifest}=reconstructVerifiedDay(d,a[0],raw);
    if(recent){const pin=inputs.pins.get(d);need(manifest.total_rows===pin.n&&manifest.data_sha256===pin.sha256,'RISK_RECENT_EOD_PIN_CHANGED')}
-   const rows=new Map(raw.map(r=>[r.code,{day:d,code:r.code,market:r.market,...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
+   const rows=new Map(raw.map(r=>[r.code,{day:d,code:r.code,market:r.market,...(['stop_lines','stop_context'].includes(riskReward)?{name:r.name??null}:{}),...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
    need(rows.size===manifest.total_rows&&[...rows.values()].every(r=>['open','high','low','close','amount'].every(k=>positive(r[k]))),'RISK_EOD_VALUES');
    all.set(d,rows);coverage.push({day:d,n:rows.size,sha256:manifest.data_sha256});
   }
@@ -255,16 +256,24 @@ async function forward(recent=false,riskReward=false){
    const b=inputs.b,original=b.events.map(e=>extendEvent(e,b.calendar,cal,at));
    const checks=original.reduce((n,x)=>n+x.checked,0);need(checks===8371,'RR_FROZEN_PATH_COUNT');
    let prior=null;
-   if(['location','env_stability','stop_lines'].includes(riskReward)){
+   if(['location','env_stability','stop_lines','stop_context'].includes(riskReward)){
     const raw=await readFile('output/risk/recheck/report.json');need(sha(raw)==='a76a621d2d1fa05ab7f574c46f4fae5a78200c752c78e5fac9af9d7f326a7ae0','LOCATION_PRIOR_SHA');
     prior=JSON.parse(raw);need(prior.mode==='signal_recheck'&&prior.status==='EXISTING_SIGNAL_REOBSERVATION_ONLY'&&prior.events===6638&&prior.writes===0,'LOCATION_PRIOR_SCHEMA');
    }
-   let study=['recheck','location','env_stability','stop_lines'].includes(riskReward)?recheck(original.map(x=>x.event),events,cal,at,[...b.sources.map(x=>x.day),...signalProof.map(x=>x.day)],prior):rrStudy(original.map(x=>x.event),events,cal,at);
-   if(['env_stability','stop_lines'].includes(riskReward)){
+   let study=['recheck','location','env_stability','stop_lines','stop_context'].includes(riskReward)?recheck(original.map(x=>x.event),events,cal,at,[...b.sources.map(x=>x.day),...signalProof.map(x=>x.day)],prior):rrStudy(original.map(x=>x.event),events,cal,at);
+   if(['env_stability','stop_lines','stop_context'].includes(riskReward)){
     const raw=await readFile('output/risk/location/report.json');need(sha(raw)==='fe61296db085f3db140a381f01af81e3ed4c8897473fcbc1fb02411a8223b86b','ENV_RR_PRIOR_SHA');
     const old=JSON.parse(raw);need(old.mode==='signal_location'&&old.status==='EXISTING_SIGNAL_PRICE_LOCATION_OBSERVATION_ONLY'&&old.events===6638&&old.writes===0&&old.cutoff===cutoff,'ENV_RR_PRIOR_SCHEMA');
     for(const k of ['rows','first_observations','pattern_observations','prior_recheck_rows','coverage_days','missing_signal_days'])need(JSON.stringify(study[k])===JSON.stringify(old[k]),'ENV_RR_PRIOR_LOCATION_PARITY');
-    study=riskReward==='stop_lines'?stopLineStudy(original.map(x=>x.event),events,study,cal,at):envStudy(original.map(x=>x.event),events,study,cal,at);
+    if(riskReward==='stop_context'){
+     const rawStop=await readFile('output/risk/stop-lines/report.json');need(sha(rawStop)==='c520c1dded42e67fe68f1ed71d5ae327cf700e9ffbcadf65ac81a41955789899','STOP_CONTEXT_PRIOR_SHA');
+     const oldStop=JSON.parse(rawStop);need(oldStop.mode==='stop_lines'&&oldStop.status==='STOCK_SPECIFIC_STOP_LINES_RESEARCH_ONLY'&&oldStop.events===6638&&oldStop.writes===0&&oldStop.cutoff===cutoff,'STOP_CONTEXT_PRIOR_SCHEMA');
+     let h5=null;const replay=stopLineStudy(original.map(x=>x.event),events,study,cal,at,(a,r)=>{h5={a,r}});
+     const namesOff=x=>({...x,name:null}),examplesOff=x=>x.map(y=>({...y,case:namesOff(y.case)}));
+     need(JSON.stringify(replay.methods)===JSON.stringify(oldStop.methods)&&JSON.stringify(replay.rows)===JSON.stringify(oldStop.rows)&&JSON.stringify(replay.repeat_detail.map(namesOff))===JSON.stringify(oldStop.repeat_detail.map(namesOff))&&JSON.stringify(examplesOff(replay.examples))===JSON.stringify(examplesOff(oldStop.examples)),'STOP_CONTEXT_PRIOR_PARITY');
+     need(h5&&h5.a.length===6638&&h5.r.length===154,'STOP_CONTEXT_H5_CAPTURE');
+     study={...contextStudy(h5.a,h5.r,cal,at),name_coverage:{repeat_n:h5.r.length,repeat_named:h5.r.filter(x=>typeof x.name==='string'&&x.name.trim()).length,all_n:h5.a.length,all_named:h5.a.filter(x=>typeof x.name==='string'&&x.name.trim()).length}};
+    }else study=riskReward==='stop_lines'?stopLineStudy(original.map(x=>x.event),events,study,cal,at):envStudy(original.map(x=>x.event),events,study,cal,at);
    }
    return {...study,events:b.events.length+events.length,source:SOURCE,cutoff,coverage,signal_proof:signalProof,calendar_proof:proof,frozen_path_checks:checks,rows:study.rows};
   }
@@ -314,13 +323,14 @@ function test(){
  console.log('BLUE_SIGNAL_LOCATION_TESTS',locationTests());
  console.log('BLUE_ENV20_RISK_STABILITY_TESTS',envTests());
  console.log('BLUE_STOCK_STOP_LINE_TESTS',stopLineTests());
+ console.log('BLUE_STOP_CONTEXT_TESTS',contextTests());
 }
 async function main(){
  const mode=process.argv.find(x=>x.startsWith('--mode='))?.slice(7);
- need(['retrospective','extended','recent','forward','risk_reward','signal_recheck','signal_location','env_stability','stop_lines'].includes(mode),'RISK_MODE');
- const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(['recent','risk_reward','signal_recheck','signal_location','env_stability','stop_lines'].includes(mode),mode==='stop_lines'?'stop_lines':mode==='env_stability'?'env_stability':mode==='signal_location'?'location':mode==='signal_recheck'?'recheck':mode==='risk_reward');
+ need(['retrospective','extended','recent','forward','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context'].includes(mode),'RISK_MODE');
+ const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(['recent','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context'].includes(mode),mode==='stop_context'?'stop_context':mode==='stop_lines'?'stop_lines':mode==='env_stability'?'env_stability':mode==='signal_location'?'location':mode==='signal_recheck'?'recheck':mode==='risk_reward');
  const out={schema:'BLUE_FIXED_DOWNSIDE_V1',mode,rules:RULES,...r,writes:0,research_eligible:false,limits:['Extended mode reuses the original frozen 3775 discovery events and unchanged feature values, extends only outcome paths to Dec 11, authenticates exact prior EOD hashes and reproduces original paths. Not independent OOS. First-stock sensitivity selects earliest date before checking outcome maturity; periods overlap, no trade portfolio simulation.','Four previously examined bins only. No joint rule, ranking, threshold tuning or operational filtering. Unknown retained but not safe.','Forward dates fixed before reading new observations; current audit does not independently establish original observation timestamp, vendor adjustment, official exchange calendar, corporate actions or execution costs. Missing full day blocks report.','T+1 open through H-th close; 0.3pp sensitivity illustrative, no execution or actual fees. 15% and -10% targets may overlap.','Same day/market matching not causal; repeated stocks/overlapping paths and multiple testing, subgroup rows overlap. No independent long-period confirmation.','Observation gate proposed in advance: >=30 unique stocks each known group, >=3 excluded dates, matched weight >=30, >=90% mature, <=10% unknown, >=1pp downside reduction, >=85% upside retention, both mean and median improve and matched downside difference positive. Passing only permits consideration of further independent validation, never production promotion.']};
- await mkdir('output/risk/public',{recursive:true});if(mode==='stop_lines'){delete out.rules;out.limits=r.limits_stop;}
+ await mkdir('output/risk/public',{recursive:true});if(mode==='stop_lines'){delete out.rules;out.limits=r.limits_stop;}if(mode==='stop_context'){delete out.rules;out.limits=r.limits_context;}
  const raw=JSON.stringify(out);await writeFile('output/risk/public/report.json',raw,{flag:'wx'});
  console.log('BLUE_FIXED_DOWNSIDE',JSON.stringify({mode,status:r.status,events:r.events,parity_checks:r.parity_checks??null,rows:r.rows.length,report_sha256:sha(raw),writes:0,research_eligible:false}));
 }
