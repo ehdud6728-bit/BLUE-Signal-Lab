@@ -91,7 +91,7 @@ function summarize(name,a){
  const ready=a.filter(x=>!x.reason),reasons={};for(const x of a.filter(x=>x.reason))reasons[x.reason]=(reasons[x.reason]??0)+1;
  return {name,total:a.length,mature:ready.length,reasons,baseline:perf(ready.map(x=>x.hold-.3)),fixed5:perf(ready.map(x=>x.stop5-.3)),fixed5_r2:perf(ready.map(x=>x.rr5-.3)),methods:METHODS.map(k=>method(a,k))};
 }
-export function stopLineStudy(original,recent,location,cal,at){
+export function stopLineStudy(original,recent,location,cal,at,collect=null){
  const all=[...original,...recent],key=x=>x.day+'|'+x.code;
  need(all.length===6638&&new Set(all.map(key)).size===all.length,'STOP_LINE_LEDGER');
  const rep=location.pattern_observations.filter(x=>x.pattern===ENV).map(x=>({day:x.signal_day,code:x.code,market:x.market,anchor:x.discovery,period:x.discovery<'2026-11-30'?'ORIGINAL':'RECENT',entry:x.entry,known_low:x.prior_low,down_day:x.down_day,signalNames:x.names,results:x.results}));
@@ -105,6 +105,7 @@ export function stopLineStudy(original,recent,location,cal,at){
   const groups=[['ALL',a],['ALL_ORIGINAL',a.filter(x=>x.day<'2026-11-30')],['ALL_RECENT',a.filter(x=>x.day>='2026-11-30')],['ENV20_REPEAT',r],['ENV20_REPEAT_UNIQUE',u],['ENV20_REPEAT_RECENT',r.filter(x=>x.period==='RECENT')],['ENV20_ORIGINAL',env.filter(x=>x.day<'2026-11-30')],['ENV20_RECENT',env.filter(x=>x.day>='2026-11-30')],...names.map(n=>['SIGNAL:'+n,a.filter(x=>x.signals.includes(n))])];
   rows.push({horizon:h,groups:groups.map(([n,g])=>summarize(n,g))});
   if(h===5){
+   if(collect)collect(a,r);
    detail.push(...r);
    for(const [group,g] of [['ENV20_REPEAT',r],['ALL',a]]){
     for(const k of METHODS){
