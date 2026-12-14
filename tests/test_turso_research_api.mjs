@@ -252,6 +252,19 @@ test('all filters are evaluated before paging with exact historical chart setups
   assert.equal(db.closed,1);
 });
 
+test('result pattern filter intersects original query before paging, with exact labels',async()=>{
+ const query=async(q)=>{const db=setup();return tursoResearchSearch(env,new URLSearchParams({date:day,limit:'1',...q}),db.factory)};
+ const original=await query({signals:'BB20,BB30'});
+ assert.equal(original.total,2);
+ const envOnly=await query({signals:'BB20,BB30',result_signals:'ENV20_LOWER_TOUCH'});
+ assert.equal(envOnly.total,1);assert.equal(envOnly.items[0].code,'005930');assert.equal(envOnly.result_signals,'ENV20_LOWER_TOUCH');
+ assert.equal((await query({signals:'BB30',result_signals:'ENV20_LOWER_TOUCH'})).total,0);
+ assert.equal((await query({result_signals:'ENV20'})).total,0);
+ assert.equal((await query({result_signals:'BB30,ENV20_LOWER_TOUCH'})).total,2);
+ assert.equal((await query({result_signals:'BB20_LOWER'})).total,0);
+ await assert.rejects(query({result_signals:'BB30,BB30'}),InvalidResearchQuery);
+ await assert.rejects(query({result_signals:'BB30%'}),InvalidResearchQuery);
+});
 test('sort can rank only later independently audited EOD prices, marked incomplete',async()=>{
   const db=setup();
   const out=await tursoResearchSearch(env,new URLSearchParams({date:day,sort:'highest_gain'}),db.factory);
