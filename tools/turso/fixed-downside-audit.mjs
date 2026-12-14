@@ -154,7 +154,7 @@ async function extended(){
    const raw=await select('SELECT trade_day,code,market,name,open,high,low,close,volume,amount,source FROM blue_eod_daily_v1 WHERE trade_day=? ORDER BY code',[d]);
    const {manifest}=reconstructVerifiedDay(d,a[0],raw),p=proof.get(d);
    need(manifest.total_rows===p.n&&manifest.data_sha256===p.sha256,'RISK_EXTENSION_EOD_HASH_CHANGED');
-   const rows=new Map(raw.map(r=>[r.code,{day:d,code:r.code,market:r.market,...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
+   const rows=new Map(raw.map(r=>[r.code,{day:d,code:r.code,market:r.market,...(riskReward==='stop_lines'?{name:r.name}:{}),...Object.fromEntries(['open','high','low','close','amount'].map(k=>[k,Number(r[k])]))}]));
    need(rows.size===p.n&&[...rows.values()].every(r=>['open','high','low','close','amount'].every(k=>positive(r[k]))),'RISK_EXTENSION_EOD_VALUES');
    all.set(d,rows);coverage.push({day:d,n:p.n,sha256:p.sha256});
   }
