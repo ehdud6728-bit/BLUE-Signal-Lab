@@ -152,6 +152,12 @@ test('published provisional endpoint reads only promoted generation; EOD takes p
     assert.equal((await query({min_amount_eok:'2'})).total,0);
     assert.equal((await query({gc:'rsi',tech:'ma112,inverse',tech_logic:'all'})).total,1);
     assert.equal((await query({tech:'inverse'})).total,2);
+    const pattern=await query({signals:'ENV20,ENV40',result_signals:'BB20'});
+    assert.equal(pattern.total,1);assert.equal(pattern.items[0].code,'000660');assert.equal(pattern.result_signals,'BB20');
+    assert.equal((await query({signals:'ENV40',result_signals:'BB20'})).total,0);
+    assert.equal((await query({result_signals:'BB20_LOWER'})).total,0);
+    assert.equal((await query({result_signals:'BB20,ENV40'})).total,2);
+    await assert.rejects(query({result_signals:'BB20,BB20'}),InvalidProvisionalQuery);
     const cross=await query({tech:'ma50,ma60,ma112,inverse',tech_logic:'all'});
     assert.equal(cross.total,1);assert.equal(cross.items[0].extras.ma50_cross,1);
     assert.equal((await query({sort:'amount_decline'})).items[0].code,'000660');
