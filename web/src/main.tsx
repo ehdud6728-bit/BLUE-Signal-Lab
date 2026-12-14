@@ -41,6 +41,7 @@ import {requestSearchPriority} from './search-priority';
 import {comparisonKey,fetchCompared,fetchComparedTursoFirst,fetchComparedTursoOnly,
   refreshKisQuoteToTurso,type PriceCompare} from './price-compare';
 import {missingKisSearchQuotes} from './auto-kis-search';
+import {INDICATOR_STATES} from './indicator-state-filters';
 import {discoveryTechnicalBadges} from './discovery-technical';
 import {researchCardClasses,validatedResearchSignal} from './research-gold-highlight';
 import './r1595-group-price.css';
@@ -83,7 +84,7 @@ type Day = {day:string;observed_stocks:number;signal_events:number;matched_stock
 type ScanStatus = 'READY'|'NOT_IMPORTED'|'PENDING'|'FAILED'|'';
 type Line = {signal:string;price:number;gap_from_close_pct:number;slope_pct:number|null;status:string};
 type GcKey='rsi'|'slow14'|'slow12'|'slow20'|'macd';
-type TechKey='inverse'|'ma50'|'ma60'|'ma112'|'ma224';
+type TechKey=string;
 type ResultSort='recommended'|'recent'|'highest_gain'|'lowest_return'|'amount_surge'|'amount_decline';
 const TECH_OPTIONS:{key:TechKey;label:string}[]=[
   {key:'inverse',label:'역배열 (20<40<60)'},
@@ -1255,20 +1256,22 @@ function App(){
                 <button type="button" className={gcLogic==='any'?'active':''} disabled={busy} onClick={()=>changeGc(gcFields,'any')}>하나라도 (OR)</button>
                 <button type="button" className={gcLogic==='all'?'active':''} disabled={busy} onClick={()=>changeGc(gcFields,'all')}>모두 (AND)</button>
               </div>}
-              </div></details><details className="g139-filter-group"><summary>추세·돌파 <span>{techFields.length?techFields.length+'개 적용':'전체'}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="역배열 및 장기 이동평균선 돌파 검색 필터">
+              </div></details><details className="g139-filter-group"><summary>기술지표 상태·추세 <span>{techFields.length?techFields.length+'개 적용':'전체'}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="기술지표 상태 및 이동평균선 검색 필터">
 
                 <div className="gc-filter-options">
                   {TECH_OPTIONS.map(item=><label key={item.key} className={'gc-filter-chip '+(techFields.includes(item.key)?'selected':'')}>
                     <input type="checkbox" checked={techFields.includes(item.key)} disabled={busy}
                       onChange={()=>changeTech(techFields.includes(item.key)?techFields.filter(x=>x!==item.key):[...techFields,item.key])}/>{item.label}
                   </label>)}
-                  <button type="button" className="r15116-tech-clear" disabled={busy||techFields.length===0} onClick={()=>changeTech([])}>추세 조건 해제</button>
+                  <button type="button" className="r15116-tech-clear" disabled={busy||techFields.length===0} onClick={()=>changeTech([])}>기술지표 조건 해제</button>
                 </div>
-                {techFields.length>1&&<div className="gc-logic"><span>선택 조건:</span>
+                <div className="g142-filter-heading"><strong>RSI · Slow Stochastic · MACD · 정배열</strong><small>검색일 상태 기준 · GC 발생 여부와 별개</small></div>
+                <div className="gc-filter-options">{INDICATOR_STATES.map(item=><label key={item.key} className={'gc-filter-chip '+(techFields.includes(item.key)?'selected':'')}><input type="checkbox" checked={techFields.includes(item.key)} disabled={busy} onChange={()=>changeTech(techFields.includes(item.key)?techFields.filter(x=>x!==item.key):[...techFields,item.key])}/>{item.label}</label>)}</div>
+                {techFields.length>1&&<div className="gc-logic"><span>추세·돌파와 지표 상태 전체:</span>
                   <button type="button" className={techLogic==='any'?'active':''} disabled={busy} onClick={()=>changeTech(techFields,'any')}>하나라도 (OR)</button>
                   <button type="button" className={techLogic==='all'?'active':''} disabled={busy} onClick={()=>changeTech(techFields,'all')}>모두 (AND)</button>
                 </div>}
-                <details className="g142-help"><summary>추세·돌파 적용 기준 ⓘ</summary><small>50·60일선 돌파는 신규 분석부터 저장합니다. 신호가 저장되지 않은 과거 종목은 해당 조건에 포함하지 않습니다. 검색 결과에 GC·거래대금 조건과 함께 적용됩니다.</small></details>
+                <details className="g142-help"><summary>기술지표 적용 기준 ⓘ</summary><small>50·60일선 돌파는 신규 분석부터 저장합니다. 신호가 저장되지 않은 과거 종목은 해당 조건에 포함하지 않습니다. 검색일에 저장된 RSI·Slow K/D·MACD와 시그널 값만 사용합니다. 미계산 값은 해당 조건에 포함하지 않습니다. 기존 추세·돌파와 선택한 지표 상태는 이 그룹의 OR/AND로 조합하며, GC·거래대금 조건과는 AND로 결합합니다. 기술지표 상태는 투자 추천이 아닙니다.</small></details>
               </div></details>
             {(researchTipOnly||watermelonOnly||storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso')&&
               <details className="g139-filter-group"><summary>연구 패턴 <span>{researchTipOnly||watermelonOnly?'적용 중':'전체'}</span></summary><div className="g139-filter-body r15116-technical-filter" role="group" aria-label="연구 중 패턴 필터">
