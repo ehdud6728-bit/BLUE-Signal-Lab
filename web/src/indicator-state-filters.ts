@@ -24,7 +24,7 @@ export const INDICATOR_STATES:readonly Spec[]=specs;
 export const indicatorSpec=(key:string)=>INDICATOR_STATES.find(x=>x.key===key);
 const jsonNumber=/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 export function stateNumber(raw:unknown,min:number,max:number):number|null{
- const s=typeof raw==='string'?raw.trim():null;
+ const s=typeof raw==='string'?raw.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g,''):null;
  const n=typeof raw==='number'?raw:s!==null&&jsonNumber.test(s)?Number(s):NaN;
  return Number.isFinite(n)&&n>=min&&n<=max?n:null;
 }
