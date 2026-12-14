@@ -13,6 +13,7 @@ import {locationTests} from './reobserved-signal-price-location.mjs';
 import {envStudy,envTests} from './env20-lower-risk-stability.mjs';
 import {stopLineStudy,stopLineTests} from './stock-specific-stop-lines.mjs';
 import {storedCandidates,patternStopStudy,patternStopTests} from './pattern-stop-context.mjs';
+import {scannerPathStudy,scannerPathTests} from './scanner-continuous-path.mjs';
 import {contextStudy,contextTests} from './stop-line-context-audit.mjs';
 
 const SOURCE='48e936147d4bb560f36c62545bccae3b48aa1a185ff41b3ff81740fc7be5e3cf';
@@ -257,6 +258,12 @@ async function forward(recent=false,riskReward=false,patternContext=false){
    need(sha(JSON.stringify(signalProof))==='c8bd65c16fadd9151f3e47059e0c233889a3d29bacb0fa523423526a5e27432d','RR_RECENT_SIGNAL_PROOF_CHANGED');
    const b=inputs.b,original=b.events.map(e=>extendEvent(e,b.calendar,cal,at));
    const checks=original.reduce((n,x)=>n+x.checked,0);need(checks===8371,'RR_FROZEN_PATH_COUNT');
+   if(riskReward==='scanner_path'){
+    const raw=await readFile('output/risk/pattern-stop/report.json');need(sha(raw)==='acf102203cf2fd9a45d55778019fa4784c3326cafa756d42e5c2c99ef67feb65','SCANNER_PATH_PRIOR_SHA');
+    const old=JSON.parse(raw);
+    const study=scannerPathStudy([...original.map(x=>x.event),...events],cal,at,old);
+    return {...study,events:b.events.length+events.length,source:SOURCE,cutoff,coverage,signal_proof:signalProof,calendar_proof:proof,frozen_path_checks:checks};
+   }
    let prior=null;
    if(['location','env_stability','stop_lines','stop_context'].includes(riskReward)){
     const raw=await readFile('output/risk/recheck/report.json');need(sha(raw)==='a76a621d2d1fa05ab7f574c46f4fae5a78200c752c78e5fac9af9d7f326a7ae0','LOCATION_PRIOR_SHA');
@@ -328,13 +335,14 @@ function test(){
  console.log('BLUE_STOCK_STOP_LINE_TESTS',stopLineTests());
  console.log('BLUE_STOP_CONTEXT_TESTS',contextTests());
  console.log('BLUE_PATTERN_STOP_TESTS',patternStopTests());
+ console.log('BLUE_SCANNER_PATH_TESTS',scannerPathTests());
 }
 async function main(){
  const mode=process.argv.find(x=>x.startsWith('--mode='))?.slice(7);
- need(['retrospective','extended','recent','forward','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context','pattern_stop_context'].includes(mode),'RISK_MODE');
- const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(['recent','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context','pattern_stop_context'].includes(mode),['stop_context','pattern_stop_context'].includes(mode)?'stop_context':mode==='stop_lines'?'stop_lines':mode==='env_stability'?'env_stability':mode==='signal_location'?'location':mode==='signal_recheck'?'recheck':mode==='risk_reward',mode==='pattern_stop_context');
+ need(['retrospective','extended','recent','forward','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context','pattern_stop_context','scanner_path'].includes(mode),'RISK_MODE');
+ const r=mode==='retrospective'?await retrospective():mode==='extended'?await extended():await forward(['recent','risk_reward','signal_recheck','signal_location','env_stability','stop_lines','stop_context','pattern_stop_context','scanner_path'].includes(mode),mode==='scanner_path'?'scanner_path':['stop_context','pattern_stop_context'].includes(mode)?'stop_context':mode==='stop_lines'?'stop_lines':mode==='env_stability'?'env_stability':mode==='signal_location'?'location':mode==='signal_recheck'?'recheck':mode==='risk_reward',mode==='pattern_stop_context');
  const out={schema:'BLUE_FIXED_DOWNSIDE_V1',mode,rules:RULES,...r,writes:0,research_eligible:false,limits:['Extended mode reuses the original frozen 3775 discovery events and unchanged feature values, extends only outcome paths to Dec 11, authenticates exact prior EOD hashes and reproduces original paths. Not independent OOS. First-stock sensitivity selects earliest date before checking outcome maturity; periods overlap, no trade portfolio simulation.','Four previously examined bins only. No joint rule, ranking, threshold tuning or operational filtering. Unknown retained but not safe.','Forward dates fixed before reading new observations; current audit does not independently establish original observation timestamp, vendor adjustment, official exchange calendar, corporate actions or execution costs. Missing full day blocks report.','T+1 open through H-th close; 0.3pp sensitivity illustrative, no execution or actual fees. 15% and -10% targets may overlap.','Same day/market matching not causal; repeated stocks/overlapping paths and multiple testing, subgroup rows overlap. No independent long-period confirmation.','Observation gate proposed in advance: >=30 unique stocks each known group, >=3 excluded dates, matched weight >=30, >=90% mature, <=10% unknown, >=1pp downside reduction, >=85% upside retention, both mean and median improve and matched downside difference positive. Passing only permits consideration of further independent validation, never production promotion.']};
- await mkdir('output/risk/public',{recursive:true});if(mode==='stop_lines'){delete out.rules;out.limits=r.limits_stop;}if(['stop_context','pattern_stop_context'].includes(mode)){delete out.rules;out.limits=r.limits_context;}
+ await mkdir('output/risk/public',{recursive:true});if(mode==='stop_lines'){delete out.rules;out.limits=r.limits_stop;}if(['stop_context','pattern_stop_context','scanner_path'].includes(mode)){delete out.rules;out.limits=r.limits_context;}
  const raw=JSON.stringify(out);await writeFile('output/risk/public/report.json',raw,{flag:'wx'});
  console.log('BLUE_FIXED_DOWNSIDE',JSON.stringify({mode,status:r.status,events:r.events,parity_checks:r.parity_checks??null,rows:r.rows.length,report_sha256:sha(raw),writes:0,research_eligible:false}));
 }
