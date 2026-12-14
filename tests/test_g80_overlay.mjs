@@ -154,6 +154,19 @@ test('G143 independent stock GC, OR/AND and unknown are distinct',()=>{
  assert.equal(filterUnionRow(r,{...cf,tech:['ma224']},ev(r),null,null),null);
  const enriched=withUnionEvidence(r,ev(r),null);assert.equal(enriched.extras.rsi_gc,true);assert.deepEqual(enriched.signals,[]);assert.equal(enriched.extras.diagnostic_status,undefined);
 });
+test('optional indicator state filters preserve unknown, existing GC and full-result combinations',()=>{
+ const r=urow(9,'ema112');
+ assert.equal(filterUnionRow(r,cf,emptyIndicators(),null,null),true);
+ assert.equal(filterUnionRow(r,{...cf,tech:['rsi30']},ev(r),null,null),false);
+ assert.equal(filterUnionRow(r,{...cf,tech:['rsiAbove','macdPositive'],techLogic:'all'},ev(r),null,null),true);
+ assert.equal(filterUnionRow(r,{...cf,tech:['rsiAbove','macdAbove'],techLogic:'any'},ev(r),null,null),true);
+ assert.equal(filterUnionRow(r,{...cf,tech:['rsiAbove','macdAbove'],techLogic:'all'},ev(r),null,null),false);
+ assert.equal(filterUnionRow(r,{...cf,tech:['slow14_3_3_low']},ev(r),null,null),null);
+ assert.equal(filterUnionRow(r,{...cf,tech:['rsiAbove']},ev(r,{close:101}),null,null),null);
+ assert.equal(filterUnionRow({...r,extras:{rsi:30}},{...cf,tech:['rsi30']},ev(r),null,null),null);
+ assert.equal(filterUnionRow({...r,extras:{rsi:'30'}},{...cf,tech:['rsi30']},emptyIndicators(),null,null),true);
+ assert.equal(filterUnionRow({...r,extras:{rsi:'30x'}},{...cf,tech:['rsi30']},emptyIndicators(),null,null),null);
+});
 test('G143 tomato evidence and rotation require exact day/price; unknown is not no-match',()=>{
  const r=urow(9,'blue'),t={...r,extras:{r159_pattern_n_10d:4,r159_pattern_up_10d:75}},m=new Map([[r.code,t]]);
  assert.equal(filterUnionRow(r,{...cf,tomato:true},emptyIndicators(),null,m),true);
