@@ -3,6 +3,7 @@ import {createClient} from '@libsql/client';
 import {decodeSnapshot} from './rotation-outcomes.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
+import {asofStructure,longOutcome,summarizeLong,LONG_H,HISTORY} from './rotation-pattern-research-long.mjs';
 const ok=(v,c)=>{if(!v)throw Error(c)};
 const day=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
 const kst=t=>new Date(t.getTime()+32400000).toISOString().slice(0,10);
@@ -138,7 +139,7 @@ export function summarize(rows){
  }
  return {unique_role_observations:pool.rows.length,role_conflicts:pool.conflicts,reports,matched,role_matched:roleMatched,entry_reports:entryReports,entry_groups_may_overlap:true};
 }
-export async function study(db,calendar,now=new Date()){
+export async function study(db,calendar,now=new Date(),{long=false}={}){
  const today=kst(now);let reads=0;
  const read=async(sql,args=[])=>{ok(/^SELECT\s/i.test(sql),'READ_ONLY');reads++;return (await db.execute({sql,args})).rows};
  ok(Array.isArray(calendar)&&calendar.length>0&&calendar.length<=400&&calendar.every((d,i)=>day(d)&&d<=today&&(!i||d>calendar[i-1])),'CALENDAR_INVALID');
@@ -152,9 +153,9 @@ export async function study(db,calendar,now=new Date()){
   ok(calendar.includes(a.source_day)&&a.receipt_day>=calendar[0],'CALENDAR_COVERAGE');
   return {...a,recorded_day:a.receipt_day,recorded_at:r.recorded_at,signal_status:raw.signal_status};
  });
- const oldest=snapshots.map(a=>a.source_day).sort()[0],start=calendar[Math.max(0,calendar.indexOf(oldest)-20)];
- const audits=await read('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day>=? AND trade_day<=? ORDER BY trade_day LIMIT 201',[start,today]);
- ok(audits.length<=200,'AUDIT_RANGE');
+ const oldest=snapshots.map(a=>a.source_day).sort()[0],start=calendar[Math.max(0,calendar.indexOf(oldest)-(long?HISTORY-1:20))];
+ const audits=await read('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day>=? AND trade_day<=? ORDER BY trade_day LIMIT '+(long?401:201),[start,today]);
+ ok(audits.length<=(long?400:200),'AUDIT_RANGE');
  const counts=await read('SELECT trade_day,COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day>=? AND trade_day<=? GROUP BY trade_day',[start,today]);
  const countMap=new Map(counts.map(x=>[x.trade_day,integer(x.n)]));
  const audited=new Map();
@@ -192,7 +193,7 @@ export async function study(db,calendar,now=new Date()){
   const proof=signalProof.get(a.source_day),s=proof?.get(c.code);
   const expected=s?String(s.signal_names).split(',').sort():[];
   const labels=proof&&Array.isArray(c.signals)&&JSON.stringify([...c.signals].sort())===JSON.stringify(expected)&&(!s||integer(s.close_price)===b.close)?labelPatterns(expected,b,prior):null;
-  const path=dates.filter(d=>d>a.recorded_day).slice(0,20).map(get);
+  const path=dates.filter(d=>d>a.recorded_day).slice(0,long?60:20).map(get);
   // Delayed receipts must also have a complete source-to-entry bridge.
   // Never use a stale signal close as the preceding close for the gap check.
   const bridge=dates.filter(d=>d>=a.source_day&&d<=a.recorded_day).map(get);
@@ -201,16 +202,20 @@ export async function study(db,calendar,now=new Date()){
   const firstGap=!bridgeMissing&&path[0]&&Math.abs(path[0].open/bridge.at(-1).close-1)>=.4;
   const outcomes=Object.fromEntries(horizons.map(h=>[h,path.length<h?{status:'PENDING'}:bridgeMissing?{status:'MISSING'}:bridgeGap||firstGap?{status:'SUSPICIOUS_GAP'}:pathOutcome(path,h)]));
   const detailKnown=prior.length===20&&prior.every(x=>knownBar(x)&&Number.isSafeInteger(x.amount)&&x.amount>=0)&&Number.isSafeInteger(b.amount)&&b.amount>=0&&prior.slice(-10).some(x=>x.amount>0);
-  (isDelayed?delayed:rows).push({...c,recorded_day:a.recorded_day,source_day:a.source_day,source_delay_sessions:calendar.filter(d=>d>a.source_day&&d<=a.recorded_day).length,labels,detailKnown,outcomes});
+  const extra=long?{
+   structure:isDelayed?{status:'DELAYED_NOT_EVALUATED',rebound:'UNKNOWN',pullback:'UNKNOWN'}:asofStructure(calendar.slice(Math.max(0,calendar.indexOf(a.source_day)-HISTORY+1),calendar.indexOf(a.source_day)+1).map(get)),
+   long:Object.fromEntries(LONG_H.map(h=>[h,longOutcome(path,h,bridgeMissing?'MISSING':bridgeGap||firstGap?'SUSPICIOUS_GAP':'OK')]))
+  }:{};
+  (isDelayed?delayed:rows).push({...c,recorded_day:a.recorded_day,source_day:a.source_day,source_delay_sessions:calendar.filter(d=>d>a.source_day&&d<=a.recorded_day).length,labels,detailKnown,outcomes,...extra});
  }
- return {status:rows.length?'RESEARCH_ONLY':'NO_ALIGNED_COHORT',archived_receipts:snapshots.length,archive_first:stored.at(-1).receipt_day,archive_last:stored[0].receipt_day,asof,stale_candidates_excluded:stale,anchor_mismatch:anchorMismatch,delayed_cohort:{status:delayed.length?'DELAYED_DESCRIPTIVE_ONLY':'NO_DELAYED_COHORT',anchor_mismatch:delayedAnchorMismatch,group_observations:delayed.length,unknown_signal:delayed.filter(r=>r.labels===null).length,source_delay_sessions:[...new Set(delayed.map(r=>r.source_delay_sessions))].sort((a,b)=>a-b),...summarize(delayed)},group_observations:rows.length,unknown_signal:rows.filter(r=>r.labels===null).length,unknown_detail:rows.filter(r=>r.labels?.includes('ENV20_LOWER_TOUCH|BULL')&&!r.detailKnown).length,missing_calendar_days:dates.filter(d=>!audited.has(d)),calendar_basis:'XKRX_LIBRARY_NOT_INDEPENDENT_OFFICIAL',entry_basis:'NEXT_SESSION_OPEN_AFTER_RECORDING',cost_pp:.25,corporate_actions_verified:false,independent_oos:false,...summarize(rows),reads,writes:0};
+ return {status:rows.length?'RESEARCH_ONLY':'NO_ALIGNED_COHORT',archived_receipts:snapshots.length,archive_first:stored.at(-1).receipt_day,archive_last:stored[0].receipt_day,asof,stale_candidates_excluded:stale,anchor_mismatch:anchorMismatch,delayed_cohort:{status:delayed.length?'DELAYED_DESCRIPTIVE_ONLY':'NO_DELAYED_COHORT',anchor_mismatch:delayedAnchorMismatch,group_observations:delayed.length,unknown_signal:delayed.filter(r=>r.labels===null).length,source_delay_sessions:[...new Set(delayed.map(r=>r.source_delay_sessions))].sort((a,b)=>a-b),...summarize(delayed)},group_observations:rows.length,unknown_signal:rows.filter(r=>r.labels===null).length,unknown_detail:rows.filter(r=>r.labels?.includes('ENV20_LOWER_TOUCH|BULL')&&!r.detailKnown).length,missing_calendar_days:dates.filter(d=>!audited.has(d)),calendar_basis:'XKRX_LIBRARY_NOT_INDEPENDENT_OFFICIAL',entry_basis:'NEXT_SESSION_OPEN_AFTER_RECORDING',cost_pp:.25,corporate_actions_verified:false,independent_oos:false,...summarize(rows),...(long?{long_research:summarizeLong(rows,delayed)}:{}),reads,writes:0};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  let db;
  try{
   ok(process.env.TURSO_DATABASE_URL&&process.env.TURSO_AUTH_TOKEN,'DB_MISSING');
   db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});
-  const r=await study(db,JSON.parse(await readFile(process.argv[2],'utf8')));
+  const r=await study(db,JSON.parse(await readFile(process.argv[2],'utf8')),new Date(),{long:process.argv.includes('--long')});
   console.log('G157_ROTATION_PATTERN_RESEARCH',JSON.stringify(r));
  }catch(e){console.error('G157_RESEARCH_FAILED',/^[A-Z_]+$/.test(e?.message||'')?e.message:'SANITIZED_FAILURE');process.exitCode=1;}
  finally{db?.close();}
