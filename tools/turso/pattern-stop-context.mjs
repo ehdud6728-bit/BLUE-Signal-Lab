@@ -86,5 +86,15 @@ export function patternStopTests(){
  need(stopExit([{open:90,high:95,low:88,close:94}],95).reason==='STOP_GAP','PATTERN_TEST_GAP_STOP');
  need(outcome({signal_close:100,resistance:null},{price:101},a,1).state==='INVALID_SIGNAL_LEVEL','PATTERN_TEST_INVALID');
  need(outcome({signal_close:105,resistance:null},{price:101},a,1).state==='OPEN_AT_OR_BELOW_STOP','PATTERN_TEST_OPEN');
- return 7;
+ const cal=Array.from({length:21},(_,i)=>new Date(Date.UTC(2026,10,30+i)).toISOString().slice(0,10));
+ const at=d=>({day:d,market:'KOSPI',open:100,high:105,low:96,close:d===cal[0]?100:101});
+ const ret=pct(101,100),line={state:'OK',price:95,source_day:cal[0],risk_pct:5,time:{ret,day:5,reason:'TIME'},r2:{ret,day:5,reason:'TIME'},r2alt:{ret,day:5,reason:'TIME'}};
+ const x={day:cal[0],code:'000001',market:'KOSPI',signals:['BB20_LOWER'],entry:100,signal_close:100,resistance:null,hold:ret,mfe:pct(105,100),mae:pct(96,100),stop5:ret,rr5:ret,lines:Object.fromEntries(METHODS.map(m=>[m,m==='SIGNAL_LOW'?line:{state:'UNKNOWN_LEVEL'}]))};
+ const stored=new Map([[key(x),storedCandidates({extras:ex},x.signals,100)]]);
+ const full=patternStopStudy([x],cal,at,stored);
+ need(full.rows.length===3&&full.rows.every(r=>r.state==='OK'&&r.archived.BB20_LOWER.state==='OK')&&full.checks.h5_line===1,'PATTERN_TEST_FULL');
+ const short=patternStopStudy([x],cal.slice(0,6),at,stored);
+ need(short.rows[0].state==='OK'&&short.rows.slice(1).every(r=>r.state==='HORIZON_NOT_MATURE'),'PATTERN_TEST_CUTOFF');
+ need(patternStopStudy([x],cal,at,new Map([[key(x),{}]])).rows[0].archived.BB20_LOWER.state==='UNKNOWN_STORED_LINE','PATTERN_TEST_UNKNOWN');
+ return 10;
 }
