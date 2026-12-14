@@ -1,5 +1,6 @@
 /** Read-only, same-day published KIS pattern snapshot. Not verified EOD or research. */
 import {createClient} from '@libsql/client/web';
+import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
 import {InvalidProvisionalQuery} from './turso-provisional-search.ts';
 import {matchedRecent} from '../../web/src/recent-match.ts';
 import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
@@ -50,6 +51,8 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
   if(day!==kstDay(now)||!DAY.test(day)||q.length>50||/[\u0000-\u001f]/.test(q)||
     !/^[1-9]\d{0,2}$/.test(pageText)||Number(pageText)>1000)throw new InvalidProvisionalQuery();
   const page=Number(pageText),limit=10;
+  const resultPatterns=parseResultPatterns(p.get('result_signals')||'');
+  if(resultPatterns===null||p.getAll('result_signals').length>1)throw new InvalidProvisionalQuery();
   const selected=names(p.get('signals')||'',k=>SIGNALS.has(k),20);
   const gc=names(p.get('gc')||'',k=>own(GC,k),5),tech=names(p.get('tech')||'',k=>own(TECH,k),5);
   const signalLogic=logic(p,'logic'),gcLogic=logic(p,'gc_logic'),techLogic=logic(p,'tech_logic');
@@ -58,7 +61,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
   const floor=Number(p.get('min_pattern_n')||'8'),highlight=p.get('highlight_up')||'70',onlyPattern=p.get('only_pattern')||'0';
   if(![3,4,5,6,7,8,10,15,20,30].includes(floor)||!['off','60','70','80','90'].includes(highlight)||!['0','1'].includes(onlyPattern))throw new InvalidProvisionalQuery();
   if(!/^\d{1,5}$/.test(amountText)||amount>50000||!['recent','amount_surge','amount_decline','recommended'].includes(sort)||!['0','1'].includes(aiOnly))throw new InvalidProvisionalQuery();
-  const empty={storage:'TURSO',day,pattern_confirmed:false,complete_market:false,
+  const empty={storage:'TURSO',result_signals:resultPatterns.join(','),day,pattern_confirmed:false,complete_market:false,
     data_status:'NOT_PUBLISHED',page,limit,total:0,matched_count:0,observed_count:0,ai_count:null as number|null,ai_asof:RECENT_ASOF,ai_only:false,ai_evidence_count:0,unfiltered_total:0,history_ready:false,pattern_filter_applied:false,
     eligible_count:0,turnover_available_count:0,reference_day:null as string|null,
     scan_asof_utc:null as string|null,latest_observed_utc:null as string|null,items:[] as unknown[]};
@@ -105,6 +108,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     if(q){const needle='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
       filters.push("(code LIKE ? ESCAPE '\\' OR "+displayName+" LIKE ? ESCAPE '\\')");args.push(needle,needle);}
     if(selected.length){filters.push('('+selected.map(()=>"instr(','||"+field('signals')+"||',',?)>0").join(signalLogic)+')');args.push(...selected.map(s=>','+s+','));}
+    if(resultPatterns.length){filters.push('('+resultPatterns.map(()=>"instr(','||"+field('signals')+"||',',?)>0").join(' OR ')+')');args.push(...resultPatterns.map(k=>','+k+','));}
     if(gc.length)filters.push('('+gc.map(k=>flag(GC[k])).join(gcLogic)+')');
     if(tech.length)filters.push('('+tech.map(k=>TECH[k]).join(techLogic)+')');
     if(amount>0){filters.push(field('turnover_available')+'=1 AND '+field('traded_amount_krw')+'>=?');args.push(amount*100000000);}
