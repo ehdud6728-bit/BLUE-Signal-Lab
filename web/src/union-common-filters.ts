@@ -1,10 +1,11 @@
+import {resultPatternMatches} from './result-pattern-filter.ts';
 import {blueStateMatches,type BlueStateMode} from './blue-state-filter.ts';
 import {g80MatchingBars} from './g80-mini-overlay.ts';
 import {rotationMatches,type RotationFilter,type RotationSnapshot} from './rotation-search.ts';
 import type {UnionRow} from './search-union.ts';
 type Tri=true|false|null;
 export type IndicatorRow={code:string;close:number;eligibility:string;history:number;values:Record<string,number|null>;crosses:Record<string,boolean>};
-export type CommonFilters={gc:string[];gcLogic:'any'|'all';tech:string[];techLogic:'any'|'all';tip:boolean;blue:BlueStateMode;rotation:RotationFilter;tomato:boolean;threshold:number|null;floor:number};
+export type CommonFilters={resultPatterns?:string[];gc:string[];gcLogic:'any'|'all';tech:string[];techLogic:'any'|'all';tip:boolean;blue:BlueStateMode;rotation:RotationFilter;tomato:boolean;threshold:number|null;floor:number};
 export type IndicatorEvidence={status:'READY'|'NOT_IMPORTED'|'FAILED';items:Map<string,IndicatorRow>};
 const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 const number=(x:unknown)=>finite(x)?x:typeof x==='string'&&x.trim()!==''&&Number.isFinite(Number(x))?Number(x):null;
@@ -65,7 +66,7 @@ export function filterUnionRow(r:UnionRow,f:CommonFilters,ind:IndicatorEvidence,
   const n=number(x?.extras.r159_pattern_n_10d),p=number(x?.extras.r159_pattern_up_10d);
   pattern=x?.day===r.day&&x.close===r.close&&n!==null&&p!==null&&Number.isInteger(n)&&n>=f.floor&&p>=0&&p<=100?p>=f.threshold:null;
  }
- return triGroup([triGroup(g,f.gcLogic),triGroup(t,f.techLogic),tip,blue(r,f.blue),rotation,pattern],'all');
+ return triGroup([resultPatternMatches(r.signals,f.resultPatterns??[]),triGroup(g,f.gcLogic),triGroup(t,f.techLogic),tip,blue(r,f.blue),rotation,pattern],'all');
 }
 export function withUnionEvidence(r:UnionRow,ind:IndicatorEvidence,tomato:Map<string,UnionRow>|null,rot:RotationSnapshot|null=null):UnionRow{
  const i=identity(r,ind.items.get(r.code)),extras={...r.extras};

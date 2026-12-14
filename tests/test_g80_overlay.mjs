@@ -154,6 +154,22 @@ test('G143 independent stock GC, OR/AND and unknown are distinct',()=>{
  assert.equal(filterUnionRow(r,{...cf,tech:['ma224']},ev(r),null,null),null);
  const enriched=withUnionEvidence(r,ev(r),null);assert.equal(enriched.extras.rsi_gc,true);assert.deepEqual(enriched.signals,[]);assert.equal(enriched.extras.diagnostic_status,undefined);
 });
+import {parseResultPatterns,resultPatternMatches,RESULT_PATTERN_GROUPS} from '../web/src/result-pattern-filter.ts';
+test('BB and ENV result filters keep distinct labels, intersect union before paging',()=>{
+ const r={...urow(9,'technical'),signals:['BB20_LOWER','ENV20']};
+ const other={...urow(10,'technical'),signals:['BB20_LOWER_ALT','BB30_LOWER_RECLAIM']};
+ assert.equal(filterUnionRow(r,cf,emptyIndicators(),null,null),true);
+ assert.equal(filterUnionRow(r,{...cf,resultPatterns:['BB20_LOWER']},emptyIndicators(),null,null),true);
+ assert.equal(filterUnionRow(other,{...cf,resultPatterns:['BB20_LOWER']},emptyIndicators(),null,null),false);
+ assert.equal(filterUnionRow(other,{...cf,resultPatterns:['BB30_LOWER']},emptyIndicators(),null,null),false);
+ assert.equal(filterUnionRow(other,{...cf,resultPatterns:['BB30_LOWER_RECLAIM','ENV20']},emptyIndicators(),null,null),true);
+ assert.equal(filterUnionRow(urow(11,'blue'),{...cf,resultPatterns:['BB20_LOWER']},emptyIndicators(),null,null),false);
+ assert.equal(resultPatternMatches(['BB20XLOWER'],['BB20_LOWER']),false);
+ assert.equal(parseResultPatterns('BB20_LOWER,BB30_LOWER')?.length,2);
+ assert.equal(parseResultPatterns('BB20_LOWER,BB20_LOWER'),null);
+ assert.equal(parseResultPatterns('BB20%'),null);
+ assert.equal(RESULT_PATTERN_GROUPS.flatMap(g=>g.items).length,16);
+});
 test('G143 tomato evidence and rotation require exact day/price; unknown is not no-match',()=>{
  const r=urow(9,'blue'),t={...r,extras:{r159_pattern_n_10d:4,r159_pattern_up_10d:75}},m=new Map([[r.code,t]]);
  assert.equal(filterUnionRow(r,{...cf,tomato:true},emptyIndicators(),null,m),true);

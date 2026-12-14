@@ -14,6 +14,7 @@ import {makeRhythmRecord} from '../../web/src/rhythm-observation.mjs';
 import {createClient} from '@libsql/client/web';
 import {matchedRecent} from '../../web/src/recent-match.ts';
 import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
+import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
 import {technicalFilterWhere} from './technical-filters.ts';
 import {attachStockCardClassification} from './stock-card-classification.ts';
 import {tursoRotationLeaders} from './turso-rotation-leaders.ts';
@@ -280,6 +281,8 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   const q=(p.get('q')||'').trim();if(q.length>60||/[\u0000-\u001f]/.test(q))bad();
   const code=(p.get('code')||'').trim().toUpperCase();if(code&&!CODE.test(code))bad();
   const runId=(p.get('run_id')||'').trim();if(runId&&!/^blue_market_20\d{6}$/.test(runId))bad();
+  const resultPatterns=parseResultPatterns(p.get('result_signals')||'');
+  if(resultPatterns===null||p.getAll('result_signals').length>1)bad();
   const signals=tagNames(p.get('signals')||'');
   if(signals.length>20||signals.some(s=>!ALLOWED.has(s)))bad();
   const logic=p.get('logic')||'any',gcLogic=p.get('gc_logic')||'any',techLogic=p.get('tech_logic')||'any';
@@ -317,6 +320,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     args.push(...nameArgs);}
   if(signals.length){filters.push('('+signals.map(()=>"(','||signal_names||',') LIKE ?")
     .join(logic==='all'?' AND ':' OR ')+')');args.push(...signals.map(s=>`%,${s},%`));}
+  if(resultPatterns.length){filters.push('('+resultPatterns.map(()=>"instr(','||signal_names||',',?)>0").join(' OR ')+')');args.push(...resultPatterns.map(k=>','+k+','));}
   if(gcNames.length){filters.push('('+gcNames.map(k=>
     `LOWER(CAST(json_extract(extras_json,'$.${GC[k]}') AS TEXT)) IN ('true','1')`)
     .join(gcLogic==='all'?' AND ':' OR ')+')');}
@@ -563,7 +567,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       if(basic)try{await attachG81Prior(client,ordered,hashes)}catch{/* ordinary search remains usable */}
     }
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
-    return {storage:'TURSO',data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
+    return {storage:'TURSO',result_signals:resultPatterns.join(','),data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
       mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
       ...(unionProof?{union_source_sha256:unionSource}:{}),
