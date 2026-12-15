@@ -5,7 +5,7 @@ import {responseMatchesSearchScope,provisionalMatchesDay,showConfirmedFallback,p
 import QuickSearchDate from './QuickSearchDate';
 import RhythmCardSummary from './RhythmCardSummary';
 import {matchedRecent} from './recent-match';
-import {caseParams,sameAiCase,matchesSelectedCase,publishedCase,type AiCaseSelection} from './ai-case-selection';
+import {caseParams,sameAiCase,matchesSelectedCase,publishedCase,readAiFacets,searchAiMatches,type AiCaseSelection,type AiFacets} from './ai-case-selection';
 import {patternLabel} from './research-pattern-label';
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
 import RecentPatternReference from './RecentPatternReference';
@@ -192,8 +192,10 @@ function App(){
   const [aiContextUnverified,setAiContextUnverified]=useState<number|null>(null);
   const [aiCase,setAiCase]=useState<AiCaseSelection|null>(null),aiCaseRef=useRef<AiCaseSelection|null>(null);
   const rememberAiCase=(s:AiCaseSelection|null)=>{aiCaseRef.current=s;setAiCase(s);};
-  const aiCaseOptions=RECENT_RECOMMENDATIONS.filter(r=>r.tier==='SHORT_RECOMMENDATION').map(r=>({r,s:{asof:RECENT_ASOF,group:r.group,pattern:r.pattern,horizon:r.horizon_trading_days}}));
+  const [aiFacets,setAiFacets]=useState<AiFacets|null>(null);
+  const aiCaseOptions=(aiFacets?.options??[]).map(x=>({s:x.selection,count:x.count,r:publishedCase(x.selection)!}));
   const aiCaseKey=(s:AiCaseSelection)=>caseParams(s).toString();
+  const aiCaseAbsent=!!aiCase&&!aiCaseOptions.some(x=>aiCaseKey(x.s)===aiCaseKey(aiCase));
   const [total,setTotal]=useState<number|null>(null);
   const [page,setPage]=useState(1);
   const [busy,setBusy]=useState(false);
@@ -307,7 +309,7 @@ function App(){
     rotationSelectionRef.current=null;setRotationFilter('off');setRotationMeta(null);
     dateSelectionLocked.current=true;
     ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();
-    setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setAiContextUnverified(null);setSelected(null);
+    setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setSelected(null);
     setPage(1);setDataStatus('');setProvisionalResult(null);setBusy(false);setError('');setStatus('');setSearchReadStatus('');
   };
   const chooseDate=(value:string)=>{invalidateDateResults();setDate(value);};
@@ -508,7 +510,7 @@ function App(){
     }catch(e){
       setPatternStatus('unavailable');
       setPatternSourceError(e instanceof Error?e.message:'Turso/D1 분석 날짜를 조회하지 못했습니다.');
-      setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);
+      setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);
     }
   },[]);
   const onTursoUnavailable=useCallback((message:string)=>{void fallbackToD1(message);},[fallbackToD1]);
@@ -630,7 +632,7 @@ function App(){
     const started=Date.now();
     const readTimer=window.setTimeout(()=>readController.abort(),30000);
     setBusy(true);setError('');setStatus('');setSearchReadStatus('검색 결과 조회 중');setProvisionalResult(null);
-    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setSelected(null);setRotationMeta(null);
+    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setSelected(null);setRotationMeta(null);
     const queryMode=requestedDay?'single':mode,queryDate=requestedDay||date;
     const dateScope={mode:queryMode,start:queryMode==='single'?queryDate:start,end:queryMode==='single'?queryDate:end} as const;
     if(requestedDay){setMode('single');setDate(requestedDay);}
@@ -647,6 +649,7 @@ function App(){
       if(selectedWatermelon)u.searchParams.set('watermelon',selectedBlueMode);
       if(source==='turso')u.searchParams.set('g79_overlay','1');
       const fastPage=source==='turso'&&querySort!=='recommended'&&!effectiveAiOnly;
+      const facetScope=source==='turso'&&queryMode==='single';
       if(rotationScope&&!fastPage)u.searchParams.set('rotation_observe','1');
       if(source==='turso'){
         if(fastPage)u.searchParams.set('basic','1');else u.searchParams.set('include_classification','1');
@@ -660,6 +663,7 @@ function App(){
       u.searchParams.set('sort',querySort);
       if(source==='turso'&&!fastPage){u.searchParams.set('ai_summary','1');if(effectiveAiOnly)u.searchParams.set('ai_only','1');}
       if(chosenAiCase)caseParams(chosenAiCase).forEach((v,k)=>u.searchParams.set(k,v));
+      if(facetScope&&!fastPage)u.searchParams.set('ai_facets','1');
       if(selectedGc.length){u.searchParams.set('gc',selectedGc.join(','));u.searchParams.set('gc_logic',selectedGcLogic);}
       if(selectedTech.length){u.searchParams.set('tech',selectedTech.join(','));u.searchParams.set('tech_logic',selectedTechLogic);}
       u.searchParams.set('min_amount_eok',String(queryAmountEok));
@@ -685,6 +689,7 @@ function App(){
         provisionalUrl.searchParams.set('include_classification','1');
         if(effectiveAiOnly)provisionalUrl.searchParams.set('ai_only','1');
         if(chosenAiCase)caseParams(chosenAiCase).forEach((v,k)=>provisionalUrl.searchParams.set(k,v));
+        if(facetScope)provisionalUrl.searchParams.set('ai_facets','1');
         provisionalUrl.searchParams.set('min_pattern_n',String(patternOverride?.minSamples??patternSampleMin));
         provisionalUrl.searchParams.set('highlight_up',effectiveHighlightMin===null?'off':String(effectiveHighlightMin));
         if(effectiveOnlyPattern&&effectiveHighlightMin!==null)provisionalUrl.searchParams.set('only_pattern','1');
@@ -707,6 +712,10 @@ function App(){
             provisional:true,observed_at_utc:r.observed_at_utc})));
           setR1593Prices({});setR1593Busy(false);setR1593Error('');setR1593AutoStatus('');setR1595RequestNote('');
           const liveAiReady=live.ai_asof===RECENT_ASOF&&typeof live.ai_count==='number';
+          const facets=readAiFacets(live.ai_facets,queryDate);
+          const expected=chosenAiCase?facets?.options.find(x=>sameAiCase(x.selection,chosenAiCase))?.count??0:facets?.ai_count;
+          if(facets&&(facets.base_count!==live.unfiltered_total||expected!==live.ai_count||live.total!==(live.ai_only?expected:facets.base_count)))throw Error('장중 AI 필터 집계 불일치');
+          setAiFacets(facets);
           setDays([]);setSelected(null);setAiCount(liveAiReady?live.ai_count:null);setAiContextUnverified(chosenAiCase?live.ai_case_unknown??null:live.ai_context_unknown??null);setAiOnly(liveAiReady&&live.ai_only===true);
           setTotal(live.total);setAllCount(live.unfiltered_total??live.total);setPage(p);setDataStatus('');
           setAppliedNameQuery(queryName);setAppliedAmountEok(queryAmountEok);
@@ -725,7 +734,7 @@ function App(){
         if(live.data_status==='VERIFIED_EOD_AVAILABLE')confirmedTodayReady=true;
         if(live.data_status==='NOT_PUBLISHED'){
           setSearchReadStatus('잠정 자료 미게시');
-          setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
+          setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
           setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
           setAppliedAmountEok(queryAmountEok);
           if(provisionalWindowKST())setStatus('당일 잠정 패턴 분석 결과가 아직 저장되지 않았습니다. 아래에서 KIS 수집 현황을 확인할 수 있습니다.');
@@ -738,7 +747,7 @@ function App(){
       // missing-day SQL search before showing the real collection status.
       if(!confirmedTodayReady&&queryMode==='single'&&source==='turso'&&latest&&queryDate>latest){
         setSearchReadStatus('확정 자료 미저장');
-        setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
+        setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
         setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
         setAppliedSort(querySort);setAppliedAmountEok(queryAmountEok);
         if(queryDate>todayKST())setStatus('아직 거래가 이루어지지 않은 날짜입니다.');
@@ -783,6 +792,10 @@ function App(){
       if(selectedWatermelon&&(d.storage!=='TURSO'||d.watermelon!==selectedBlueMode))throw Error('수박 연구 필터 API 배포가 필요합니다. 기존 검색 결과로 대체하지 않습니다.');
       if(selectedRotation&&(d.storage!=='TURSO'||d.rotation_filter!==selectedRotation.filter||d.rotation_meta?.status!=='READY'||d.rotation_meta?.observed_at_utc!==selectedRotation.at||d.rotation_meta?.day!==selectedRotation.day))
         throw Error('순환매 검색 API 또는 관측 기준일 불일치 · 기존 검색 결과로 대체하지 않습니다.');
+      const facets=facetScope?readAiFacets(d.ai_facets,queryDate):null;
+      const expectedFacet=chosenAiCase?facets?.options.find(x=>sameAiCase(x.selection,chosenAiCase))?.count??0:facets?.ai_count;
+      if(facets&&(facets.base_count!==d.unfiltered_total||expectedFacet!==d.ai_count||d.total!==(d.ai_only?expectedFacet:facets.base_count)))throw Error('확정 AI 필터 집계 불일치');
+      setAiFacets(facets);
       setRotationMeta(rotationScope&&d.storage==='TURSO'?d.rotation_meta??null:null);
       setAppliedResearchTip(selectedResearchTip);setAppliedWatermelon(selectedWatermelon);setAppliedBlueMode(selectedBlueMode);
       setAiCount(d.ai_asof===RECENT_ASOF&&typeof d.ai_count==='number'?d.ai_count:null);const proof=d.ai_context_coverage;setAiContextUnverified(chosenAiCase?d.ai_case_unknown??null:d.ai_asof===RECENT_ASOF&&proof?.scope==='FILTERED_UNIVERSE'&&Number.isSafeInteger(proof.partial)&&proof.partial>=0&&Number.isSafeInteger(proof.unavailable)&&proof.unavailable>=0?proof.partial+proof.unavailable:null);setAllCount(d.unfiltered_total??d.total);setAiOnly(d.ai_only===true);
@@ -808,9 +821,10 @@ function App(){
       setSearchReadStatus('기본 검색 '+((Date.now()-started)/1000).toFixed(1)+'초'+(d.timing_ms?.total!=null?' · 서버 '+(Number(d.timing_ms.total)/1000).toFixed(1)+'초':'')+(recovery.reduced?' · 경량 재조회':''));
       // Optional details must not block the first page, and must belong to
       // the very same search. No whole-universe AI count on ordinary pages.
-      if(fastPage&&d.storage==='TURSO'&&d.data_status==='AVAILABLE'&&Array.isArray(d.items)&&d.items.length){
+      if(fastPage&&d.storage==='TURSO'&&d.data_status==='AVAILABLE'&&Array.isArray(d.items)&&(d.items.length||facetScope)){
         const evidenceUrl=new URL(u);evidenceUrl.searchParams.delete('basic');
         evidenceUrl.searchParams.set('page_evidence','1');evidenceUrl.searchParams.set('include_classification','1');
+        if(facetScope)evidenceUrl.searchParams.set('ai_facets','1');
         if(rotationScope)evidenceUrl.searchParams.set('rotation_observe','1');
         const ctrl=new AbortController();evidenceAbort.current=ctrl;
         const timer=window.setTimeout(()=>ctrl.abort(),30000);
@@ -825,6 +839,10 @@ function App(){
             if((selectedResultPatterns.length&&(e.result_signals!==selectedResultPatterns.join(',')||!Array.isArray(e.items)||e.items.some((r:Signal)=>!Array.isArray(r.signals)||!resultPatternMatches(r.signals,selectedResultPatterns))))||(selectedWatermelon&&e.watermelon!==selectedBlueMode)||e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
             if(ctrl.signal.aborted||serial!==searchVersion.current)return;
             if(selectedRotation&&(e.rotation_filter!==selectedRotation.filter||e.rotation_meta?.status!=='READY'||e.rotation_meta?.observed_at_utc!==selectedRotation.at||e.rotation_meta?.day!==selectedRotation.day))throw Error('ROTATION_EVIDENCE_CHANGED');
+            const facetResult=facetScope?readAiFacets(e.ai_facets,queryDate):null;
+            if(facetResult&&(facetResult.base_count!==d.total||facetResult.ai_count!==e.ai_count))throw Error('AI_FACET_COUNT_CHANGED');
+            setAiFacets(facetResult);
+            if(facetResult)setAiCount(facetResult.ai_count);
             setRows(previous=>basis(previous)===key?e.items:previous);
             setRotationMeta(rotationScope?e.rotation_meta??null:null);
             setSearchReadStatus(baseStatus+' · 상세 정보 반영'+(e.timing_ms?.total!=null?' (서버 '+(Number(e.timing_ms.total)/1000).toFixed(1)+'초)':''));
@@ -857,7 +875,7 @@ function App(){
           }
         }else setStatus('기간 중 저장된 날짜만 조회했습니다. 미분석 날짜의 일괄 실행은 지원하지 않습니다.');
       }
-    }catch(e){if(serial===searchVersion.current){setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setDataStatus('');}}
+    }catch(e){if(serial===searchVersion.current){setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setDataStatus('');}}
     finally{window.clearTimeout(readTimer);if(serial===searchVersion.current)setBusy(false);}
   }
   // R1581_SCAN_RESUME: keep polling while navigating; persist and resume after reload.
@@ -967,7 +985,7 @@ function App(){
   // Only a future, independently verified Turso v2 recommendation can qualify.
   const goldSignal=(r:Signal)=>r.provisional?null:validatedResearchSignal(r,storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso');
   const researchFeatures=(r:Signal)=>r.provisional?r.extras?.provisional_candle_features:r.extras?.audited_candle_features;
-  const recentMatch=(r:Signal)=>(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF&&typeof activeProvisional?.ai_count==='number':patternBackend==='turso')&&matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional).length>0;
+  const recentMatch=(r:Signal)=>(r.provisional?activeProvisional?.ai_asof===RECENT_ASOF&&typeof activeProvisional?.ai_count==='number':patternBackend==='turso')&&(aiFacets?searchAiMatches(r.day,r.signals,researchFeatures(r),!r.provisional):matchedRecent(r.day,r.signals,researchFeatures(r),!r.provisional)).length>0;
   const tomatoResearch=(r:Signal)=>{
     const up=patternUp(r),n=num(r,'r159_pattern_n_10d'),label=extra(r,'r159_pattern_label_10d');
     return up!==null&&up>=0&&up<=100&&n!==null&&Number.isInteger(n)&&n>0?{up,n,label:typeof label==='string'?label.slice(0,150):''}:null;
@@ -1215,7 +1233,7 @@ function App(){
                 </section>
                 <section className="blue-pc-stock-evidence" aria-label="과거 연구 성과">
                   <h3>과거 연구 성과</h3>
-                  {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference selectedAiCase={aiCase} provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
+                  {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference fullPoolAi={!!aiFacets} selectedAiCase={aiCase} provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
                   {patternEvidenceBlock(r)}
                 </section>
               </div>
@@ -1264,7 +1282,7 @@ function App(){
               <div className="r1599-mobile-meta">{amountLabel(r)}{unionValues(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
               {goldEvidenceBlock(r)}
-              {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference selectedAiCase={aiCase} provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
+              {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference fullPoolAi={!!aiFacets} selectedAiCase={aiCase} provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
               {patternEvidenceBlock(r)}
               <details className="search-card-more" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
                 <summary>기술·연구 상세 보기</summary>
@@ -1545,7 +1563,7 @@ function App(){
           <div className="metric"><span>확정 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 기준</small></div>
         </div>
         {storageMode==="turso"&&<section className="ai-search-panel" aria-label="AI 패턴 브리핑 및 필터"><div className="ai-brief-compact"><div><strong>AI 패턴 브리핑</strong><small>{RECENT_ASOF} 기준 · 단기 조건 {RECENT_RECOMMENDATIONS.filter(x=>x.tier==="SHORT_RECOMMENDATION").length}개 · 과거 조건 일치 포함</small></div><button type="button" className="filter-toggle" onClick={()=>{setAiResearchTab("recommend");nav("ai");}}>상세 연구</button></div>
-        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><label htmlFor="ai-pattern-filter-select">AI 패턴 필터</label><div className="ai-pattern-filter-control"><select id="ai-pattern-filter-select" aria-label="AI 패턴 필터" disabled={busy} value={aiCase?aiCaseKey(aiCase):aiOnly?'ALL_AI':''} onChange={e=>{const v=e.target.value;const item=aiCaseOptions.find(x=>aiCaseKey(x.s)===v);void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!!item||v==='ALL_AI',aiCase:item?.s??null});}}><option value="">전체 검색</option><option value="ALL_AI">AI 추천 전체</option>{aiCase&&!aiCaseOptions.some(x=>aiCaseKey(x.s)===aiCaseKey(aiCase))&&<option value={aiCaseKey(aiCase)}>{patternLabel(aiCase.pattern)} · {aiCase.horizon}일</option>}{[1,2,3,5,10,20].map(h=><optgroup key={h} label={h+'일 관측'}>{aiCaseOptions.filter(x=>x.s.horizon===h).map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>{patternLabel(x.s.pattern)} · {x.r.positive_return_probability_pct.toFixed(2)}% · {x.r.sample_count}건</option>)}</optgroup>)}</select></div>{aiCase&&<small className="ai-pattern-filter-selected">{patternLabel(aiCase.pattern)} · {aiCase.horizon}일 · {activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
+        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><label htmlFor="ai-pattern-filter-select">AI 패턴 필터</label><div className="ai-pattern-filter-control"><select id="ai-pattern-filter-select" aria-label="AI 패턴 필터" disabled={busy||!aiFacets} value={aiCaseAbsent?'NO_MATCH':aiCase?aiCaseKey(aiCase):aiOnly?'ALL_AI':''} onChange={e=>{const v=e.target.value;const item=aiCaseOptions.find(x=>aiCaseKey(x.s)===v);void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!!item||v==='ALL_AI',aiCase:item?.s??null});}}><option value="">전체 검색{aiFacets?' ('+aiFacets.base_count+'종목)':''}</option>{(aiFacets?.ai_count??0)>0&&<option value="ALL_AI">AI 추천 전체 ({aiFacets!.ai_count}종목)</option>}{aiOnly&&!aiCase&&!(aiFacets?.ai_count)&&<option value="ALL_AI" disabled>AI 추천 일치 없음</option>}{aiCaseAbsent&&<option value="NO_MATCH" disabled>{aiFacets?'선택 조건 일치 없음':'일치 조건 확인 중'}</option>}{[1,2,3,5,10,20].filter(h=>aiCaseOptions.some(x=>x.s.horizon===h)).map(h=><optgroup key={h} label={h+'일 관측'}>{aiCaseOptions.filter(x=>x.s.horizon===h).map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>[{x.count}종목] {patternLabel(x.s.pattern)} · {x.r.up.toFixed(2)}%</option>)}</optgroup>)}</select></div><small className="ai-pattern-filter-note">{aiFacets?aiFacets.options.length+'개 일치 조건 · '+aiFacets.ai_count+'개 AI 추천 종목 (조건 간 중복 제외)':total===null?'먼저 검색 버튼을 눌러 주세요.':'전체 결과의 AI 조건 확인 중 또는 미확인 · 다시 검색할 수 있습니다.'}</small>{aiCase&&<small className="ai-pattern-filter-selected">{patternLabel(aiCase.pattern)} · {aiCase.horizon}일 · {aiFacets?(aiCaseOptions.find(x=>sameAiCase(x.s,aiCase))?.count??0)+'종목 일치 · ':''}{activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
         {searchReadStatus&&<small className="r1599-mobile-meta" role="status">{searchReadStatus}</small>}
         {error&&<div className="notice error" role="alert"><AlertCircle size={17}/>{error}</div>}
         {status&&<div className="notice"><AlertCircle size={17}/><div>{status}
