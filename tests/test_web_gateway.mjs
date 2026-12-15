@@ -103,3 +103,23 @@ test('paper scorecard receives the same verified owner as tracking, never spoofe
  assert.equal((await handler(request(null,'/api/basket/paper'))).status,401);
  assert.equal((await handler(request(a,'/api/basket/paper','POST'))).status,403);
 });
+
+test('gateway classifies missing bindings and retries only explicit transient GET failure',async()=>{
+ const t=await sign();
+ const absent=await gateway.fetch(request(t),{});
+ assert.equal(absent.status,503);assert.equal((await absent.json()).error,'GATEWAY_BINDING_UNAVAILABLE');
+ let calls=0;
+ const e={BLUE_API:{fetch:async r=>{calls++;assert.equal(r.headers.get('X-Blue-Gateway-Token'),t);
+  assert.equal(r.headers.get('Cookie'),null);if(calls===1)throw Object.assign(Error('private secret'),{retryable:true});return Response.json({ok:true});}}};
+ const r=await gateway.fetch(request(t),e);assert.equal(r.status,200);assert.equal(calls,2);
+});
+test('gateway never retries overloaded, ordinary exceptions or POST writes; error text stays private',async()=>{
+ const t=await sign();
+ for(const [method,props,expected] of [['GET',{overloaded:true,retryable:true},'GATEWAY_API_OVERLOADED'],['GET',{},'GATEWAY_API_UNAVAILABLE'],['POST',{retryable:true},'GATEWAY_API_RETRYABLE']]){
+  let calls=0;
+  const r=await gateway.fetch(request(t,method==='POST'?'/api/research/request':'/api/eod/dates',method),{BLUE_API:{fetch:async()=>{calls++;throw Object.assign(Error('private secret'),props)}}});
+  assert.equal(r.status,503);assert.equal(calls,1);assert.deepEqual(await r.json(),{error:expected});
+ }
+ let calls=0;const r=await gateway.fetch(request(t),{BLUE_API:{fetch:async()=>{calls++;throw Object.assign(Error('private secret'),{retryable:true})}}});
+ assert.equal(calls,2);assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'GATEWAY_API_RETRYABLE'});
+});
