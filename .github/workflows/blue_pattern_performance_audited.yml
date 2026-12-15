@@ -12,6 +12,11 @@ on:
         description: 'Optional frozen Dec 10 cohort audit; use 120 or 250 sessions (no short-window publish)'
         type: boolean
         default: false
+      private_ai_cases_mode:
+        description: 'off: unchanged / inspect: exact published case validation / apply: private case storage (120 or 250 sessions)'
+        type: choice
+        options: ['off','inspect','apply']
+        default: 'off'
       private_charts_mode:
         description: 'off: existing aggregate only / inspect: private chart validation / apply: private Turso evidence storage'
         type: choice
@@ -20,6 +25,8 @@ on:
   pull_request:
     paths:
       - 'tools/turso/private-pattern-charts*'
+      - 'tools/turso/private-ai-short-cases*'
+      - 'worker/src/private-ai-case-contract.mjs'
       - 'tools/turso/independent-tech-study*'
       - 'research/pattern_performance*.py'
       - 'research/pattern_entry_timing.py'
@@ -56,6 +63,13 @@ jobs:
           node --test tools/turso/independent-tech-study.test.mjs
       - name: Frozen recommendation execution synthetic tests
         run: python3 research/pattern_performance_short_execution.py --test
+      - name: Exact private AI case tests
+        run: |
+          python3 research/test_pattern_performance_short_cases.py
+          node --test tools/turso/private-ai-short-cases.test.mjs
+      - name: Guard private case capture from publication
+        if: github.event_name == 'workflow_dispatch' && inputs.private_ai_cases_mode != 'off' && inputs.sessions == '60'
+        run: exit 1
       - name: Guard against publication from optional execution audit
         if: github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions == '60'
         run: exit 1
@@ -189,6 +203,18 @@ jobs:
             output/pattern/profitability-audit.json
             output/pattern/archive/
           if-no-files-found: error
+      - name: Capture exact published private AI cases (manual only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.private_ai_cases_mode != 'off' && inputs.sessions != '60'
+        env:
+          CASE_MODE: ${{ inputs.private_ai_cases_mode }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          private_dir=$(mktemp -d)
+          trap 'rm -rf "$private_dir"' EXIT
+          python3 research/pattern_performance_short_cases.py --source output/pattern/source.json --snapshot research/adaptive-history/latest.json --out "$private_dir/cases.json"
+          node tools/turso/private-ai-short-cases.mjs "$CASE_MODE" "$private_dir/cases.json"
       - name: Exact frozen short recommendation execution research (manual only)
         id: exact_short_execution
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions != '60'
