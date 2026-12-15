@@ -3,7 +3,7 @@ import {createClient} from '@libsql/client/web';
 import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
 import {InvalidProvisionalQuery} from './turso-provisional-search.ts';
 import {matchedRecent,needsAuditedContext} from '../../web/src/recent-match.ts';
-import {selectedCase,publishedCase,matchesSelectedCase,selectedCaseUnknown} from '../../web/src/ai-case-selection.ts';
+import {selectedCase,publishedCase,matchesSelectedCase,selectedCaseUnknown,buildAiFacets,searchAiMatches} from '../../web/src/ai-case-selection.ts';
 import {provisionalAiContext,type ProvisionalCandidate} from './audited-ai-context.ts';
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from '../../web/src/recent-pattern-data.ts';
 import {attachStockCardClassification} from './stock-card-classification.ts';
@@ -60,6 +60,8 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
   const signalLogic=logic(p,'logic'),gcLogic=logic(p,'gc_logic'),techLogic=logic(p,'tech_logic');
   const amountText=p.get('min_amount_eok')||'0',amount=Number(amountText);
   const sort=p.get('sort')||'recent',aiOnly=p.get('ai_only')||'0';
+  const aiFacetsRequested=p.get('ai_facets')==='1';
+  if(p.getAll('ai_facets').length>1||!['0','1'].includes(p.get('ai_facets')??'0'))throw new InvalidProvisionalQuery();
   const exactRequested=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'].some(k=>p.has(k));
   const aiCase=exactRequested?selectedCase(p):null;
   if(exactRequested&&(!aiCase||aiOnly!=='1'))throw new InvalidProvisionalQuery();
@@ -67,7 +69,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
   if(![3,4,5,6,7,8,10,15,20,30].includes(floor)||!['off','60','70','80','90'].includes(highlight)||!['0','1'].includes(onlyPattern))throw new InvalidProvisionalQuery();
   if(!/^\d{1,5}$/.test(amountText)||amount>50000||!['recent','amount_surge','amount_decline','recommended'].includes(sort)||!['0','1'].includes(aiOnly))throw new InvalidProvisionalQuery();
   const empty={storage:'TURSO',result_signals:resultPatterns.join(','),day,pattern_confirmed:false,complete_market:false,
-    data_status:'NOT_PUBLISHED',page,limit,total:0,matched_count:0,observed_count:0,ai_count:null as number|null,ai_asof:RECENT_ASOF,ai_case:aiCase,ai_case_unknown:null as number|null,ai_context_unknown:null as number|null,ai_only:false,ai_evidence_count:0,unfiltered_total:0,history_ready:false,pattern_filter_applied:false,
+    data_status:'NOT_PUBLISHED',page,limit,total:0,matched_count:0,observed_count:0,ai_count:null as number|null,ai_asof:RECENT_ASOF,ai_facets:null,ai_case:aiCase,ai_case_unknown:null as number|null,ai_context_unknown:null as number|null,ai_only:false,ai_evidence_count:0,unfiltered_total:0,history_ready:false,pattern_filter_applied:false,
     eligible_count:0,turnover_available_count:0,reference_day:null as string|null,
     scan_asof_utc:null as string|null,latest_observed_utc:null as string|null,items:[] as unknown[]};
   const url=env.TURSO_DATABASE_URL?.trim()||'',authToken=env.TURSO_AUTH_TOKEN?.trim()||'';
@@ -115,7 +117,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
       filters.push("(code LIKE ? ESCAPE '\\' OR "+displayName+" LIKE ? ESCAPE '\\')");args.push(needle,needle);}
     if(selected.length){filters.push('('+selected.map(()=>"instr(','||"+field('signals')+"||',',?)>0").join(signalLogic)+')');args.push(...selected.map(s=>','+s+','));}
     if(resultPatterns.length){filters.push('('+resultPatterns.map(()=>"instr(','||"+field('signals')+"||',',?)>0").join(' OR ')+')');args.push(...resultPatterns.map(k=>','+k+','));}
-    if(aiCase){filters.push("instr(','||"+field('signals')+"||',',?)>0");args.push(','+aiCase.pattern.split('|')[0]+',');}
+    if(aiCase&&!aiFacetsRequested){filters.push("instr(','||"+field('signals')+"||',',?)>0");args.push(','+aiCase.pattern.split('|')[0]+',');}
     if(gc.length)filters.push('('+gc.map(k=>flag(GC[k])).join(gcLogic)+')');
     if(tech.length)filters.push('('+tech.map(k=>TECH[k]).join(techLogic)+')');
     if(amount>0){filters.push(field('turnover_available')+'=1 AND '+field('traded_amount_krw')+'>=?');args.push(amount*100000000);}
@@ -151,7 +153,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     check(candidates.length===total&&new Set(candidates.map(r=>r.code)).size===total);
     const contexts=await provisionalAiContext(db,reference,candidates.flatMap(r=>r.needsContext&&r.proof?[r.proof]:[]));
     for(const r of candidates){const tags=contexts.get(r.code)?.tags;if(r.features&&tags)r.features.push(...tags);
-      const rec=r.features?matchedRecent(day,r.signals,r.features)[0]:undefined;
+      const rec=r.features?(aiFacetsRequested?searchAiMatches(day,r.signals,r.features):matchedRecent(day,r.signals,r.features))[0]:undefined;
       r.rate=aiCase?(matchesSelectedCase(aiCase,day,r.signals,r.features)?publishedCase(aiCase)!.up:null):rec?.positive_return_probability_pct??null;
     }
     const historyReady=candidates.every(r=>r.history);
@@ -159,7 +161,8 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     const appliedPattern=onlyPattern==='1'&&highlight!=='off'&&historyReady;
     const basePool=appliedPattern?candidates.filter(hot):candidates;
     const evidenceCount=basePool.filter(r=>r.features!==null).length;
-    const aiReady=day>RECENT_ASOF&&(!!aiCase||evidenceCount===basePool.length);
+    const aiReady=day>RECENT_ASOF&&(aiFacetsRequested||!!aiCase||evidenceCount===basePool.length);
+    const facets=aiFacetsRequested&&aiReady?buildAiFacets(day,basePool.map(r=>({day,code:r.code,signals:r.signals,features:r.features})),false,aiCase):null;
     const aiCount=aiReady?basePool.filter(r=>r.rate!==null).length:null;
     const caseUnknown=aiCase?basePool.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.features)).length:null;
     const contextUnknown=basePool.filter(r=>RECENT_RECOMMENDATIONS.some(rec=>rec.tier==='SHORT_RECOMMENDATION'&&selectedCaseUnknown({asof:RECENT_ASOF,group:rec.group,pattern:rec.pattern,horizon:rec.horizon_trading_days},r.signals,r.features))).length;
@@ -196,7 +199,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     if(p.get('include_classification')==='1')await attachStockCardClassification(db,items,reference);
     // EOD takes priority even if it arrived while reading this generation.
     if((await eod()).rows.length)return {...empty,data_status:'VERIFIED_EOD_AVAILABLE'};
-    return {...empty,data_status:'KIS_PROVISIONAL_PATTERNS',q,sort,total:pool.length,unfiltered_total:basePool.length,history_ready:historyReady,pattern_filter_applied:appliedPattern,ai_count:aiCount,ai_case_unknown:caseUnknown,ai_context_unknown:contextUnknown,ai_only:appliedAiOnly,ai_evidence_count:evidenceCount,matched_count:matched,
+    return {...empty,data_status:'KIS_PROVISIONAL_PATTERNS',q,sort,total:pool.length,unfiltered_total:basePool.length,history_ready:historyReady,pattern_filter_applied:appliedPattern,ai_count:aiCount,ai_facets:facets,ai_case_unknown:caseUnknown,ai_context_unknown:contextUnknown,ai_only:appliedAiOnly,ai_evidence_count:evidenceCount,matched_count:matched,
       observed_count:meta.observed,eligible_count:meta.eligible,turnover_available_count:meta.quote_coverage.turnoverAvailable,
       reference_day:reference,scan_asof_utc:scan,latest_observed_utc:latest,snapshot_id:id,items};
   }finally{db.close();}
