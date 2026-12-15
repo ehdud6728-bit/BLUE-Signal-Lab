@@ -187,6 +187,7 @@ function App(){
   const onUnionVisible=useCallback((items:UnionRow[])=>setUnionVisible(items.map(unionCardRow)),[unionCardRow]);
   const [days,setDays]=useState<Day[]>([]);
   const [aiCount,setAiCount]=useState<number|null>(null),[aiOnly,setAiOnly]=useState(false),[allCount,setAllCount]=useState<number|null>(null);
+  const [aiContextUnverified,setAiContextUnverified]=useState<number|null>(null);
   const [total,setTotal]=useState<number|null>(null);
   const [page,setPage]=useState(1);
   const [busy,setBusy]=useState(false);
@@ -300,7 +301,7 @@ function App(){
     rotationSelectionRef.current=null;setRotationFilter('off');setRotationMeta(null);
     dateSelectionLocked.current=true;
     ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();
-    setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setSelected(null);
+    setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setAiContextUnverified(null);setSelected(null);
     setPage(1);setDataStatus('');setProvisionalResult(null);setBusy(false);setError('');setStatus('');setSearchReadStatus('');
   };
   const chooseDate=(value:string)=>{invalidateDateResults();setDate(value);};
@@ -501,7 +502,7 @@ function App(){
     }catch(e){
       setPatternStatus('unavailable');
       setPatternSourceError(e instanceof Error?e.message:'Turso/D1 분석 날짜를 조회하지 못했습니다.');
-      setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);
+      setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);
     }
   },[]);
   const onTursoUnavailable=useCallback((message:string)=>{void fallbackToD1(message);},[fallbackToD1]);
@@ -619,7 +620,7 @@ function App(){
     const started=Date.now();
     const readTimer=window.setTimeout(()=>readController.abort(),30000);
     setBusy(true);setError('');setStatus('');setSearchReadStatus('검색 결과 조회 중');setProvisionalResult(null);
-    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setSelected(null);setRotationMeta(null);
+    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setSelected(null);setRotationMeta(null);
     const queryMode=requestedDay?'single':mode,queryDate=requestedDay||date;
     const dateScope={mode:queryMode,start:queryMode==='single'?queryDate:start,end:queryMode==='single'?queryDate:end} as const;
     if(requestedDay){setMode('single');setDate(requestedDay);}
@@ -693,7 +694,7 @@ function App(){
             provisional:true,observed_at_utc:r.observed_at_utc})));
           setR1593Prices({});setR1593Busy(false);setR1593Error('');setR1593AutoStatus('');setR1595RequestNote('');
           const liveAiReady=live.ai_asof===RECENT_ASOF&&typeof live.ai_count==='number';
-          setDays([]);setSelected(null);setAiCount(liveAiReady?live.ai_count:null);setAiOnly(liveAiReady&&live.ai_only===true);
+          setDays([]);setSelected(null);setAiCount(liveAiReady?live.ai_count:null);setAiContextUnverified(null);setAiOnly(liveAiReady&&live.ai_only===true);
           setTotal(live.total);setAllCount(live.unfiltered_total??live.total);setPage(p);setDataStatus('');
           setAppliedNameQuery(queryName);setAppliedAmountEok(queryAmountEok);
           setAppliedSort(liveSort);setResultSort(liveSort);setProvisionalResult(live);
@@ -711,7 +712,7 @@ function App(){
         if(live.data_status==='VERIFIED_EOD_AVAILABLE')confirmedTodayReady=true;
         if(live.data_status==='NOT_PUBLISHED'){
           setSearchReadStatus('잠정 자료 미게시');
-          setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setPage(1);setSelected(null);
+          setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
           setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
           setAppliedAmountEok(queryAmountEok);
           if(provisionalWindowKST())setStatus('당일 잠정 패턴 분석 결과가 아직 저장되지 않았습니다. 아래에서 KIS 수집 현황을 확인할 수 있습니다.');
@@ -724,7 +725,7 @@ function App(){
       // missing-day SQL search before showing the real collection status.
       if(!confirmedTodayReady&&queryMode==='single'&&source==='turso'&&latest&&queryDate>latest){
         setSearchReadStatus('확정 자료 미저장');
-        setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setPage(1);setSelected(null);
+        setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
         setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
         setAppliedSort(querySort);setAppliedAmountEok(queryAmountEok);
         if(queryDate>todayKST())setStatus('아직 거래가 이루어지지 않은 날짜입니다.');
@@ -770,7 +771,7 @@ function App(){
         throw Error('순환매 검색 API 또는 관측 기준일 불일치 · 기존 검색 결과로 대체하지 않습니다.');
       setRotationMeta(rotationScope&&d.storage==='TURSO'?d.rotation_meta??null:null);
       setAppliedResearchTip(selectedResearchTip);setAppliedWatermelon(selectedWatermelon);setAppliedBlueMode(selectedBlueMode);
-      setAiCount(d.ai_asof===RECENT_ASOF&&typeof d.ai_count==='number'?d.ai_count:null);setAllCount(d.unfiltered_total??d.total);setAiOnly(d.ai_only===true);
+      setAiCount(d.ai_asof===RECENT_ASOF&&typeof d.ai_count==='number'?d.ai_count:null);const proof=d.ai_context_coverage;setAiContextUnverified(d.ai_asof===RECENT_ASOF&&proof?.scope==='FILTERED_UNIVERSE'&&Number.isSafeInteger(proof.partial)&&proof.partial>=0&&Number.isSafeInteger(proof.unavailable)&&proof.unavailable>=0?proof.partial+proof.unavailable:null);setAllCount(d.unfiltered_total??d.total);setAiOnly(d.ai_only===true);
       if(source==='turso'&&d.storage==='TURSO'&&queryMode==='single'&&d.data_status==='AVAILABLE'){
         tursoReadyDays.current.add(queryDate);
         if(tursoRequestDate===queryDate||tursoWatchDate===queryDate||tursoCompletedDate===queryDate){
@@ -842,7 +843,7 @@ function App(){
           }
         }else setStatus('기간 중 저장된 날짜만 조회했습니다. 미분석 날짜의 일괄 실행은 지원하지 않습니다.');
       }
-    }catch(e){if(serial===searchVersion.current){setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAllCount(null);setDataStatus('');}}
+    }catch(e){if(serial===searchVersion.current){setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiContextUnverified(null);setAllCount(null);setDataStatus('');}}
     finally{window.clearTimeout(readTimer);if(serial===searchVersion.current)setBusy(false);}
   }
   // R1581_SCAN_RESUME: keep polling while navigating; persist and resume after reload.
@@ -1519,7 +1520,7 @@ function App(){
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
           <button type="button" className={'metric ai-summary-all '+(!aiOnly?'active':'')} disabled={busy||total===null} aria-pressed={!aiOnly} onClick={()=>{if(aiOnly)void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:false});}}><span>검색 결과</span><strong>{total==null?'—':(allCount??total).toLocaleString()}</strong><small>{activeProvisional?'잠정 패턴':total!==null&&appliedResearchTip?'연구 조건 일치':'전체 종목'}</small></button>
-          {storageMode==='turso'&&<button type="button" className={'metric ai-summary-metric '+(aiOnly?'active':'')} disabled={busy||total===null||(!!activeProvisional&&aiCount===null)} aria-pressed={aiOnly} onClick={()=>void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!aiOnly})}><span>AI 추천</span><strong>{total===null||aiCount===null?'—':aiCount}</strong><small>{activeProvisional?'잠정 일치':aiCount===null?'눌러 조회':'일치 종목'}</small></button>}
+          {storageMode==='turso'&&<button type="button" className={'metric ai-summary-metric '+(aiOnly?'active':'')} disabled={busy||total===null||(!!activeProvisional&&aiCount===null)} aria-pressed={aiOnly} onClick={()=>void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!aiOnly})}><span>AI 추천</span><strong>{total===null||aiCount===null?'—':aiCount}</strong><small>{activeProvisional?'잠정 일치':aiCount===null?'눌러 조회':'확인 일치 종목'}</small></button>}
           <div className="metric"><span>검색 거래일</span><strong>{activeProvisional?1:total==null?'—':days.length}</strong><small>{activeProvisional?activeProvisional.day.slice(5).replace('-','.')+' 잠정':'저장된 날짜'}</small></div>
           <div className="metric"><span>확정 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 기준</small></div>
         </div>
@@ -1551,6 +1552,7 @@ function App(){
           {storageMode==='turso'&&<SearchMarketStrength view={marketStrengthView}/>}
           <div className="result-heading"><h2><BarChart3 size={18}/> 검색된 종목 {activeProvisional&&<small>{activeProvisional.day}</small>} <small>{dataStatus==='NOT_IMPORTED'?'일봉 미수집':total===null?'검색 전':total+'건'}</small></h2><span className="eod-pill"><Clock3 size={13}/> {activeProvisional?'KIS 잠정':'EOD'}</span></div>
           {activeProvisional&&<p className="r1599-active-filters">KIS 수집 {activeProvisional.observed_count.toLocaleString()} · 분석 {activeProvisional.eligible_count.toLocaleString()} · 조건 적용 전 검출 {activeProvisional.matched_count.toLocaleString()}종목 · 현재 조건 {activeProvisional.total.toLocaleString()}종목 · 최근 수신 {observedKst(activeProvisional.latest_observed_utc||undefined)} · 패턴 계산 {observedKst(activeProvisional.scan_asof_utc||undefined)} · 미확정 일봉</p>}
+          {!activeProvisional&&aiContextUnverified!==null&&aiContextUnverified>0&&<small className="rc-note">AI 세부조건 일부 미확인 {aiContextUnverified}개 발생행 · 확인된 조건만 표시</small>}
           <p className="r1599-active-filters">검색 결과 기준 · 거래대금 {(appliedAmountEok??amountEok)>0?(appliedAmountEok??amountEok).toLocaleString('ko-KR')+'억원 이상':'전체'} {activeProvisional?' · AI 조건 일치 '+(aiCount===null?'판정 대기':'적용')+' · 토마토 강조 ':' · 토마토 강조 '}{activeProvisional&&!activeProvisional.history_ready?'판정 대기':highlightMin===null?'꺼짐':highlightMin+'% 이상 · 표본 '+patternSampleMin+'건 이상'}{onlyPattern&&highlightMin!==null?' · 해당 종목만 보기':''}{appliedAmountEok!==null&&appliedAmountEok!==amountEok?' · 거래대금 변경 미적용(검색 버튼을 누르세요)':''}</p>
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>{activeProvisional?'KIS 잠정 시세 기준입니다. 골드 테두리는 이전 AI 연구 조건의 잠정 일치이며 독립 검증 전입니다. 토마토는 전 거래일까지 종료된 과거 사례 기준이며 장바구니는 최초 KIS 관측가를 보존합니다. ':'확정 일봉 기준이며 후속 관측 기간은 불완전할 수 있습니다. '} 골드: 연구 추천 · 토마토: 과거 10일 성과 · 대각선: 두 조건 충족. AI 추천 집계에는 최신 연구 조건의 과거 일치 사례가 포함되며 당시 추천을 뜻하지 않습니다. — 표시는 집계 불가입니다.</p></details>
           {total!==null&&appliedWatermelon&&<p className="r1599-active-filters">파란점선 {BLUE_STATE_LABELS[appliedBlueMode]} · {total}건 (기존 검색 조건과 교집합 · 연속 이력 확인 종목만)</p>}
