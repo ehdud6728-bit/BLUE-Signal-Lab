@@ -192,8 +192,17 @@ export function unionPeriodDates(p:UnionPeriod){
  }
  return {requestedDays,unlistedDays};
 }
-export async function collectUnionPeriod(o:UnionOptions,p:UnionPeriod,read:(o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void)=>Promise<UnionDayResult>,signal:AbortSignal,progress:(s:string)=>void=()=>{}):Promise<UnionPeriodResult>{
+/** EOD manifest is only a hint: independent G80/W03 and technical archives can differ.
+ * Probe every weekday and any explicitly stored weekend. Never assert an
+ * unlisted weekday is closed, missing or has zero matches without reading it.
+ */
+export function unionPeriodProbeDates(p:UnionPeriod){
  const {requestedDays,unlistedDays}=unionPeriodDates(p);
+ const probe=[...requestedDays,...unlistedDays.filter(d=>{const n=new Date(d+'T00:00:00Z').getUTCDay();return n!==0&&n!==6})].sort();
+ return {requestedDays:probe,unlistedDays};
+}
+export async function collectUnionPeriod(o:UnionOptions,p:UnionPeriod,read:(o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void)=>Promise<UnionDayResult>,signal:AbortSignal,progress:(s:string)=>void=()=>{}):Promise<UnionPeriodResult>{
+ const {requestedDays,unlistedDays}=unionPeriodProbeDates(p);
  validateOptions({...o,day:p.start});
  const byDay=new Map<string,UnionDayResult>(),failedDays:{day:string;reason:string}[]=[],partialDays:string[]=[];
  const rows:UnionRow[]=[],counts:Partial<Record<SearchKind,number>>={};
