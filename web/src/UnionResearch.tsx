@@ -150,7 +150,7 @@ export default function UnionResearch({api,day,period,amount,kinds,signals,logic
 
    </div>
   </details>
-  {result&&<>
+  {result&&result.byDay.size>0&&<>
    <div className="g140-union-summary"><strong>{result.w03Failure?'확인된 유형 · ':''}{classified.yes.length.toLocaleString()}{period?'건':'종목'} 일치 / {result.rows.length.toLocaleString()}{period?'건':'종목'}</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수{w03Audit?' · W03 원천 이력 미판정 '+w03Audit.unknown.size+'건 별도':''}</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]===undefined?'미완료':result.counts[k]?.toLocaleString()+'건'}</span>)}</div><small>전 시장 기술지표: {period?(indLoading?'날짜별 검증 조회 중':Array.from(indByDay.values()).filter(x=>x.status==='READY').length+'일 원장 확인 · 나머지는 저장값 또는 미판정'):indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
    <small>원천 후보는 추가 조건의 불충족·미판정과 무관하게 모두 보존됩니다. {view==='all'?'현재 전체 원천 후보 표시 (추가 조건 미적용).':'현재 추가 조건 판정별 표시.'}</small>{classified.diagnostics.size>0&&<details><summary>추가 필터별 판정 건수</summary>{Array.from(classified.diagnostics,([label,d])=><div key={label}>{label} · 일치 {d.yes} / 불충족 {d.no} / 미판정 {d.unknown}</div>)}</details>}
    <div className="gc-quick-actions">{([['all','전체 후보',classified.all.length],['match','조건 일치',classified.yes.length],['unknown','미판정',classified.unknown.length],['no','불충족',classified.no]] as const).map(([v,label,n])=><button key={v} type="button" className={view===v?'active':''} aria-pressed={view===v} onClick={()=>setView(v)}>{label} {n}건</button>)}</div>
