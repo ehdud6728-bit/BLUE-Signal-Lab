@@ -120,3 +120,31 @@ test('G81 basic search returns mini candles and G80 indicators before optional d
   await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:day,basic:'1',watermelon:'breakout'}),x.factory,true),/G80_OVERLAY_NOT_COLLECTED/);
  }finally{x.db.close();}
 });
+
+test('599 candidate AI facet lookup uses exact JSON key pairs under a simulated remote bind limit',async()=>{
+ const x=setup();
+ try{
+  const {RECENT_RECOMMENDATIONS}=await import('../web/src/recent-pattern-data.ts');
+  const saved=RECENT_RECOMMENDATIONS.slice();
+  try{
+   RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,{group:'candle_rankings',pattern:'ENV20_LOWER_TOUCH|BULL',horizon_trading_days:3,tier:'SHORT_RECOMMENDATION',positive_return_probability_pct:80});
+   const constrained=()=>{const db=x.factory();return {...db,execute:async cmd=>{
+    const sql=typeof cmd==='string'?cmd:cmd.sql,args=typeof cmd==='string'?[]:cmd.args||[];
+    assert.ok(args.length<=100,'remote bind budget');
+    assert.ok(!sql.includes('(e.trade_day=? AND e.code=?)'));
+    return db.execute(cmd);
+   }};};
+   const date=days[0][0],p=new URLSearchParams({date,ai_facets:'1',ai_facets_only:'1'});
+   const result=await tursoResearchSearch(env,p,constrained,true);
+   assert.equal(result.total,599);assert.equal(result.ai_facets.base_count,599);
+   assert.equal(result.ai_facets.ai_count,300);assert.equal(result.ai_facets.options.length,1);
+   assert.equal(result.ai_facets.options[0].count,300);
+   assert.equal(result.ai_count,300);assert.deepEqual(result.items,[]);
+   assert.equal(x.calls.filter(sql=>sql.includes("json_extract(value,'$[0]') AS day")).length,3);
+   const selected=await tursoResearchSearch(env,new URLSearchParams({date,ai_facets:'1',ai_only:'1',limit:'100'}),constrained,true);
+   assert.equal(selected.total,300);assert.equal(selected.items.length,100);
+   assert.deepEqual(selected.ai_facets,result.ai_facets);
+   assert.ok(selected.items.every(v=>v.day===date&&v.signals.includes('ENV20_LOWER_TOUCH')));
+  }finally{RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved);}
+ }finally{x.db.close();}
+});
