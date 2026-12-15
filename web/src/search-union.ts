@@ -173,3 +173,49 @@ export async function fetchUnion(api:string,o:UnionOptions,signal:AbortSignal,pr
  check(independent.every(v=>v.proof===audit.proof&&v.observed===audit.observed&&v.eligible===audit.eligible),'독립 검색 G80 원장 불일치');
  return {rows:mergeUnion([core.rows,part.rows]),counts:{...core.counts,...part.counts},proofs:{...core.proofs,...part.proofs},w03Audit:audit,w03Failure:null as string|null};
 }
+
+/** Period results retain the original per-day source proofs and discovery identity. */
+export const UNION_PERIOD_MAX_DAYS=62;
+export type UnionPeriod={start:string;end:string;storedDays:string[]};
+export type UnionDayResult=Awaited<ReturnType<typeof fetchUnion>>;
+export type UnionPeriodResult=UnionDayResult&{byDay:Map<string,UnionDayResult>;requestedDays:string[];unlistedDays:string[];failedDays:{day:string;reason:string}[];partialDays:string[]};
+const exactDay=(d:string)=>/^20\d{2}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+export function unionPeriodDates(p:UnionPeriod){
+ check(exactDay(p.start)&&exactDay(p.end)&&p.start<=p.end,'기간 시작일/종료일 오류');
+ const length=(Date.parse(p.end)-Date.parse(p.start))/86400000+1;
+ check(length<=UNION_PERIOD_MAX_DAYS,'통합 기간 검색은 한 번에 최대 62일입니다. 기간을 나누어 조회하세요.');
+ check(p.storedDays.every(exactDay)&&new Set(p.storedDays).size===p.storedDays.length,'저장 거래일 목록 오류');
+ const set=new Set(p.storedDays),requestedDays:string[]=[],unlistedDays:string[]=[];
+ for(let i=0;i<length;i++){
+  const day=new Date(Date.parse(p.start)+86400000*i).toISOString().slice(0,10);
+  (set.has(day)?requestedDays:unlistedDays).push(day);
+ }
+ return {requestedDays,unlistedDays};
+}
+export async function collectUnionPeriod(o:UnionOptions,p:UnionPeriod,read:(o:UnionOptions,signal:AbortSignal,progress:(s:string)=>void)=>Promise<UnionDayResult>,signal:AbortSignal,progress:(s:string)=>void=()=>{}):Promise<UnionPeriodResult>{
+ const {requestedDays,unlistedDays}=unionPeriodDates(p);
+ validateOptions({...o,day:p.start});
+ const byDay=new Map<string,UnionDayResult>(),failedDays:{day:string;reason:string}[]=[],partialDays:string[]=[];
+ const rows:UnionRow[]=[],counts:Partial<Record<SearchKind,number>>={};
+ for(const [i,day] of requestedDays.entries()){
+  if(signal.aborted)throw Error('조회 취소');
+  const prefix=day+' ('+(i+1)+'/'+requestedDays.length+') · ';
+  progress(prefix+'원장 조회');
+  try{
+   const r=await read({...o,day},signal,s=>progress(prefix+s));
+   if(signal.aborted)throw Error('조회 취소');
+   check(r.rows.every(x=>x.day===day)&&new Set(r.rows.map(x=>x.code)).size===r.rows.length,'날짜/종목 중복 오류');
+   byDay.set(day,r);rows.push(...r.rows);
+   if(r.w03Failure)partialDays.push(day);
+   for(const k of o.kinds){const n=r.counts[k];if(n!==undefined)counts[k]=(counts[k]??0)+n}
+  }catch(e){if(signal.aborted)throw e;failedDays.push({day,reason:e instanceof Error?e.message:'원장 조회 실패'})}
+ }
+ if(signal.aborted)throw Error('조회 취소');
+ rows.sort((a,b)=>(b.amount??-1)-(a.amount??-1)||b.day.localeCompare(a.day)||a.code.localeCompare(b.code));
+ return {rows,counts,proofs:{},w03Audit:null,w03Failure:null,byDay,requestedDays,unlistedDays,failedDays,partialDays};
+}
+export async function fetchUnionPeriod(api:string,o:UnionOptions,p:UnionPeriod|undefined,signal:AbortSignal,progress:(s:string)=>void):Promise<UnionPeriodResult>{
+ if(p)return collectUnionPeriod(o,p,(q,s,f)=>fetchUnion(api,q,s,f),signal,progress);
+ const r=await fetchUnion(api,o,signal,progress);
+ return {...r,byDay:new Map([[o.day,r]]),requestedDays:[o.day],unlistedDays:[],failedDays:[],partialDays:r.w03Failure?[o.day]:[]};
+}
