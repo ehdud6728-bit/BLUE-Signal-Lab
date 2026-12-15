@@ -22,7 +22,7 @@ function OutcomePath({row}:{row:Row}){
  <small>다음 시가 {fmt(bars[1].open)} · 이후 최고 {fmt(Math.max(...bars.slice(1).map(b=>b.high)))} · 최저 {fmt(Math.min(...bars.slice(1).map(b=>b.low)))}</small>
  <details><summary>일별 OHLC 확인</summary>{bars.map(b=><small key={b.day}>{b.day} · 시 {fmt(b.open)} / 고 {fmt(b.high)} / 저 {fmt(b.low)} / 종 {fmt(b.close)}</small>)}</details></>;
 }
-export default function AiPatternSymbols({selection,expected,api,latestDay}:{selection:AiCaseSelection;expected:number;api:string;latestDay:string|null}){
+export default function AiPatternSymbols({selection,expected,api,latestDay,onSearchToday}:{selection:AiCaseSelection;expected:number;api:string;latestDay:string|null;onSearchToday?:(s:AiCaseSelection)=>void}){
  const [mode,setMode]=useState<'history'|'current'|null>(null),[page,setPage]=useState(1),[queryDay,setQueryDay]=useState(''),[day,setDay]=useState(''),[result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[chart,setChart]=useState<Row|null>(null),[rev,setRev]=useState(0);
  function show(m:'history'|'current'){
   setPage(1);setResult(null);setChart(null);setError('');
@@ -57,7 +57,7 @@ export default function AiPatternSymbols({selection,expected,api,latestDay}:{sel
   return()=>{active=false;ctrl.abort();window.clearTimeout(timeout);};
  },[mode,page,queryDay,rev,selection.asof,selection.group,selection.pattern,selection.horizon,expected,api]);
  return <div className="rc-section">
- <div className="rc-filter"><button className="rc-action" type="button" aria-pressed={mode==='history'} onClick={()=>show('history')}>과거 종목보기 ({expected}건)</button><button className="rc-action" type="button" aria-pressed={mode==='current'} onClick={()=>show('current')}>현재 일치 종목보기</button>{mode&&<button type="button" onClick={()=>{setMode(null);setResult(null);setChart(null);}}>닫기</button>}</div>
+ <div className="rc-filter"><button className="rc-action" type="button" aria-pressed={mode==='history'} onClick={()=>show('history')}>과거 종목보기 ({expected}건)</button><button className="rc-action" type="button" aria-pressed={mode==='current'} onClick={()=>show('current')}>확정일 일치 종목보기</button>{onSearchToday&&<button type="button" className="rc-action" onClick={()=>onSearchToday(selection)}>당일 검색에 적용</button>}{mode&&<button type="button" onClick={()=>{setMode(null);setResult(null);setChart(null);}}>닫기</button>}</div>
  {mode&&<div className="rc-note"><strong>{patternLabel(selection.pattern)} · {selection.horizon}일</strong>
  {mode==='history'?<small>{selection.asof} 기준 실제 연구 표본 · 발견일 종가 → 종료 종가 · 체결 수익 아님</small>:<><small>확정 기술검색 신호 중 동일 조건 일치 · 기존 과거 표본과 별개</small><label>확정 검색일 <input type="date" value={day} max={latestDay||undefined} onChange={e=>setDay(e.target.value)}/></label><button type="button" disabled={!day||loading} onClick={()=>{setPage(1);setResult(null);setQueryDay(day);setRev(v=>v+1);}}>조회</button>{!queryDay&&<small>확정 검색 날짜를 선택하세요.</small>}</>}
  {loading&&<small>조회 중…</small>}{error&&<p role="status">{error}</p>}
