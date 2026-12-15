@@ -358,3 +358,17 @@ test('normal search retains exact selected AI condition in both sources and rout
  assert.ok(web.includes("onSearchToday={searchAiToday}"));
  assert.ok(card.includes("당일 검색에 적용"));
 });
+
+test('AI pattern filter uses a full-width mobile control inside the existing briefing card',()=>{
+ const web=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../web/src/ai-search-summary.css',import.meta.url),'utf8');
+ const panel=web.slice(web.indexOf('className="ai-search-panel"'),web.indexOf('{searchReadStatus&&<small'));
+ assert.match(panel,/className="ai-brief-compact"/);
+ assert.match(panel,/className="ai-pattern-filter-control"><select id="ai-pattern-filter-select"/);
+ assert.match(panel,/htmlFor="ai-pattern-filter-select"/);
+ assert.match(panel,/className="ai-pattern-filter-selected"/);
+ assert.match(panel,/caseKey|aiCaseKey/);
+ assert.doesNotMatch(panel,/className="rc-filter"/);
+ assert.match(css,/\.ai-search-panel \.ai-pattern-filter-control select\s*\{[^}]*width:100%[^}]*min-height:44px[^}]*border-radius:9px/);
+ assert.match(css,/\.ai-search-panel \.ai-pattern-filter-selected,[\s\S]*?white-space:normal;overflow-wrap:anywhere/);
+});
