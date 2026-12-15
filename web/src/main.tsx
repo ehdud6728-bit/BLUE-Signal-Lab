@@ -1,4 +1,5 @@
 import {w03MetricsValid} from './w03-source';
+import {readSearchWithRecovery,searchFailureCode,describeSearchGatewayError} from './search-read-recovery';
 import LineRoleSummary from './LineRoleSummary';
 import {responseMatchesSearchScope,provisionalMatchesDay,showConfirmedFallback,provisionalSearchSummary} from './search-date-scope';
 import QuickSearchDate from './QuickSearchDate';
@@ -733,20 +734,25 @@ function App(){
         return;
       }
       searchStage=source==='turso'?'Turso 검색 요청':'D1 검색 요청';
-      let r=await fetch(u.toString(),{credentials:'include',cache:'no-store',signal:readController.signal});
+      const recovery=await readSearchWithRecovery(u,readController.signal);
+      let r=recovery.response;
       // D1 is only a secondary path. An HTTP 400 means the query was invalid
       // and must not silently turn into a different source/result.
       if(!selectedResearchTip&&!selectedWatermelon&&!selectedRotation&&!todaySearch&&!confirmedReadOnly&&source==='turso'&&r.status>=500&&querySort!=='recommended'&&!effectiveAiOnly){
+        // A gateway transport failure is not evidence that Turso is unavailable.
+        // Keep the selected source and report the actual failure.
+        if(await searchFailureCode(r)==='TURSO_RESEARCH_UNAVAILABLE'){
         u.pathname='/api/search';
         searchStage='D1 보조 검색 요청';
         u.searchParams.delete('basic');u.searchParams.delete('rotation_observe');
         r=await fetch(u.toString(),{credentials:'include',cache:'no-store',signal:readController.signal});
         if(r.ok){setPatternBackend('d1');setPatternSourceError('Turso 패턴 검색 불가 · D1 보조 DB로 전환됨');}
+        }
       }
       searchStage='검색 응답 읽기 (HTTP '+r.status+')';
       const d=await r.json();
       searchStage='검색 응답 검증';
-      if(!r.ok)throw new Error(selectedRotation&&d.error==='ROTATION_SEARCH_RECEIPT_UNAVAILABLE'?'순환매 관측 자료가 갱신되었거나 미확인입니다. 필터를 전체로 해제한 뒤 재조회해 주세요.':d.error==='G80_OVERLAY_NOT_COLLECTED'?'선택한 날짜 중 수박 연구 자료 미수집 또는 검증 불완전 · 조건 미충족 0건과 다릅니다. G79를 해당 날짜에 실행해 주세요.':d.error||`검색 오류: ${r.status}`);
+      if(!r.ok)throw new Error(selectedRotation&&d.error==='ROTATION_SEARCH_RECEIPT_UNAVAILABLE'?'순환매 관측 자료가 갱신되었거나 미확인입니다. 필터를 전체로 해제한 뒤 재조회해 주세요.':d.error==='G80_OVERLAY_NOT_COLLECTED'?'선택한 날짜 중 수박 연구 자료 미수집 또는 검증 불완전 · 조건 미충족 0건과 다릅니다. G79를 해당 날짜에 실행해 주세요.':typeof d.error==='string'?describeSearchGatewayError(d.error):`검색 오류: ${r.status}`);
       // An older API silently ignores q/sort and would show an incorrect
       // page-local-looking result; require the new server to echo both values.
       if(d.q!==queryName||d.sort!==querySort)
@@ -784,7 +790,7 @@ function App(){
       setPage(p);setSelected(null);setDataStatus(d.data_status||'');
       setAppliedNameQuery(queryName);setAppliedSort(querySort);setResultSort(querySort);
       setAppliedAmountEok(queryAmountEok);
-      setSearchReadStatus('기본 검색 '+((Date.now()-started)/1000).toFixed(1)+'초'+(d.timing_ms?.total!=null?' · 서버 '+(Number(d.timing_ms.total)/1000).toFixed(1)+'초':''));
+      setSearchReadStatus('기본 검색 '+((Date.now()-started)/1000).toFixed(1)+'초'+(d.timing_ms?.total!=null?' · 서버 '+(Number(d.timing_ms.total)/1000).toFixed(1)+'초':'')+(recovery.reduced?' · 경량 재조회':''));
       // Optional details must not block the first page, and must belong to
       // the very same search. No whole-universe AI count on ordinary pages.
       if(fastPage&&d.storage==='TURSO'&&d.data_status==='AVAILABLE'&&Array.isArray(d.items)&&d.items.length){
