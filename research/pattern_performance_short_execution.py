@@ -73,7 +73,8 @@ def stats(values):
     w=[v for v in values if v>0];l=[v for v in values if v<0]
     return dict(n=len(values),mean=mean(values),median=median(values),win_pct=100*len(w)/len(values),
                 pf=sum(w)/-sum(l) if l else None,payoff=mean(w)/-mean(l) if w and l else None,
-                loss10=sum(v<=-10 for v in values))
+                loss10=sum(v<=-10 for v in values),worst=min(values),
+                worst5_mean=mean(sorted(values)[:max(1,(len(values)+19)//20)]))
 
 def aggregate(cases):
     # cases consist of comparable known-level paths; an unfilled event earns zero, not a failure.
@@ -91,6 +92,11 @@ def aggregate(cases):
             equal_date_mean=mean(map(mean,daily.values())) if daily else None,
             excluding_nov06=stats([v for x,v in zip(cases,vals) if x["day"]!="2026-11-06"]),
             target_first_cash=stats([x["alt"]-fee if x["ret"] is not None else 0. for x in cases]),
+            no_entry=len(cases)-len(fills),hold_same_fills=stats([x["hold"]-fee for x in fills]),
+            fixed5_same_fills=stats([x["fixed5"]-fee for x in fills]),
+            median_risk_pct=median(x["risk_pct"] for x in fills) if fills else None,
+            planned_R=stats([x["planned_R"] for x in fills if x["planned_R"] is not None]),
+            net_realized_R=stats([(x["ret"]-fee)/x["risk_pct"] for x in fills]),
             exits=dict(Counter(x["reason"] for x in fills)),ambiguous=sum(x["ambiguous"] for x in fills),
             mfe=stats([x["mfe"] for x in fills]),mae=stats([x["mae"] for x in fills]))
     return out
@@ -154,6 +160,7 @@ def evaluate(source,snapshot):
                             q=path[j:];e=q[0]["open"]
                             ret,reason,amb=exit_trade(q,stop,t)
                             row.update(ret=ret,alt=exit_trade(q,stop,t,True)[0],reason=reason,ambiguous=amb,
+                                       risk_pct=100*(e-stop)/e,planned_R=(t-e)/(e-stop) if t is not None else None,
                                        mfe=max(0,max(pct(z["high"],e) for z in q)),mae=min(0,min(pct(z["low"],e) for z in q)))
                         policies[name,mode,policy].append(row)
         results.append(dict(group=key[0],pattern=key[1],horizon=h,published=rec,coverage=dict(coverage),
@@ -179,7 +186,11 @@ def self_test():
     need(entry([b(97,100,94,99),b(97,101,96,99)],95,"REBOUND_RISK3",98) is None,"BREACH")
     need(not contiguous([b(100,102,98,100),b(60,65,59,62)],"KOSPI"),"DISCONTINUITY")
     need(stats([])["mean"] is None,"EMPTY")
-    print("BLUE_EXACT_SHORT_EXECUTION_SELF_TESTS 9")
+    sample=[dict(code="000001",day="2026-11-06",hold=8,fixed5=7,ret=None,alt=None,reason="NO_ENTRY",ambiguous=False),dict(code="000002",day="2026-11-07",hold=4,fixed5=4,ret=2,alt=2,reason="TIME",ambiguous=False,risk_pct=2,planned_R=None,mfe=5,mae=-1)]
+    check=aggregate(sample)["0.3"]
+    need(check["eligible"]==2 and check["filled"]==1 and abs(check["cash_included"]["mean"]-.85)<1e-9,"CASH_DENOMINATOR")
+    need(check["excluding_nov06"]["n"]==1,"DATE_EXCLUSION")
+    print("BLUE_EXACT_SHORT_EXECUTION_SELF_TESTS 11")
 
 def main():
     p=argparse.ArgumentParser()
