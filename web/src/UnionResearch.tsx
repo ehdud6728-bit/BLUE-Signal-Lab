@@ -6,13 +6,13 @@ import {G135_GROUPS,g135Matches,type ComboMode} from './g135-combo-filter';
 import {decodeIndicators,emptyIndicators,filterUnionRow,withUnionEvidence,triGroup,type CommonFilters,type IndicatorEvidence} from './union-common-filters';
 import {rotationSnapshot,type RotationSnapshot,type RotationMeta} from './rotation-search';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
-import {fetchUnion,SEARCH_LABELS,type SearchKind,type UnionOptions,type UnionRow} from './search-union';
+import {fetchUnion,fetchUnionPeriod,SEARCH_LABELS,type SearchKind,type UnionOptions,type UnionRow,type UnionPeriod} from './search-union';
 import {WATERMELON_COLORS,WATERMELON_STATES,WATERMELON_LABELS,WATERMELON_STATE_LABELS,type WatermelonColor,type WatermelonState} from './watermelon-state';
-type Props={api:string;day:string;amount:number;kinds:SearchKind[];signals:string[];logic:string;trigger:number;onVisibleRows:(rows:UnionRow[])=>void;renderRows:(rows:UnionRow[])=>ReactNode;filters:CommonFilters;commonFilters:ReactNode;onRotationMeta:(meta:RotationMeta|null)=>void;onExcludeW03:()=>void};
+type Props={api:string;day:string;period?:UnionPeriod;amount:number;kinds:SearchKind[];signals:string[];logic:string;trigger:number;onVisibleRows:(rows:UnionRow[])=>void;renderRows:(rows:UnionRow[])=>ReactNode;filters:CommonFilters;commonFilters:ReactNode;onRotationMeta:(meta:RotationMeta|null)=>void;onExcludeW03:()=>void};
 const blueLabels:Record<WatermelonState,string>={on:'당일 상향 돌파',maintain:'점선 위 유지',off:'당일 하향 이탈',reappear:'최근 10봉 재돌파',active:'현재 점선 위'};
-export default function UnionResearch({api,day,amount,kinds,signals,logic,trigger,onVisibleRows,renderRows,filters,commonFilters,onRotationMeta,onExcludeW03}:Props){
+export default function UnionResearch({api,day,period,amount,kinds,signals,logic,trigger,onVisibleRows,renderRows,filters,commonFilters,onRotationMeta,onExcludeW03}:Props){
  const [emaRange,setEmaRange]=useState('20'),[rising,setRising]=useState(false),[blueState,setBlueState]=useState<WatermelonState>('on'),[waterColor,setWaterColor]=useState<WatermelonColor>('upper_green'),[waterState,setWaterState]=useState<WatermelonState>('on');
- const [query,setQuery]=useState<UnionOptions|null>(null),[result,setResult]=useState<Awaited<ReturnType<typeof fetchUnion>>|null>(null),[page,setPage]=useState(1),[error,setError]=useState(''),[progress,setProgress]=useState(''),[busy,setBusy]=useState(false);
+ const [query,setQuery]=useState<UnionOptions|null>(null),[result,setResult]=useState<Awaited<ReturnType<typeof fetchUnionPeriod>>|null>(null),[page,setPage]=useState(1),[error,setError]=useState(''),[progress,setProgress]=useState(''),[busy,setBusy]=useState(false);
  const lastTrigger=useRef(trigger);
  const clear=()=>{setQuery(null);setResult(null);setError('');setBusy(false);setPage(1);setProgress('')};
  const run=()=>{setResult(null);setPage(1);setError('');setBusy(true);setProgress('원장 확인 중');setQuery({day,amount,kinds:[...kinds],signals:[...signals],logic,emaRange,rising,blueState,waterColor,waterState})};
@@ -20,12 +20,12 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
  useEffect(()=>{
   if(!query)return;
   const ctrl=new AbortController();
-  const timer=window.setTimeout(()=>{ctrl.abort();setError('통합 검색 시간 초과 · 일부 자료를 결과로 표시하지 않습니다.');setBusy(false);setProgress('')},240000);
-  void fetchUnion(api,query,ctrl.signal,s=>{if(!ctrl.signal.aborted)setProgress(s)}).then(v=>{if(!ctrl.signal.aborted)setResult(v)}).catch(e=>{if(!ctrl.signal.aborted){setError(e instanceof Error?e.message:'통합 조회 실패');ctrl.abort();setBusy(false);setProgress('')}}).finally(()=>{window.clearTimeout(timer);if(!ctrl.signal.aborted){setBusy(false);setProgress('')}});
+  const timer=window.setTimeout(()=>{ctrl.abort();setError('통합 검색 시간 초과 · 일부 자료를 결과로 표시하지 않습니다.');setBusy(false);setProgress('')},period?600000:240000);
+  void fetchUnionPeriod(api,query,period,ctrl.signal,s=>{if(!ctrl.signal.aborted)setProgress(s)}).then(v=>{if(!ctrl.signal.aborted)setResult(v)}).catch(e=>{if(!ctrl.signal.aborted){setError(e instanceof Error?e.message:'통합 조회 실패');ctrl.abort();setBusy(false);setProgress('')}}).finally(()=>{window.clearTimeout(timer);if(!ctrl.signal.aborted){setBusy(false);setProgress('')}});
   return ()=>{window.clearTimeout(timer);ctrl.abort()};
- },[api,query]);
- const [ind,setInd]=useState<IndicatorEvidence>(emptyIndicators),[indLoading,setIndLoading]=useState(false);
- const [rot,setRot]=useState<RotationSnapshot|null>(null),[tomato,setTomato]=useState<Map<string,UnionRow>|null>(null),[tomatoLoading,setTomatoLoading]=useState(false);
+ },[api,query,period]);
+ const [indByDay,setIndByDay]=useState<Map<string,IndicatorEvidence>>(()=>new Map()),[indLoading,setIndLoading]=useState(false);
+ const [rot,setRot]=useState<RotationSnapshot|null>(null),[tomato,setTomato]=useState<Map<string,Map<string,UnionRow>>|null>(null),[tomatoLoading,setTomatoLoading]=useState(false);
  const [combo,setCombo]=useState<ComboMode>('all');
  const [w03Preset,setW03Preset]=useState<'all'|W03Preset>(kinds.length===1&&kinds[0]==='w03'?'base':'all');
  const w03Audit=result?.w03Audit??null;
@@ -39,10 +39,10 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
   const update=(status:'loading'|'ready'|'failed',done:number,total:number,evidence:Awaited<ReturnType<typeof fetchSequenceEvidence>>|null)=>setSeqRead({source,mode,status,done,total,evidence});
   let done=0,total=0;
   update('loading',done,total,null);
-  const timer=window.setTimeout(()=>{ctrl.abort();update('failed',done,total,null)},120000);
-  void fetchSequenceEvidence(api,day,source.rows,mode,ctrl.signal,(d,t)=>{done=d;total=t;if(!ctrl.signal.aborted)update('loading',d,t,null)}).then(v=>{if(!ctrl.signal.aborted)update('ready',done,total,v)}).catch(()=>{if(!ctrl.signal.aborted)update('failed',done,total,null)}).finally(()=>window.clearTimeout(timer));
+  const timer=window.setTimeout(()=>{ctrl.abort();update('failed',done,total,null)},period?600000:120000);
+  void (async()=>{const all:Awaited<ReturnType<typeof fetchSequenceEvidence>>=new Map();let offsetDone=0,offsetTotal=0;for(const [d,part] of source.byDay){const v=await fetchSequenceEvidence(api,d,part.rows,mode,ctrl.signal,(n,t)=>{done=offsetDone+n;total=offsetTotal+t;if(!ctrl.signal.aborted)update('loading',done,total,null)});for(const [k,val] of v)all.set(k,val);offsetDone=done;offsetTotal=total;}return all})().then(v=>{if(!ctrl.signal.aborted)update('ready',done,total,v)}).catch(()=>{if(!ctrl.signal.aborted)update('failed',done,total,null)}).finally(()=>window.clearTimeout(timer));
   return ()=>{window.clearTimeout(timer);ctrl.abort()};
- },[api,day,result,sequence,seqRetry]);
+ },[api,day,result,sequence,seqRetry,period]);
  const sequenceState=seqRead?.source===result&&seqRead?.mode===sequence?seqRead:null;
  const sequenceEvidence=sequenceState?.status==='ready'?sequenceState.evidence:null;
  const sequenceNeedsRed=sequence.endsWith('_red');
@@ -52,42 +52,50 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
  const [nameQuery,setNameQuery]=useState(''),[sort,setSort]=useState('amount'),[showUnknown,setShowUnknown]=useState(false);
  useEffect(()=>{
   setRot(null);onRotationMeta(null);
+  if(period)return; // Today's receipt cannot certify historical rotation.
   const ctrl=new AbortController();
   void fetch(api+'/api/research/rotation-leaders',{credentials:'include',cache:'no-store',signal:ctrl.signal}).then(async r=>{if(!r.ok)throw Error('rotation');return r.json()}).then(v=>{if(!ctrl.signal.aborted){const s=rotationSnapshot(v,day,new Date());setRot(s);onRotationMeta(s.meta)}}).catch(()=>{});
   return ()=>ctrl.abort();
- },[api,day,result,onRotationMeta]);
+ },[api,day,result,onRotationMeta,period]);
  useEffect(()=>{
-  setInd(emptyIndicators());setIndLoading(false);if(!result)return;
+  setIndByDay(new Map());setIndLoading(false);if(!result)return;
   const ctrl=new AbortController();setIndLoading(true);
-  void fetch(api+'/api/research/union-indicators?'+new URLSearchParams({day}),{credentials:'include',cache:'no-store',signal:ctrl.signal}).then(async r=>{if(!r.ok)throw Error('indicators');return decodeIndicators(await r.json(),day)}).then(v=>{if(!ctrl.signal.aborted)setInd(v)}).catch(()=>{if(!ctrl.signal.aborted)setInd({status:'FAILED',items:new Map()})}).finally(()=>{if(!ctrl.signal.aborted)setIndLoading(false)});
+  void (async()=>{const all=new Map<string,IndicatorEvidence>();for(const [day,part] of result.byDay){if(ctrl.signal.aborted)break;if(!part.rows.length)continue;
+   try{const r=await fetch(api+'/api/research/union-indicators?'+new URLSearchParams({day}),{credentials:'include',cache:'no-store',signal:ctrl.signal});if(!r.ok)throw Error('indicators');all.set(day,decodeIndicators(await r.json(),day))}
+   catch{all.set(day,{status:'FAILED',items:new Map()})}
+  }if(!ctrl.signal.aborted)setIndByDay(all)})().finally(()=>{if(!ctrl.signal.aborted)setIndLoading(false)});
   return ()=>ctrl.abort();
- },[api,day,result]);
+ },[api,result]);
  useEffect(()=>{
   setTomato(null);setTomatoLoading(false);if(!result||!query||filters.threshold===null)return;
   const ctrl=new AbortController();setTomatoLoading(true);
-  void fetchUnion(api,{...query,kinds:['technical'],signals:[],logic:'any',patternFloor:filters.floor,evidenceOnly:true},ctrl.signal,()=>{}).then(v=>{
-   if(result.proofs.technical&&v.proofs.technical?.proof!==result.proofs.technical.proof)throw Error('원장 불일치');
-   if(!ctrl.signal.aborted)setTomato(new Map(v.rows.map(x=>[x.code,x])));
-  }).catch(()=>{}).finally(()=>{if(!ctrl.signal.aborted)setTomatoLoading(false)});
+  void (async()=>{const all=new Map<string,Map<string,UnionRow>>();for(const [day,part] of result.byDay){if(ctrl.signal.aborted)break;if(!part.rows.length)continue;
+   try{const v=await fetchUnion(api,{...query,day,kinds:['technical'],signals:[],logic:'any',patternFloor:filters.floor,evidenceOnly:true},ctrl.signal,()=>{});
+   if(part.proofs.technical&&v.proofs.technical?.proof!==part.proofs.technical.proof)throw Error('원장 불일치');
+   all.set(day,new Map(v.rows.map(x=>[x.code,x])))}catch{/* evidence remains unknown */}
+  }if(!ctrl.signal.aborted)setTomato(all)})().finally(()=>{if(!ctrl.signal.aborted)setTomatoLoading(false)});
   return ()=>ctrl.abort();
  },[api,result,query,filters.floor,filters.threshold===null]);
  const filterKey=JSON.stringify([filters,combo,sequence,w03Preset]);
  const classified=useMemo(()=>{
   const yes:UnionRow[]=[],unknown:UnionRow[]=[];let no=0;
   for(const row of result?.rows??[]){
-   const decision=triGroup([filterUnionRow(row,filters,ind,rot,tomato),g135Matches(row,combo),sequenceDecision(row,sequence,sequenceEvidence),w03Filter(row,w03Preset,w03Audit)],'all');
+   const ind=indByDay.get(row.day)??emptyIndicators(),rowTomato=tomato?.get(row.day)??null,w03Audit=result?.byDay.get(row.day)?.w03Audit??null;
+   const decision=triGroup([filterUnionRow(row,filters,ind,rot,rowTomato),g135Matches(row,combo),sequenceDecision(row,sequence,sequenceEvidence),w03Filter(row,w03Preset,w03Audit)],'all');
    if(decision===false){no++;continue}
-   (decision===true?yes:unknown).push(withUnionEvidence(row,ind,tomato,rot));
+   (decision===true?yes:unknown).push(withUnionEvidence(row,ind,rowTomato,rot));
   }
   return {yes,unknown,no};
- },[result,filterKey,ind,rot,tomato,sequenceEvidence,w03Audit]);
+ },[result,filterKey,indByDay,rot,tomato,sequenceEvidence]);
  const filtered=useMemo(()=>{
   const q=nameQuery.trim().toLowerCase(),a=(showUnknown?classified.unknown:classified.yes).filter(r=>!q||r.code.includes(q.toUpperCase())||r.name.toLowerCase().includes(q));
   const ratio=(r:UnionRow)=>{const v=r.extras.amount_ratio20;return v===null||v===undefined||v===''?null:Number.isFinite(Number(v))?Number(v):null};
+  if(sort==='recent')a.sort((x,y)=>y.day.localeCompare(x.day)||(y.amount??-1)-(x.amount??-1)||x.code.localeCompare(y.code));
   if(sort==='name')a.sort((x,y)=>x.name.localeCompare(y.name,'ko')||x.code.localeCompare(y.code));
   if(sort==='surge'||sort==='decline')a.sort((x,y)=>{const u=ratio(x),v=ratio(y);return u===null?v===null?x.code.localeCompare(y.code):1:v===null?-1:(sort==='surge'?v-u:u-v)||x.code.localeCompare(y.code)});
   return a;
  },[classified,nameQuery,showUnknown,sort]);
+ const ind=indByDay.get(day)??emptyIndicators();
  const total=filtered.length,limit=30,activePage=Math.min(page,Math.max(1,Math.ceil(total/limit)));
  useEffect(()=>setPage(1),[filterKey,nameQuery,sort,showUnknown]);
  const visible=useMemo(()=>filtered.slice((activePage-1)*limit,activePage*limit),[filtered,activePage]);
@@ -100,11 +108,12 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
     {kinds.includes('ema112')&&<><label className="gc-filter-chip"><span>EMA112 아래</span><select value={emaRange} onChange={e=>{clear();setEmaRange(e.target.value)}}>{['5','10','15','20','10-20','30'].map(v=><option key={v} value={v}>{v==='10-20'?'10% 초과~20%':'0~'+v+'%'}</option>)}</select></label><label className="gc-filter-chip"><input type="checkbox" checked={rising} onChange={e=>{clear();setRising(e.target.checked)}}/>5봉 주가 상승 접근만</label></>}
    </div>
   </details>
-  <small>선택 유형의 합집합(OR) → 공통 필터 → 페이지 분할</small>
+  <small>{period?'날짜별 검증 → 발견일·종목코드 단위 합집합(OR) → 공통 필터 → 페이지 분할':'선택 유형의 합집합(OR) → 공통 필터 → 페이지 분할'}</small>
   <button type="button" className="primary search-submit" disabled={busy} onClick={run}>{busy?'조회 중…':kinds.length+'개 검색'}</button>
   {busy&&<p role="status">{progress} · 모든 페이지 확인 후 결과 표시</p>}
   {error&&<div className="g148-search-error" role="alert"><strong>검색을 완료하지 못했습니다.</strong><small>{error}</small><small>선택한 전체 유형의 결과가 확인되지 않았습니다. 미완료 결과는 표시하지 않습니다.</small>{kinds.includes('w03')&&<button type="button" className="filter-toggle" onClick={onExcludeW03}>W03 제외하고 검색 조건 변경</button>}<small>{kinds.includes('w03')?'제외 후 검색 버튼을 누르면 남은 유형만 새로 조회합니다.':''}</small></div>}
   {result?.w03Failure&&<div className="g148-search-error" role="alert"><strong>W03 미완료 · 나머지 {kinds.length-1}개 유형 결과</strong><small>{result.w03Failure}</small><small>아래 종목은 확인된 유형의 결과입니다. W03는 0건으로 간주하지 않으며 전체 5개 검색 완료가 아닙니다.</small><button type="button" className="filter-toggle" disabled={busy} onClick={run}>선택한 유형 다시 검색</button></div>}
+  {period&&result&&<div className="g140-union-summary"><strong>저장일 {result.requestedDays.length}일 · 전체 유형 확인 {result.byDay.size-result.partialDays.length}일 · 일부 확인 {result.partialDays.length}일 · 조회 실패 {result.failedDays.length}일</strong><small>저장 날짜 목록 없음 {result.unlistedDays.length}일 (휴장 포함, 거래일 여부 미확인). 누락/실패를 0건으로 해석하지 않습니다.</small><details><summary>날짜별 확인 범위</summary>{result.requestedDays.map(d=>{const part=result.byDay.get(d);return <div key={d}>{d} · {part?part.w03Failure?'일부 확인 · '+part.w03Failure:'전체 유형 확인 · '+part.rows.length+'건':result.failedDays.find(x=>x.day===d)?.reason??'미확인'}</div>})}{result.unlistedDays.length>0&&<small>목록 없음: {result.unlistedDays.join(', ')}</small>}</details></div>}
   {commonFilters}
   <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'&&sequence==='all'&&w03Preset==='all'?'조건 없음':((combo!=='all'?1:0)+(sequence!=='all'?1:0)+(w03Preset!=='all'?1:0))+'개 적용'}</span></summary>
    <div className="g139-filter-body">
@@ -135,10 +144,10 @@ export default function UnionResearch({api,day,amount,kinds,signals,logic,trigge
    </div>
   </details>
   {result&&<>
-   <div className="g140-union-summary"><strong>{result.w03Failure?'확인된 유형 · ':''}{classified.yes.length.toLocaleString()}종목 일치 / {result.rows.length.toLocaleString()}종목</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수{w03Audit?' · W03 원천 이력 미판정 '+w03Audit.unknown.size+'건 별도':''}</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]===undefined?'미완료':result.counts[k]?.toLocaleString()+'건'}</span>)}</div><small>전 시장 기술지표: {indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
+   <div className="g140-union-summary"><strong>{result.w03Failure?'확인된 유형 · ':''}{classified.yes.length.toLocaleString()}{period?'건':'종목'} 일치 / {result.rows.length.toLocaleString()}{period?'건':'종목'}</strong><small>불충족 {classified.no.toLocaleString()} · 미판정 {classified.unknown.length.toLocaleString()} · 조건 적용 전 유형별 건수{w03Audit?' · W03 원천 이력 미판정 '+w03Audit.unknown.size+'건 별도':''}</small><div>{kinds.map(k=><span key={k}>{SEARCH_LABELS[k]} {result.counts[k]===undefined?'미완료':result.counts[k]?.toLocaleString()+'건'}</span>)}</div><small>전 시장 기술지표: {period?(indLoading?'날짜별 검증 조회 중':Array.from(indByDay.values()).filter(x=>x.status==='READY').length+'일 원장 확인 · 나머지는 저장값 또는 미판정'):indLoading?'검증 조회 중':ind.status==='READY'?'원장 검증 완료':ind.status==='FAILED'?'검증 실패 · 기존 저장값만 사용':'미수집 · 기존 저장값만 사용'}{filters.threshold!==null?' · 과거 패턴: '+(tomatoLoading?'조회 중':tomato?'확인':'미확인'):''}</small></div>
    <div className="gc-quick-actions"><button type="button" className={!showUnknown?'active':''} onClick={()=>setShowUnknown(false)}>조건 일치</button><button type="button" className={showUnknown?'active':''} onClick={()=>setShowUnknown(true)}>미판정 {classified.unknown.length}건</button></div>
-   <div className="r15125-result-tools"><label className="result-quick-search"><input type="search" placeholder="전체 결과에서 종목명·코드 찾기" value={nameQuery} onChange={e=>setNameQuery(e.target.value)}/></label><label className="r15125-result-sort"><span>전체 결과 정렬</span><select value={sort} onChange={e=>setSort(e.target.value)}><option value="amount">거래대금순</option><option value="surge">20일 평균 대비 거래대금 증가율순</option><option value="decline">20일 평균 대비 거래대금 감소율순</option><option value="name">종목명순</option></select></label></div>
-   {total===0&&<p>{result.w03Failure?'현재 확인된 유형에서 표시할 종목 없음 · W03 결과는 미확인':showUnknown?'미판정 종목 없음':'선택 조건에 확인된 일치 종목 없음'}</p>}
+   <div className="r15125-result-tools"><label className="result-quick-search"><input type="search" placeholder="전체 결과에서 종목명·코드 찾기" value={nameQuery} onChange={e=>setNameQuery(e.target.value)}/></label><label className="r15125-result-sort"><span>전체 결과 정렬</span><select value={sort} onChange={e=>setSort(e.target.value)}><option value="amount">거래대금순</option>{period&&<option value="recent">발견일 최신순</option>}<option value="surge">20일 평균 대비 거래대금 증가율순</option><option value="decline">20일 평균 대비 거래대금 감소율순</option><option value="name">종목명순</option></select></label></div>
+   {total===0&&<p>{period&&(result.failedDays.length>0||result.partialDays.length>0||result.unlistedDays.length>0)?'확인된 날짜에서 표시할 결과 없음 · 미확인 날짜/유형은 별도':result.w03Failure?'현재 확인된 유형에서 표시할 종목 없음 · W03 결과는 미확인':showUnknown?'미판정 종목 없음':'선택 조건에 확인된 일치 종목 없음'}</p>}
    {renderRows(visible)}
    {total>limit&&<div className="pager"><button type="button" disabled={activePage<=1} onClick={()=>setPage(activePage-1)}>이전</button><span>{activePage} / {Math.ceil(total/limit)}</span><button type="button" disabled={activePage*limit>=total} onClick={()=>setPage(activePage+1)}>다음</button></div>}
   </>}
