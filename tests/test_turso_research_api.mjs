@@ -7,6 +7,9 @@ import {InvalidResearchQuery,tursoResearchDates,tursoResearchSearch,tursoResearc
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from '../web/src/recent-pattern-data.ts';
 import {matchedRecent,AUDITED_CONTEXT_MARKER} from '../web/src/recent-match.ts';
 import {contextTags} from '../worker/src/audited-ai-context.ts';
+import {caseParams} from '../web/src/ai-case-selection.ts';
+import {privateAiCases,InvalidAiCaseQuery} from '../worker/src/turso-private-ai-cases.ts';
+import {persist} from '../tools/turso/private-ai-short-cases.mjs';
 import {exploratorySearchTip} from '../web/src/exploratory-search-tip.ts';
 const nextDay=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')+86400000).toISOString().slice(0,10);
 const env={TURSO_DATABASE_URL:'libsql://unit.invalid',TURSO_AUTH_TOKEN:'dummy'};
@@ -574,7 +577,7 @@ test('confirmed AI-only and sort use audited compound features before pagination
  const saved=RECENT_RECOMMENDATIONS.slice();
  t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved));
  const pat='ENV20_LOWER_TOUCH|BULL|AMOUNT_10|LT_0_5';
- RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,{pattern:pat,tier:'SHORT_RECOMMENDATION',group:'turnover_rankings',positive_return_probability_pct:93.55});
+ RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,{pattern:pat,tier:'SHORT_RECOMMENDATION',group:'turnover_rankings',horizon_trading_days:3,positive_return_probability_pct:93.55});
  const db=setup({recentCandles:true,exactContext:true});
  const out=await tursoResearchSearch(env,new URLSearchParams({date:nextDay,ai_only:'1',sort:'recommended',limit:'1'}),db.factory);
  assert.equal(out.total,1);assert.equal(out.ai_count,1);
@@ -590,6 +593,29 @@ test('confirmed AI-only and sort use audited compound features before pagination
  assert.equal(matchedRecent(RECENT_ASOF,['ENV20_LOWER_TOUCH'],features).length,0);
  assert.equal(out.ai_context_coverage.scope,'FILTERED_UNIVERSE');
  assert.equal(out.ai_context_coverage.ready,2);
+ const selection={asof:RECENT_ASOF,group:'turnover_rankings',pattern:pat,horizon:3};
+ const q=caseParams(selection);q.set('date',nextDay);q.set('ai_only','1');q.set('limit','1');
+ const selected=await tursoResearchSearch(env,q,setup({recentCandles:true,exactContext:true}).factory);
+ assert.deepEqual(selected.ai_case,selection);assert.equal(selected.total,1);assert.equal(selected.items[0].code,'000001');
+ q.set('ai_case_h','5');await assert.rejects(()=>tursoResearchSearch(env,q,setup().factory),InvalidResearchQuery);
  const missing=await tursoResearchSearch(env,new URLSearchParams({date:nextDay,ai_only:'1'}),setup({recentCandles:true}).factory);
  assert.equal(missing.ai_count,0);assert.equal(missing.ai_context_coverage.unavailable,2);
+});
+
+test('private historical AI case route uses immutable published sample, rejects changes and missing storage',async(t)=>{
+ const rec={group:'candle_rankings',pattern:'ENV20_LOWER_TOUCH|BULL',horizon_trading_days:3,tier:'SHORT_RECOMMENDATION',sample_count:2,distinct_stocks:2,distinct_signal_dates:2,positive_return_probability_pct:50,mean_return_pct:0,median_return_pct:0,min_return_pct:-10,max_return_pct:10};
+ const saved=RECENT_RECOMMENDATIONS.slice();RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,rec);
+ t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved));
+ const sel={asof:RECENT_ASOF,group:rec.group,pattern:rec.pattern,horizon:3},q=caseParams(sel);
+ const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
+ const db={execute:async({sql,args})=>({rows:/^SELECT/.test(sql)?sqlite.prepare(sql).all(...args):(sqlite.prepare(sql).run(...args),[])}),close(){}};
+ assert.equal((await privateAiCases(env,q,()=>db)).status,'NOT_CAPTURED');
+ const ds=[6,5,4,3].map(n=>new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')-n*86400000).toISOString().slice(0,10));
+ const rows=[{code:'000001',day:ds[0],name:'A',market:'KOSPI',close:100,end_day:ds[2],end_close:110,path:null},{code:'000002',day:ds[1],name:'B',market:'KOSDAQ',close:100,end_day:ds[3],end_close:90,path:null}];
+ const b={schema:'BLUE_PRIVATE_SHORT_CASES_V1',asof:RECENT_ASOF,window_start:ds[0],source_sha256:'a'.repeat(64),snapshot_sha256:'b'.repeat(64),groups:[{group:rec.group,pattern:rec.pattern,horizon:3,published:rec,rows}]};
+ await persist(db,JSON.stringify(b),'apply');
+ const d=await privateAiCases(env,q,()=>db);assert.equal(d.total,2);assert.deepEqual(d.rows,rows);assert.deepEqual(d.selection,sel);
+ q.set('page','2');await assert.rejects(()=>privateAiCases(env,q,()=>db),InvalidAiCaseQuery);
+ q.set('page','1');sqlite.exec("UPDATE blue_private_ai_short_cases_v1 SET payload_json='{}'");
+ await assert.rejects(()=>privateAiCases(env,q,()=>db),/AI_CASE_HASH/);
 });
