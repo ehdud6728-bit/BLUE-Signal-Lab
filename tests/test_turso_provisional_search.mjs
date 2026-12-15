@@ -389,7 +389,11 @@ test('AI pattern filter uses a full-width mobile control inside the existing bri
 test('mobile AI picker lists only server-verified positive counts and preserves the quick first page',()=>{
  const web=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
  assert.ok(web.includes('const aiCaseOptions=(aiFacets?.options??[])'));
- assert.ok(web.includes("evidenceUrl.searchParams.set('ai_facets','1')"));
+ assert.ok(web.includes("facetUrl.searchParams.set('ai_facets','1')"));
+ assert.ok(web.includes("facetUrl.searchParams.set('ai_facets_only','1')"));
+ assert.ok(!web.includes("evidenceUrl.searchParams.set('ai_facets','1')"));
+ assert.ok(web.includes('AI 조건 다시 조회'));
+ assert.ok(web.includes('aiFacetAbort.current?.abort()'));
  assert.ok(web.includes("provisionalUrl.searchParams.set('ai_facets','1')"));
  assert.ok(web.includes('disabled={busy||!aiFacets}'));
  assert.ok(web.includes('[{x.count}종목]'));
