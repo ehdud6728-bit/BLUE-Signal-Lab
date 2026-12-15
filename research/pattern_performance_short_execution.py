@@ -101,7 +101,7 @@ def aggregate(cases):
             mfe=stats([x["mfe"] for x in fills]),mae=stats([x["mae"] for x in fills]))
     return out
 
-def evaluate(source,snapshot):
+def exact_snapshot_population(source,snapshot):
     from pattern_performance_audited import analyze,recent_source
     from pattern_performance_web_snapshot import convert
     cutoff=snapshot["asof"]
@@ -119,9 +119,15 @@ def evaluate(source,snapshot):
     audited=set(source["research_audited_dates"])
     need(all(x["day"] in audited for x in limited["signals"]),"UNAUDITED_SIGNAL")
     groups={}
-    computed=convert(analyze(limited,cohort_sink=groups.update))
+    report=analyze(limited,cohort_sink=groups.update)
+    computed=convert(report)
     keys=("asof","audited_sessions","window_start","rows","recommendations","recommendation_policy")
     mismatches=[k for k in keys if computed.get(k)!=snapshot.get(k)]
+    return limited,days,groups,report,mismatches
+
+def evaluate(source,snapshot):
+    cutoff=snapshot["asof"]
+    limited,days,groups,report,mismatches=exact_snapshot_population(source,snapshot)
     if mismatches:
         return {"status":"BLOCKED_EXACT_SNAPSHOT_PARITY","asof":cutoff,"source_asof":source["asof_day"],"mismatches":mismatches,"execution_rows":[]}
     bars={(x["day"],x["code"]):x for x in limited["bars"]}
