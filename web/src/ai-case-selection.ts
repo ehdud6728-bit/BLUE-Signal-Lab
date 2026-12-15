@@ -1,5 +1,5 @@
 import {RECENT_ASOF,RECENT_ROWS,RECENT_RECOMMENDATIONS} from './recent-pattern-data.ts';
-import {matchedRecent} from './recent-match.ts';
+import {matchedRecent,AUDITED_CONTEXT_MARKER,PROVISIONAL_CONTEXT_MARKER} from './recent-match.ts';
 export type AiCaseSelection={asof:string;group:string;pattern:string;horizon:number};
 export function selectedCase(q:URLSearchParams):AiCaseSelection|null{
  const keys=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'];
@@ -20,3 +20,29 @@ export function matchesSelectedCase(s:AiCaseSelection,day:string,signals:string[
  return matchedRecent(day,signals,features,true).some(r=>r.group===s.group&&r.pattern===s.pattern&&r.horizon_trading_days===s.horizon);
 }
 export function caseParams(s:AiCaseSelection){return new URLSearchParams({ai_case_asof:s.asof,ai_case_group:s.group,ai_case_pattern:s.pattern,ai_case_h:String(s.horizon)});}
+
+export const sameAiCase=(a:unknown,b:AiCaseSelection)=>!!a&&typeof a==='object'&&['asof','group','pattern','horizon'].every(k=>(a as Record<string,unknown>)[k]===b[k as keyof AiCaseSelection]);
+export function selectedCaseUnknown(s:AiCaseSelection,signals:string[],input:unknown){
+ const [base,a,b,c]=s.pattern.split('|');
+ if(!signals.includes(base))return false;
+ if(!Array.isArray(input)||!input.length||input.some(x=>typeof x!=='string'))return true;
+ const features=input as string[];
+ if(s.group==='rankings')return false;
+ const shapes=['FLAT','DOJI','LOWER_WICK','UPPER_WICK','LONG_BULL','LONG_BEAR','BULL','BEAR'];
+ const shapesFound=shapes.filter(x=>features.includes(x));
+ if(shapesFound.length!==1)return true;
+ if(s.group==='candle_rankings')return false;
+ if(s.group==='detail_rankings'&&a!==shapesFound[0]||s.group==='turnover_rankings'&&c!==undefined&&a!==shapesFound[0])return false;
+ const audited=features.includes(AUDITED_CONTEXT_MARKER),provisional=features.includes(PROVISIONAL_CONTEXT_MARKER);
+ if(s.group==='turnover_rankings'){
+  const key=c===undefined?a:b;
+  return audited===provisional||features.filter(x=>x.startsWith(key+'|')).length!==1;
+ }
+ if(s.group==='market_rankings'||s.group==='detail_rankings'&&b?.startsWith('MARKET_'))return !audited||provisional||features.filter(x=>x.startsWith('MARKET_')).length!==1;
+ if(s.group==='detail_rankings'){
+  if(b?.startsWith('BODY_'))return features.filter(x=>x.startsWith('BODY_')).length!==1;
+  if(b?.startsWith('CLOSE_'))return features.filter(x=>x.startsWith('CLOSE_')).length!==1;
+  return audited===provisional||features.filter(x=>x==='NEGATIVE'||x.startsWith('UP_')).length!==1;
+ }
+ return true;
+}

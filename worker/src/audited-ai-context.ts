@@ -1,4 +1,4 @@
-import {AUDITED_CONTEXT_MARKER} from '../../web/src/recent-match.ts';
+import {AUDITED_CONTEXT_MARKER,PROVISIONAL_CONTEXT_MARKER} from '../../web/src/recent-match.ts';
 type Row=Record<string,unknown>;
 type Reader={execute:(q:{sql:string;args:(string|number)[]})=>Promise<{rows:readonly Row[]}>};
 export type Candidate={day:string;code:string;close:number};
@@ -100,5 +100,52 @@ export async function auditedAiContext(client:Reader,candidates:Candidate[]){
    // cannot match any expanded condition; callers disclose incomplete coverage.
   }
  }
+ return out;
+}
+
+export type ProvisionalCandidate=Candidate&{amount:number|null};
+// Only the published KIS row supplies today's price and cumulative amount.
+// Previous dates come from the same audited reference ledger as EOD matching.
+export function provisionalContextTags(candidate:ProvisionalCandidate,reference:string,audits:Audit[],rows:readonly Row[]):Context{
+ if(!audits[0]?.complete||audits[0].day!==reference||reference>=candidate.day||!Number.isSafeInteger(candidate.close)||candidate.close<=0)return unavailable();
+ const byDay=new Map<string,Row>();
+ for(const row of rows){
+  if(String(row.code)!==candidate.code)continue;
+  const d=String(row.trade_day);
+  if(d>=candidate.day||byDay.has(d))return unavailable();
+  byDay.set(d,row);
+ }
+ const tags:string[]=[];
+ const priorClose=integer(byDay.get(reference)?.close);
+ if(priorClose!==null&&priorClose>0)tags.push(returnBand(100*(candidate.close/priorClose-1)));
+ for(const n of [5,10,20]){
+  const prior=audits.slice(0,n),amount=integer(candidate.amount);
+  if(prior.length!==n||!prior.every(a=>a.complete)||amount===null||amount<0)continue;
+  const values=prior.map(a=>integer(byDay.get(a.day)?.amount));
+  if(values.some(v=>v===null||v<0))continue;
+  const sum=values.reduce<number>((s,v)=>s+(v??0),0);
+  if(!Number.isSafeInteger(sum)||sum<=0||!Number.isSafeInteger(amount*n))continue;
+  tags.push('AMOUNT_'+n+'|'+band(amount*n/sum));
+ }
+ return {tags:tags.length?[PROVISIONAL_CONTEXT_MARKER,...tags]:[],status:tags.length===4?'READY':tags.length?'PARTIAL':'UNAVAILABLE'};
+}
+export async function provisionalAiContext(client:Reader,reference:string,candidates:ProvisionalCandidate[]){
+ const out=new Map<string,Context>();
+ if(!candidates.length)return out;
+ for(const c of candidates)out.set(c.code,unavailable());
+ try{
+  const audits=(await readAudits(client,reference)).slice(0,20);
+  if(!audits[0]?.complete)return out;
+  for(let i=0;i<candidates.length;i+=80){
+   const chunk=candidates.slice(i,i+80),codes=[...new Set(chunk.map(x=>x.code))],days=audits.map(x=>x.day);
+   const result=await client.execute({sql:`SELECT trade_day,code,close,amount FROM blue_eod_daily_v1
+     WHERE trade_day IN (${marks(days.length)}) AND code IN (${marks(codes.length)})
+     ORDER BY trade_day,code LIMIT ${days.length*codes.length+1}`,args:[...days,...codes]});
+   if(result.rows.length>days.length*codes.length)continue;
+   const byCode=new Map<string,Row[]>();
+   for(const row of result.rows){const code=String(row.code);if(!byCode.has(code))byCode.set(code,[]);byCode.get(code)!.push(row);}
+   for(const x of chunk)out.set(x.code,provisionalContextTags(x,reference,audits,byCode.get(x.code)??[]));
+  }
+ }catch{/* Missing reference history is never interpreted as matching. */}
  return out;
 }

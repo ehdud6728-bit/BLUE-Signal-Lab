@@ -204,7 +204,7 @@ test('KIS AI matches require exact stored candle, count and sort before paging',
   // Isolate the catalog in this serial test (separate test-file process), then restore it.
   const savedCatalog=RECENT_RECOMMENDATIONS.slice();
   t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...savedCatalog));
-  const syntheticRecommendation={pattern:'ENV20_LOWER_TOUCH|BULL|BODY_30_50',tier:'SHORT_RECOMMENDATION',group:'detail_rankings',positive_return_probability_pct:75};
+  const syntheticRecommendation={pattern:'ENV20_LOWER_TOUCH|BULL|BODY_30_50',tier:'SHORT_RECOMMENDATION',group:'detail_rankings',horizon_trading_days:3,positive_return_probability_pct:75};
   RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,syntheticRecommendation);
   const day=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')+86400000).toISOString().slice(0,10);
   const at=day+'T01:00:00Z',clock=new Date(day+'T02:00:00Z'),id='c'.repeat(64);
@@ -251,6 +251,41 @@ test('KIS AI matches require exact stored candle, count and sort before paging',
     assert.equal(expanded.items.length,10);assert.equal(expanded.items[0].code,'000012');
     assert.equal((await query({q:'000001',ai_only:'1'})).total,1);
     RECENT_RECOMMENDATIONS.pop();
+    const {caseParams}=await import('../web/src/ai-case-selection.ts');
+    const selected={asof:RECENT_ASOF,group:'detail_rankings',pattern:syntheticRecommendation.pattern,horizon:3};
+    const exact=q=>query({ai_only:'1',...Object.fromEntries(caseParams(selected)),...q});
+    const chosen=await exact({});
+    assert.deepEqual(chosen.ai_case,selected);assert.equal(chosen.total,1);assert.equal(chosen.items[0].code,'000012');assert.equal(chosen.ai_case_unknown,0);
+    await assert.rejects(()=>exact({ai_case_h:'5'}),InvalidProvisionalQuery);
+    // Only a validated prior-session history may add a provisional amount condition.
+    db.exec("ALTER TABLE blue_eod_ingest_audit_v1 ADD COLUMN source TEXT DEFAULT 'KRX_TEST'; ALTER TABLE blue_eod_ingest_audit_v1 ADD COLUMN day_sha256 TEXT DEFAULT 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,close INTEGER,amount INTEGER); CREATE TABLE blue_research_signal_audit_v1(trade_day TEXT,observed_stocks INTEGER);");
+    db.prepare("UPDATE blue_eod_ingest_audit_v1 SET row_count=1700 WHERE trade_day=?").run(RECENT_ASOF);
+    db.prepare("INSERT INTO blue_research_signal_audit_v1 VALUES(?,1700)").run(RECENT_ASOF);
+    const fill=db.prepare("INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?)");
+    db.exec('BEGIN');
+    for(let j=0;j<20;j++){
+      const d=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')-j*86400000).toISOString().slice(0,10);
+      if(j)db.prepare("INSERT INTO blue_eod_ingest_audit_v1(trade_day,row_count) VALUES(?,1700)").run(d);
+      for(let i=1;i<=1700;i++)fill.run(d,String(i).padStart(6,'0'),105,300000000);
+    }
+    db.exec('COMMIT');
+    const amountPattern='ENV20_LOWER_TOUCH|BULL|AMOUNT_10|LT_0_5';
+    RECENT_RECOMMENDATIONS.push({group:'turnover_rankings',pattern:amountPattern,horizon_trading_days:3,tier:'SHORT_RECOMMENDATION',positive_return_probability_pct:93.55});
+    const marketPattern='ENV20_LOWER_TOUCH|BULL|MARKET_BROAD_WEAK';
+    RECENT_RECOMMENDATIONS.push({group:'detail_rankings',pattern:marketPattern,horizon_trading_days:3,tier:'SHORT_RECOMMENDATION',positive_return_probability_pct:83.54});
+    const amountCase={...selected,group:'turnover_rankings',pattern:amountPattern};
+    const selectedQuery=s=>query({ai_only:'1',...Object.fromEntries(caseParams(s))});
+    const amountResult=await selectedQuery(amountCase);
+    assert.equal(amountResult.total,1);assert.equal(amountResult.ai_case_unknown,0);
+    assert.ok(amountResult.items[0].extras.provisional_candle_features.includes('PROVISIONAL_AI_CONTEXT_V1'));
+    assert.ok(amountResult.items[0].extras.provisional_candle_features.includes('AMOUNT_10|LT_0_5'));
+    assert.ok(!amountResult.items[0].extras.provisional_candle_features.some(x=>x.startsWith('MARKET_')));
+    const marketResult=await selectedQuery({...selected,pattern:marketPattern});
+    assert.equal(marketResult.total,0);assert.equal(marketResult.ai_case_unknown,1);
+    db.prepare("DELETE FROM blue_eod_daily_v1 WHERE trade_day=? AND code=?").run(RECENT_ASOF,'000012');
+    const unavailable=await selectedQuery(amountCase);
+    assert.equal(unavailable.total,0);assert.equal(unavailable.ai_case_unknown,1);
+    RECENT_RECOMMENDATIONS.pop();RECENT_RECOMMENDATIONS.pop();
     db.prepare("UPDATE blue_provisional_pattern_rows_v1 SET record_json=json_remove(record_json,'$.kis_candle') WHERE code=?").run('000012');
     const old=await query({ai_only:'1'});
     assert.equal(old.ai_count,null);assert.equal(old.ai_only,false);assert.equal(old.ai_evidence_count,11);
@@ -309,4 +344,17 @@ test('search recovery fails closed for other codes, sources, auth and overload; 
   assert.equal(calls,1);assert.equal(r.reduced,false);assert.equal(await searchFailureCode(r.response),code);assert.equal((await r.response.json()).error,code);
  }
  assert.match(describeSearchGatewayError('GATEWAY_API_UNAVAILABLE'),/API Worker/);
+});
+
+test('normal search retains exact selected AI condition in both sources and routes today from AI card',()=>{
+ const web=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const card=readFileSync(new URL('../web/src/AiPatternSymbols.tsx',import.meta.url),'utf8');
+ assert.match(web,/AI 패턴 필터/);
+ assert.ok(web.includes("caseParams(chosenAiCase).forEach((v,k)=>u.searchParams.set(k,v))"));
+ assert.ok(web.includes("caseParams(chosenAiCase).forEach((v,k)=>provisionalUrl.searchParams.set(k,v))"));
+ assert.ok(web.includes("sameAiCase(live.ai_case,chosenAiCase)"));
+ assert.ok(web.includes("sameAiCase(d.ai_case,chosenAiCase)"));
+ assert.ok(web.includes("aiCaseRef.current"));
+ assert.ok(web.includes("onSearchToday={searchAiToday}"));
+ assert.ok(card.includes("당일 검색에 적용"));
 });

@@ -2,8 +2,10 @@
 import {createClient} from '@libsql/client/web';
 import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
 import {InvalidProvisionalQuery} from './turso-provisional-search.ts';
-import {matchedRecent} from '../../web/src/recent-match.ts';
-import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
+import {matchedRecent,needsAuditedContext} from '../../web/src/recent-match.ts';
+import {selectedCase,publishedCase,matchesSelectedCase,selectedCaseUnknown} from '../../web/src/ai-case-selection.ts';
+import {provisionalAiContext,type ProvisionalCandidate} from './audited-ai-context.ts';
+import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from '../../web/src/recent-pattern-data.ts';
 import {attachStockCardClassification} from './stock-card-classification.ts';
 type Env={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type Client=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
@@ -58,11 +60,14 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
   const signalLogic=logic(p,'logic'),gcLogic=logic(p,'gc_logic'),techLogic=logic(p,'tech_logic');
   const amountText=p.get('min_amount_eok')||'0',amount=Number(amountText);
   const sort=p.get('sort')||'recent',aiOnly=p.get('ai_only')||'0';
+  const exactRequested=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'].some(k=>p.has(k));
+  const aiCase=exactRequested?selectedCase(p):null;
+  if(exactRequested&&(!aiCase||aiOnly!=='1'))throw new InvalidProvisionalQuery();
   const floor=Number(p.get('min_pattern_n')||'8'),highlight=p.get('highlight_up')||'70',onlyPattern=p.get('only_pattern')||'0';
   if(![3,4,5,6,7,8,10,15,20,30].includes(floor)||!['off','60','70','80','90'].includes(highlight)||!['0','1'].includes(onlyPattern))throw new InvalidProvisionalQuery();
   if(!/^\d{1,5}$/.test(amountText)||amount>50000||!['recent','amount_surge','amount_decline','recommended'].includes(sort)||!['0','1'].includes(aiOnly))throw new InvalidProvisionalQuery();
   const empty={storage:'TURSO',result_signals:resultPatterns.join(','),day,pattern_confirmed:false,complete_market:false,
-    data_status:'NOT_PUBLISHED',page,limit,total:0,matched_count:0,observed_count:0,ai_count:null as number|null,ai_asof:RECENT_ASOF,ai_only:false,ai_evidence_count:0,unfiltered_total:0,history_ready:false,pattern_filter_applied:false,
+    data_status:'NOT_PUBLISHED',page,limit,total:0,matched_count:0,observed_count:0,ai_count:null as number|null,ai_asof:RECENT_ASOF,ai_case:aiCase,ai_case_unknown:null as number|null,ai_context_unknown:null as number|null,ai_only:false,ai_evidence_count:0,unfiltered_total:0,history_ready:false,pattern_filter_applied:false,
     eligible_count:0,turnover_available_count:0,reference_day:null as string|null,
     scan_asof_utc:null as string|null,latest_observed_utc:null as string|null,items:[] as unknown[]};
   const url=env.TURSO_DATABASE_URL?.trim()||'',authToken=env.TURSO_AUTH_TOKEN?.trim()||'';
@@ -82,6 +87,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
       AND (SELECT COUNT(*) FROM blue_research_signals_v1 s WHERE s.trade_day=a.trade_day
            AND s.source_payload_sha256=a.source_payload_sha256)=a.row_count`,[day]);
     if((await eod()).rows.length)return {...empty,data_status:'VERIFIED_EOD_AVAILABLE'};
+    if(aiCase&&day<=RECENT_ASOF)return empty;
     const tables=await run("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('blue_provisional_pattern_head_v1','blue_provisional_pattern_rows_v1')");
     if(tables.rows.length!==2)return empty;
     const heads=await run('SELECT reference_day,snapshot_id,latest_observed_utc,scan_asof_utc,row_count,metadata_json FROM blue_provisional_pattern_head_v1 WHERE trade_day=?',[day]);
@@ -109,6 +115,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
       filters.push("(code LIKE ? ESCAPE '\\' OR "+displayName+" LIKE ? ESCAPE '\\')");args.push(needle,needle);}
     if(selected.length){filters.push('('+selected.map(()=>"instr(','||"+field('signals')+"||',',?)>0").join(signalLogic)+')');args.push(...selected.map(s=>','+s+','));}
     if(resultPatterns.length){filters.push('('+resultPatterns.map(()=>"instr(','||"+field('signals')+"||',',?)>0").join(' OR ')+')');args.push(...resultPatterns.map(k=>','+k+','));}
+    if(aiCase){filters.push("instr(','||"+field('signals')+"||',',?)>0");args.push(','+aiCase.pattern.split('|')[0]+',');}
     if(gc.length)filters.push('('+gc.map(k=>flag(GC[k])).join(gcLogic)+')');
     if(tech.length)filters.push('('+tech.map(k=>TECH[k]).join(techLogic)+')');
     if(amount>0){filters.push(field('turnover_available')+'=1 AND '+field('traded_amount_krw')+'>=?');args.push(amount*100000000);}
@@ -120,32 +127,42 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     // Match over the full filtered pool, before paging. Read compact evidence
     // in bounded pages instead of fetching every large diagnostic record.
     type Best={n:number;up:number;mean:number|null;median:number|null;label:string;days:string[]};
-    const candidates:{code:string;features:string[]|null;rate:number|null;history:boolean;best:Best|null}[]=[];
+    const candidates:{code:string;signals:string[];features:string[]|null;rate:number|null;history:boolean;best:Best|null;proof:ProvisionalCandidate|null;needsContext:boolean}[]=[];
     // Select the same 10d best setup as the verified EOD search, without
     // returning large chart/case JSON for every stock.
     const h="json_extract(s.value,'$.horizons.\"10\".";
     const bestSql="(SELECT json_object('n',"+h+"n'),'up',"+h+"up_pct'),'mean',"+h+"mean_return_pct'),'median',"+h+"median_return_pct'),'label',json_extract(s.value,'$.label'),'days',json((SELECT json_group_array(json_extract(z.value,'$.signal_day')) FROM json_each(s.value,'$.horizons.\"10\".cases') z))) FROM json_each(record_json,'$.provisional_research.stats.setups') s WHERE "+h+"n')>=? AND "+h+"up_pct') BETWEEN 0 AND 100 ORDER BY "+h+"up_pct') DESC,COALESCE("+h+"median_return_pct'),0) DESC,COALESCE("+h+"mean_return_pct'),0) DESC,"+h+"n') DESC LIMIT 1)";
     for(let offset=0;offset<total;offset+=10){
-      const chunk=await run("SELECT code,"+field('signals')+" AS signals,"+field('close')+" AS price,"+field('kis_candle')+" AS candle,"+field('provisional_research.reference')+" AS research_ref,"+bestSql+" AS best FROM blue_provisional_pattern_rows_v1 WHERE snapshot_id=?"+filter+' ORDER BY '+ordering+' LIMIT 10 OFFSET ?',[floor,...args,offset]);
+      const chunk=await run("SELECT code,"+field('signals')+" AS signals,"+field('close')+" AS price,"+field('kis_candle')+" AS candle,"+field('code')+" AS payload_code,"+field('date')+" AS trade_day,"+field('observed_at_utc')+" AS observed_at_utc,"+field('source')+" AS source,"+field('provisional')+" AS provisional,"+field('pattern_confirmed')+" AS confirmed,"+field('turnover_available')+" AS turnover,"+field('traded_amount_krw')+" AS amount,"+field('provisional_research.reference')+" AS research_ref,"+bestSql+" AS best FROM blue_provisional_pattern_rows_v1 WHERE snapshot_id=?"+filter+' ORDER BY '+ordering+' LIMIT 10 OFFSET ?',[floor,...args,offset]);
       for(const r of chunk.rows){
         let raw:unknown=null;
         if(typeof r.candle==='string'){try{raw=JSON.parse(r.candle);}catch{/* fail closed */}}
-        const features=provisionalCandleFeatures(raw,Number(r.price));
-        const rec=features?matchedRecent(day,String(r.signals||'').split(','),features)[0]:undefined;
+        const code=String(r.code),price=Number(r.price),at=String(r.observed_at_utc),signals=String(r.signals||'').split(',');
+        const trusted=CODE.test(code)&&r.payload_code===code&&r.trade_day===day&&stamp(at)&&Date.parse(at)<=Date.parse(latest)&&r.source==='KIS_PROVISIONAL'&&Number(r.provisional)===1&&r.confirmed!=null&&Number(r.confirmed)===0&&signals.every(s=>/^[A-Z0-9_]{2,60}$/.test(s))&&new Set(signals).size===signals.length;
+        const features=trusted?provisionalCandleFeatures(raw,price):null;
+        const amount=r.amount==null?null:Number(r.amount);
+        const proof=features?{code,day,close:price,amount:Number(r.turnover)===1&&amount!==null&&Number.isSafeInteger(amount)&&amount>0?amount:null}:null;
         const history=r.research_ref===reference;
         const best:Best|null=history&&typeof r.best==='string'?JSON.parse(r.best):null;
         if(best)check(count(best.n)&&best.n>=floor&&typeof best.up==='number'&&best.up>=0&&best.up<=100&&typeof best.label==='string'&&Array.isArray(best.days)&&best.days.every(d=>DAY.test(d)&&d<=reference));
-        candidates.push({code:String(r.code),features,rate:rec?.positive_return_probability_pct??null,history,best});
+        candidates.push({code,signals,features,rate:null,history,best,proof,needsContext:!!features&&needsAuditedContext(signals,features)});
       }
     }
     check(candidates.length===total&&new Set(candidates.map(r=>r.code)).size===total);
+    const contexts=await provisionalAiContext(db,reference,candidates.flatMap(r=>r.needsContext&&r.proof?[r.proof]:[]));
+    for(const r of candidates){const tags=contexts.get(r.code)?.tags;if(r.features&&tags)r.features.push(...tags);
+      const rec=r.features?matchedRecent(day,r.signals,r.features)[0]:undefined;
+      r.rate=aiCase?(matchesSelectedCase(aiCase,day,r.signals,r.features)?publishedCase(aiCase)!.up:null):rec?.positive_return_probability_pct??null;
+    }
     const historyReady=candidates.every(r=>r.history);
     const hot=(r:typeof candidates[number])=>highlight!=='off'&&r.best!==null&&r.best.up>=Number(highlight);
     const appliedPattern=onlyPattern==='1'&&highlight!=='off'&&historyReady;
     const basePool=appliedPattern?candidates.filter(hot):candidates;
     const evidenceCount=basePool.filter(r=>r.features!==null).length;
-    const aiReady=day>RECENT_ASOF&&evidenceCount===basePool.length;
+    const aiReady=day>RECENT_ASOF&&(!!aiCase||evidenceCount===basePool.length);
     const aiCount=aiReady?basePool.filter(r=>r.rate!==null).length:null;
+    const caseUnknown=aiCase?basePool.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.features)).length:null;
+    const contextUnknown=basePool.filter(r=>RECENT_RECOMMENDATIONS.some(rec=>rec.tier==='SHORT_RECOMMENDATION'&&selectedCaseUnknown({asof:RECENT_ASOF,group:rec.group,pattern:rec.pattern,horizon:rec.horizon_trading_days},r.signals,r.features))).length;
     // Legacy snapshots without exact candle evidence must not report zero
     // recommendations or silently pretend to honor an AI-only request.
     const appliedAiOnly=aiOnly==='1'&&aiReady;
@@ -179,7 +196,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     if(p.get('include_classification')==='1')await attachStockCardClassification(db,items,reference);
     // EOD takes priority even if it arrived while reading this generation.
     if((await eod()).rows.length)return {...empty,data_status:'VERIFIED_EOD_AVAILABLE'};
-    return {...empty,data_status:'KIS_PROVISIONAL_PATTERNS',q,sort,total:pool.length,unfiltered_total:basePool.length,history_ready:historyReady,pattern_filter_applied:appliedPattern,ai_count:aiCount,ai_only:appliedAiOnly,ai_evidence_count:evidenceCount,matched_count:matched,
+    return {...empty,data_status:'KIS_PROVISIONAL_PATTERNS',q,sort,total:pool.length,unfiltered_total:basePool.length,history_ready:historyReady,pattern_filter_applied:appliedPattern,ai_count:aiCount,ai_case_unknown:caseUnknown,ai_context_unknown:contextUnknown,ai_only:appliedAiOnly,ai_evidence_count:evidenceCount,matched_count:matched,
       observed_count:meta.observed,eligible_count:meta.eligible,turnover_available_count:meta.quote_coverage.turnoverAvailable,
       reference_day:reference,scan_asof_utc:scan,latest_observed_utc:latest,snapshot_id:id,items};
   }finally{db.close();}

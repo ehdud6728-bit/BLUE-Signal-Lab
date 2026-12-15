@@ -1,8 +1,10 @@
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from './recent-pattern-data.ts';
 
-// Extended tags originate only from the confirmed EOD readback. Provisional
-// OHLC features have no proof marker and can never match these conditions.
+// Extended tags require a source-specific proof marker. Provisional amounts
+// compare observed cumulative KIS turnover to prior audited full-day amounts;
+// market breadth is never inferred from the partial KIS universe.
 export const AUDITED_CONTEXT_MARKER='AUDITED_AI_CONTEXT_V1';
+export const PROVISIONAL_CONTEXT_MARKER='PROVISIONAL_AI_CONTEXT_V1';
 const SHAPES=['FLAT','DOJI','LOWER_WICK','UPPER_WICK','LONG_BULL','LONG_BEAR','BULL','BEAR'];
 const RETURNS=['NEGATIVE','UP_0_2','UP_2_5','UP_5_10','UP_10_PLUS'];
 const MARKETS=['BROAD_WEAK','BROAD_UP','MIXED'];
@@ -26,7 +28,8 @@ export function matchedRecent(day:string,signals:string[],input:unknown,retrospe
  if((!retrospective&&day<=RECENT_ASOF)||!Array.isArray(input)||input.some(v=>typeof v!=='string'))return [];
  const features=input as string[],shape=one(features,SHAPES);
  if(!shape)return [];
- const extended=features.includes(AUDITED_CONTEXT_MARKER);
+ const audited=features.includes(AUDITED_CONTEXT_MARKER),provisional=features.includes(PROVISIONAL_CONTEXT_MARKER);
+ const extended=audited!==provisional&&(audited||day>RECENT_ASOF);
  return RECENT_RECOMMENDATIONS.filter(r=>{
  if(r.tier!=='SHORT_RECOMMENDATION')return false;
  const [base,a,b,c,...extra]=r.pattern.split('|');
@@ -38,8 +41,8 @@ export function matchedRecent(day:string,signals:string[],input:unknown,retrospe
  }
  if(!extended||!isExtendedCandidate(r.group,r.pattern,signals,shape))return false;
  if(r.group==='turnover_rankings')return c===undefined?amountMatch(features,a,b):amountMatch(features,b,c);
- if(r.group==='detail_rankings')return RETURNS.includes(b)?one(features,RETURNS)===b:one(features,MARKETS.map(x=>'MARKET_'+x))===b;
- if(r.group==='market_rankings')return one(features,MARKETS.map(x=>'MARKET_'+x))==='MARKET_'+a;
+ if(r.group==='detail_rankings')return RETURNS.includes(b)?one(features,RETURNS)===b:audited&&one(features,MARKETS.map(x=>'MARKET_'+x))===b;
+ if(r.group==='market_rankings')return audited&&one(features,MARKETS.map(x=>'MARKET_'+x))==='MARKET_'+a;
  return false;
  }).sort((a,b)=>b.positive_return_probability_pct-a.positive_return_probability_pct);
 }
