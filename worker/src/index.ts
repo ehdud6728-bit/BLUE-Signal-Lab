@@ -27,6 +27,7 @@ import {trackingRegistry} from './turso-tracking-registry';
 import {paperTracking} from './turso-paper-tracking';
 import {handleTursoMarketAi,readMarketEodBreadth} from './turso-market-ai';
 import {InvalidPrivateCaseQuery,PrivateCaseSnapshotChanged,tursoPrivateCombinedCases} from './turso-private-combined-cases';
+import {InvalidAiCaseQuery,privateAiCases} from './turso-private-ai-cases';
 import {InvalidResearchQuery,RotationSearchUnavailable,tursoResearchDates,tursoResearchSearch,tursoResearchChart,tursoResearchCoverage,tursoPatternPulse,tursoExitStudyReport} from './turso-research';
 import {InvalidTursoResearchRequest,requestTursoResearch,tursoResearchRequestStatus} from './turso-research-request';
 import {InvalidProvisionalQuery,tursoProvisionalSearch} from './turso-provisional-search';
@@ -225,6 +226,12 @@ export default {
       if(p==='/api/research/market-rotation'&&request.method==='GET'){
         try{return respond(await tursoMarketRotation(env));}
         catch{return respond({error:'TURSO_MARKET_ROTATION_UNAVAILABLE'},503);}
+      }
+      if(p==='/api/research/private-ai-cases'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await privateAiCases(env,u.searchParams));}
+        catch(e){if(e instanceof InvalidAiCaseQuery)return respond({error:e.message},400);
+          return respond({error:'PRIVATE_AI_CASES_UNAVAILABLE'},503);}
       }
       if(p==='/api/research/private-combined-cases'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);

@@ -13,6 +13,7 @@ import {makeRhythmRecord} from '../../web/src/rhythm-observation.mjs';
  */
 import {createClient} from '@libsql/client/web';
 import {matchedRecent,needsAuditedContext} from '../../web/src/recent-match.ts';
+import {selectedCase,matchesSelectedCase} from '../../web/src/ai-case-selection.ts';
 import {auditedAiContext} from './audited-ai-context.ts';
 import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
 import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
@@ -306,6 +307,9 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   const threshold=intParam(p.get('min_pattern_up')||'70',60,90);
   if(![60,70,80,90].includes(threshold))bad();
   const aiSummary=p.get('ai_summary')==='1',aiOnly=p.get('ai_only')==='1';
+  const exactCaseRequested=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'].some(k=>p.has(k));
+  const aiCase=exactCaseRequested?selectedCase(p):null;
+  if(exactCaseRequested&&(!aiCase||!aiOnly||mode!=='single'))bad();
   const basic=p.get('basic')==='1',pageEvidence=p.get('page_evidence')==='1';
   if(['basic','page_evidence'].some(k=>p.getAll(k).length>1||!['0','1'].includes(p.get(k)??'0'))||basic&&(aiSummary||aiOnly||pageEvidence||p.get('include_classification')==='1'))bad();
   const highlight=p.get('highlight_up')||'70';if(!['off','60','70','80','90'].includes(highlight))bad();
@@ -313,6 +317,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   const sort=(p.get('sort')||'recent').trim();if(!SORT.has(sort)||basic&&sort==='recommended')bad();
   const nameArgs=[escapedLike(q),escapedLike(q),escapedLike(q)];
   const filters=['day BETWEEN ? AND ?'];const args:(string|number)[]=[start,end];
+  if(aiCase){filters.push("instr(','||signal_names||',',?)>0");args.push(','+aiCase.pattern.split('|')[0]+',');}
   if(runId){filters.push('run_id=?');args.push(runId);}
   if(code){filters.push('code=?');args.push(code);}
   if(q){filters.push(`(code LIKE ? ESCAPE '\\' OR
@@ -536,7 +541,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
         ...(sort==='amount_surge'||sort==='amount_decline'?{amount_ratio20_sort:r.amount_ratio20_sort==null?null:Number(r.amount_ratio20_sort)}:{})};
     });
     const rank=(r:typeof items[number])=>{const m=matchedRecent(r.day,r.signals,r.extras.audited_candle_features,aiSummary||aiOnly);const up=Number(r.extras.r159_pattern_up_10d);const tomato=highlight!=='off'&&Number.isFinite(up)&&up>=Number(highlight)&&Number(r.extras.r159_pattern_n_10d)>=floor;return {tier:(m.length?2:0)+(tomato?1:0),rate:m[0]?.positive_return_probability_pct??(tomato?up:0)};};
-    const matches=(r:typeof items[number])=>matchedRecent(r.day,r.signals,r.extras.audited_candle_features,true).length>0;
+    const matches=(r:typeof items[number])=>aiCase?matchesSelectedCase(aiCase,r.day,r.signals,r.extras.audited_candle_features):matchedRecent(r.day,r.signals,r.extras.audited_candle_features,true).length>0;
     const aiCount=full?new Set(items.filter(matches).map(r=>r.code)).size:null;
     const aiRows=full?items.filter(matches).length:null;
     const pool=aiOnly?items.filter(matches):items;
@@ -579,7 +584,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     }
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',result_signals:resultPatterns.join(','),data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
-      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_context_coverage:{scope:full?'FILTERED_UNIVERSE':'RETURNED_PAGE',candidates:aiContext.size,ready:[...aiContext.values()].filter(x=>x.status==='READY').length,partial:[...aiContext.values()].filter(x=>x.status==='PARTIAL').length,unavailable:[...aiContext.values()].filter(x=>x.status==='UNAVAILABLE').length},ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
+      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_case:aiCase,ai_case_unknown:aiCase?items.filter(r=>!Array.isArray(r.extras.audited_candle_features)||aiContext.has(r.day+':'+r.code)&&aiContext.get(r.day+':'+r.code)?.status!=='READY').length:null,ai_context_coverage:{scope:full?'FILTERED_UNIVERSE':'RETURNED_PAGE',candidates:aiContext.size,ready:[...aiContext.values()].filter(x=>x.status==='READY').length,partial:[...aiContext.values()].filter(x=>x.status==='PARTIAL').length,unavailable:[...aiContext.values()].filter(x=>x.status==='UNAVAILABLE').length},ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
       ...(unionProof?{union_source_sha256:unionSource}:{}),
       ...(rotation?{rotation_meta:rotation.meta,rotation_filter:rotationFilter}:{}),

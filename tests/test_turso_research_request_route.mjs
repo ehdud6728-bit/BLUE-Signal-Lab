@@ -8,6 +8,8 @@ const code=(await readFile(new URL('../worker/src/index.ts',import.meta.url),'ut
 const script=ts.transpileModule(`
 class InvalidTursoResearchRequest extends Error {}
 class InvalidPrivateCaseQuery extends Error {}
+class InvalidAiCaseQuery extends Error {}
+const privateAiCases=async (_env,params)=>({status:'READY',asof:params.get('ai_case_asof')});
 class PrivateCaseSnapshotChanged extends Error {}
 const tursoPrivateCombinedCases=async (_env,params)=>({status:'READY',asof:params.get('asof')});
 const requestTursoResearch=async (_env,day)=>({status:'PENDING',day});
@@ -104,4 +106,12 @@ test('private research cases require Access and forbid caching',async()=>{
  const r=await api.fetch(request(path,'GET'),env,{access:true});
  assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
  assert.deepEqual(await r.json(),{status:'READY',asof:'2026-11-24'});
+});
+
+test('private AI cases require Access and forbid caching',async()=>{
+ const path='/api/research/private-ai-cases?ai_case_asof=2026-12-10';
+ assert.equal((await api.fetch(request(path,'GET'),env,{})).status,401);
+ const r=await api.fetch(request(path,'GET'),env,{access:true});
+ assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+ assert.deepEqual(await r.json(),{status:'READY',asof:'2026-12-10'});
 });
