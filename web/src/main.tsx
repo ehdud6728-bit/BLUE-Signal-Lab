@@ -1215,7 +1215,7 @@ function App(){
                 </section>
                 <section className="blue-pc-stock-evidence" aria-label="과거 연구 성과">
                   <h3>과거 연구 성과</h3>
-                  {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
+                  {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference selectedAiCase={aiCase} provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
                   {patternEvidenceBlock(r)}
                 </section>
               </div>
@@ -1264,7 +1264,7 @@ function App(){
               <div className="r1599-mobile-meta">{amountLabel(r)}{unionValues(r)}</div>
               <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
               {goldEvidenceBlock(r)}
-              {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
+              {(!r.unionSources||r.unionSources.includes("technical"))&&(!r.provisional||recentMatch(r))&&<RecentPatternReference selectedAiCase={aiCase} provisional={r.provisional} day={r.day} signals={r.signals} matched={recentMatch(r)} features={researchFeatures(r)} onDetails={storageMode==="turso"?()=>{setAiResearchTab(recentMatch(r)?"recommend":"ranking");nav("ai");}:undefined}/>}
               {patternEvidenceBlock(r)}
               <details className="search-card-more" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
                 <summary>기술·연구 상세 보기</summary>
@@ -1540,7 +1540,7 @@ function App(){
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
           <button type="button" className={'metric ai-summary-all '+(!aiOnly?'active':'')} disabled={busy||total===null} aria-pressed={!aiOnly} onClick={()=>{if(aiOnly)void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:false});}}><span>{aiCase?'기본 신호 후보':'검색 결과'}</span><strong>{total==null?'—':(allCount??total).toLocaleString()}</strong><small>{activeProvisional?'잠정 패턴':total!==null&&appliedResearchTip?'연구 조건 일치':'전체 종목'}</small></button>
-          {storageMode==='turso'&&<button type="button" className={'metric ai-summary-metric '+(aiOnly&&!aiCase?'active':'')} disabled={busy||total===null||(!!activeProvisional&&aiCount===null)} aria-pressed={aiOnly&&!aiCase} onClick={()=>void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:aiCase?true:!aiOnly,aiCase:null})}><span>AI 추천</span><strong>{total===null||aiCount===null?'—':aiCount}</strong><small>{activeProvisional?'잠정 일치':aiCount===null?'눌러 조회':'확인 일치 종목'}</small></button>}
+          {storageMode==='turso'&&<button type="button" className={'metric ai-summary-metric '+(aiOnly&&!aiCase?'active':'')} disabled={busy||total===null||(!!activeProvisional&&aiCount===null)} aria-pressed={aiOnly&&!aiCase} onClick={()=>void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:aiCase?true:!aiOnly,aiCase:null})}><span>{aiCase?'선택 AI':'AI 추천'}</span><strong>{total===null||aiCount===null?'—':aiCount}</strong><small>{aiCase?'눌러 AI 전체':activeProvisional?'잠정 일치':aiCount===null?'눌러 조회':'확인 일치 종목'}</small></button>}
           <div className="metric"><span>검색 거래일</span><strong>{activeProvisional?1:total==null?'—':days.length}</strong><small>{activeProvisional?activeProvisional.day.slice(5).replace('-','.')+' 잠정':'저장된 날짜'}</small></div>
           <div className="metric"><span>확정 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 기준</small></div>
         </div>
