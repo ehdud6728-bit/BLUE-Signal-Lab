@@ -1,11 +1,11 @@
 import './compact-ai-evidence.css';
 import {matchedRecent} from './recent-match';
-import {sameAiCase,type AiCaseSelection} from './ai-case-selection';
+import {sameAiCase,searchAiMatches,type AiCaseSelection} from './ai-case-selection';
 import {patternLabel} from './research-pattern-label';
 import {RECENT_ASOF,RECENT_ROWS} from './recent-pattern-data';
-export default function RecentPatternReference({day,signals,matched=false,features,onDetails,selectedAiCase,provisional=false}:{selectedAiCase?:AiCaseSelection|null;provisional?:boolean;day:string;signals:string[];matched?:boolean;features?:unknown;onDetails?:()=>void}){
+export default function RecentPatternReference({day,signals,matched=false,features,onDetails,selectedAiCase,fullPoolAi=false,provisional=false}:{fullPoolAi?:boolean;selectedAiCase?:AiCaseSelection|null;provisional?:boolean;day:string;signals:string[];matched?:boolean;features?:unknown;onDetails?:()=>void}){
  if(day<=RECENT_ASOF&&!matched)return null;
- const recs=matched?matchedRecent(day,signals,features,true):[];
+ const recs=matched?(fullPoolAi?searchAiMatches(day,signals,features,true):matchedRecent(day,signals,features,true)):[];
  const rec=selectedAiCase?recs.find(r=>sameAiCase({asof:RECENT_ASOF,group:r.group,pattern:r.pattern,horizon:r.horizon_trading_days},selectedAiCase))??recs[0]:recs[0];
  const base=signals.flatMap(name=>(RECENT_ROWS[name]??[]).filter(r=>r[0]===3&&r[1]>=30).map(r=>({name,r}))).sort((a,b)=>a.r[3]-b.r[3])[0];
  if(!rec&&(!base||base.r[3]>=50||base.r[5]>=0))return null;
