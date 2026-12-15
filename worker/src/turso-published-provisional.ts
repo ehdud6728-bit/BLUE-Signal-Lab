@@ -170,6 +170,10 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     // recommendations or silently pretend to honor an AI-only request.
     const appliedAiOnly=aiOnly==='1'&&aiReady;
     const pool=appliedAiOnly?basePool.filter(r=>r.rate!==null):basePool;
+    if(facets){
+      const expected=aiCase?facets.options.find(x=>x.selection.group===aiCase.group&&x.selection.pattern===aiCase.pattern&&x.selection.horizon===aiCase.horizon)?.count??0:facets.ai_count;
+      check(facets.base_count===basePool.length&&expected===aiCount);
+    }
     const rank=(r:typeof candidates[number])=>(aiReady&&r.rate!==null?2:0)+(historyReady&&hot(r)?1:0);
     if(sort==='recommended')pool.sort((a,b)=>rank(b)-rank(a)||(aiReady?b.rate??-1:-1)-(aiReady?a.rate??-1:-1)||(historyReady&&hot(b)?b.best!.up:0)-(historyReady&&hot(a)?a.best!.up:0)||a.code.localeCompare(b.code));
     const slice=pool.slice((page-1)*limit,page*limit);
