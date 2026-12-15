@@ -603,7 +603,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if(splitCharts){
       // The compact projection has no bars. Always fetch original exact-key
       // bars using the archived row hash, never use a different day's chart.
-      const chartBatch=compact?20:200;
+      const chartBatch=compact||narrowAi?20:200;
       for(let i=0;i<ordered.length;i+=chartBatch){
         const chunk=ordered.slice(i,i+chartBatch);
         const charts=await client.execute({sql:`WITH requested(day,code,hash) AS (VALUES ${chunk.map(()=>'(?,?,?)').join(',')})
