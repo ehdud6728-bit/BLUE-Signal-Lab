@@ -546,9 +546,14 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const rank=(r:typeof items[number])=>{const m=aiFacetsRequested?recs(r):matchedRecent(r.day,r.signals,r.extras.audited_candle_features,aiSummary||aiOnly);const up=Number(r.extras.r159_pattern_up_10d);const tomato=highlight!=='off'&&Number.isFinite(up)&&up>=Number(highlight)&&Number(r.extras.r159_pattern_n_10d)>=floor;return {tier:(m.length?2:0)+(tomato?1:0),rate:m[0]?.positive_return_probability_pct??(tomato?up:0)};};
     const matches=(r:typeof items[number])=>aiCase?matchesSelectedCase(aiCase,r.day,r.signals,r.extras.audited_candle_features):recs(r).length>0;
     const facets=aiFacetsRequested&&full&&daily_counts.length?buildAiFacets(start,items.map(r=>({day:r.day,code:r.code,signals:r.signals,features:r.extras.audited_candle_features})),true,aiCase):null;
-    const aiCount=full?new Set(items.filter(matches).map(r=>r.code)).size:null;
-    const aiRows=full?items.filter(matches).length:null;
-    const pool=aiOnly?items.filter(matches):items;
+    const matchingRows=full?items.filter(matches):[];
+    const aiCount=full?new Set(matchingRows.map(r=>r.code)).size:null;
+    const aiRows=full?matchingRows.length:null;
+    const pool=aiOnly?matchingRows:items;
+    if(facets){
+      const expected=aiCase?facets.options.find(x=>x.selection.group===aiCase.group&&x.selection.pattern===aiCase.pattern&&x.selection.horizon===aiCase.horizon)?.count??0:facets.ai_count;
+      if(facets.base_count!==n||expected!==aiCount||aiRows!==aiCount)throw Error('AI_FACET_COUNT_MISMATCH');
+    }
     const ordered=sort==='recommended'?pool.map(r=>({r,k:rank(r)})).sort((a,b)=>b.k.tier-a.k.tier||b.k.rate-a.k.rate||b.r.day.localeCompare(a.r.day)||a.r.code.localeCompare(b.r.code)).slice((page-1)*limit,page*limit).map(x=>x.r):full?pool.slice((page-1)*limit,page*limit):pool;
     const rankMs=Date.now()-started-auditMs-rowsMs-candleMs;
     if(splitCharts){
