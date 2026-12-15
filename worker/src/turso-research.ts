@@ -440,7 +440,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const auditMs=Date.now()-started;
     // Window/sort only narrow keys, not large JSON payloads. Fetch the compact
     // record by the exact audited key after pagination; compact already omits bars.
-    const narrowRankProjection=sort==='recommended'?`,(SELECT json_group_array(json_object('n',json_extract(setup.value,'$.horizons."10".n'),'up',json_extract(setup.value,'$.horizons."10".up_pct'))) FROM ${setupRows}) AS rank_setups_json`:'';
+    const narrowRankProjection=sort==='recommended'?`,(SELECT json_group_array(CASE WHEN setup.type='object' THEN json_object('n',json_extract(setup.value,'$.horizons."10".n'),'up',CASE WHEN json_type(setup.value,'$.horizons."10".up_pct') IN ('integer','real') THEN json_extract(setup.value,'$.horizons."10".up_pct') ELSE NULL END) ELSE NULL END) FROM ${setupRows}) AS rank_setups_json`:'';
     const pageSql=narrowAi?`${base} SELECT run_id,code,day,signal_names,close_price,supply_distance_pct,${metrics}
       row_sha256,source_payload_sha256,
       json_extract(record_json,'$.trade_day') AS record_day,json_extract(record_json,'$.code') AS record_code,
