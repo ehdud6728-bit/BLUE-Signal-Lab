@@ -51,7 +51,7 @@ function blue(r:UnionRow,mode:BlueStateMode):Tri{
  if(!raw||!Array.isArray(raw.bars)||g80MatchingBars(raw,r.day,r.close,raw.bars).length!==11)return null;
  return mode==='1'?typeof raw.candidate==='boolean'?raw.candidate:null:blueStateMatches(raw.bars,mode);
 }
-export function filterUnionRow(r:UnionRow,f:CommonFilters,ind:IndicatorEvidence,rot:RotationSnapshot|null,tomato:Map<string,UnionRow>|null):Tri{
+export function unionFilterDecisions(r:UnionRow,f:CommonFilters,ind:IndicatorEvidence,rot:RotationSnapshot|null,tomato:Map<string,UnionRow>|null){
  const raw=ind.items.get(r.code),i=identity(r,raw),mismatch=ind.status==='READY'&&(!raw||raw.close!==r.close||raw.eligibility!=='ELIGIBLE');
  const g=f.gc.map(k=>mismatch?null:gc(r,i,k)),t=f.tech.map(k=>mismatch?null:trend(r,i,k));
  const tip:Tri=!f.tip?true:mismatch?null:i?gc(r,i,'slow12'):r.extras.diagnostic_status==='R08_RESEARCH_EOD'?flag(r.extras.slow_12_5_5_gc)===false?false:r.extras.slow_12_5_5_last_gc===r.day?flag(r.extras.slow_12_5_5_gc):null:null;
@@ -66,7 +66,21 @@ export function filterUnionRow(r:UnionRow,f:CommonFilters,ind:IndicatorEvidence,
   const n=number(x?.extras.r159_pattern_n_10d),p=number(x?.extras.r159_pattern_up_10d);
   pattern=x?.day===r.day&&x.close===r.close&&n!==null&&p!==null&&Number.isInteger(n)&&n>=f.floor&&p>=0&&p<=100?p>=f.threshold:null;
  }
- return triGroup([resultPatternMatches(r.signals,f.resultPatterns??[]),triGroup(g,f.gcLogic),triGroup(t,f.techLogic),tip,blue(r,f.blue),rotation,pattern],'all');
+ return [
+  {label:'검색식별',active:!!f.resultPatterns?.length,decision:resultPatternMatches(r.signals,f.resultPatterns??[])},
+  {label:'골든크로스',active:!!f.gc.length,decision:triGroup(g,f.gcLogic)},
+  {label:'추세·돌파',active:!!f.tech.length,decision:triGroup(t,f.techLogic)},
+  {label:'Stoch 연구',active:f.tip,decision:tip},
+  {label:'추가 파란점선',active:f.blue!=='0',decision:blue(r,f.blue)},
+  {label:'순환매',active:f.rotation!=='off',decision:rotation},
+  {label:'토마토 '+f.threshold+'% · '+f.floor+'건 이상',active:f.tomato&&f.threshold!==null,decision:pattern}
+ ];
+}
+export function filterUnionRow(r:UnionRow,f:CommonFilters,ind:IndicatorEvidence,rot:RotationSnapshot|null,tomato:Map<string,UnionRow>|null):Tri{
+ return triGroup(unionFilterDecisions(r,f,ind,rot,tomato).map(x=>x.decision),'all');
+}
+export function unionActiveFilterLabels(f:CommonFilters){
+ return [f.resultPatterns?.length?'검색식별 '+f.resultPatterns.join(', '):'',f.gc.length?'골든크로스 '+f.gc.join(', '):'',f.tech.length?'추세·돌파 '+f.tech.join(', '):'',f.tip?'Stoch 연구':'',f.blue!=='0'?'추가 파란점선 '+f.blue:'',f.rotation!=='off'?'순환매 '+f.rotation:'',f.tomato&&f.threshold!==null?'토마토 '+f.threshold+'% · '+f.floor+'건 이상':''].filter(Boolean);
 }
 export function withUnionEvidence(r:UnionRow,ind:IndicatorEvidence,tomato:Map<string,UnionRow>|null,rot:RotationSnapshot|null=null):UnionRow{
  const i=identity(r,ind.items.get(r.code)),extras={...r.extras};
