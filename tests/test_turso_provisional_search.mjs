@@ -282,3 +282,31 @@ test('completed Turso scan only rereads stored results and does not restart POST
  assert.ok(web.includes('if(cancelled||tursoReadyDays.current.has(tursoWatchDate))return'));
  assert.ok(web.includes('tursoWatchDate,undefined,techFields,techLogic,undefined,true'));
 });
+
+import {readSearchWithRecovery,searchFailureCode,describeSearchGatewayError} from '../web/src/search-read-recovery.ts';
+test('search recovery preserves all parameters except optional display overlay',async()=>{
+ const u=new URL('https://blue.example/api/research/search?mode=range&start=2026-11-01&end=2026-12-11&signals=BB20&only_pattern=1&min_pattern_n=3&basic=1&g79_overlay=1&page=2&watermelon=breakout');
+ const urls=[],signal=new AbortController().signal;
+ const x=await readSearchWithRecovery(u,signal,async(url,init)=>{
+  assert.equal(init.method,'GET');assert.equal(init.credentials,'include');assert.equal(init.signal,signal);
+  urls.push(new URL(url));return urls.length===1?Response.json({error:'GATEWAY_API_UNAVAILABLE'},{status:503}):Response.json({items:[]});
+ });
+ assert.equal(x.reduced,true);assert.equal(x.response.status,200);assert.equal(urls.length,2);
+ assert.equal(u.searchParams.get('g79_overlay'),'1');assert.equal(urls[1].searchParams.get('g79_overlay'),'0');
+ urls[1].searchParams.set('g79_overlay','1');assert.equal(urls[0].toString(),urls[1].toString());
+});
+test('search recovery fails closed for other codes, sources, auth and overload; keeps original error',async()=>{
+ for(const [path,basic,overlay,status,code] of [
+  ['/api/research/search','1','1',503,'GATEWAY_API_OVERLOADED'],
+  ['/api/research/search','1','1',503,'GATEWAY_BINDING_UNAVAILABLE'],
+  ['/api/research/search','1','1',503,'TURSO_RESEARCH_UNAVAILABLE'],
+  ['/api/research/search','1','1',401,'ACCESS_REQUIRED'],
+  ['/api/search','1','1',503,'GATEWAY_API_UNAVAILABLE'],
+  ['/api/research/search','0','1',503,'GATEWAY_API_UNAVAILABLE'],
+  ['/api/research/search','1','0',503,'GATEWAY_API_UNAVAILABLE']]){
+  let calls=0;const u=new URL('https://blue.example'+path+'?basic='+basic+'&g79_overlay='+overlay);
+  const r=await readSearchWithRecovery(u,new AbortController().signal,async()=>{calls++;return Response.json({error:code},{status})});
+  assert.equal(calls,1);assert.equal(r.reduced,false);assert.equal(await searchFailureCode(r.response),code);assert.equal((await r.response.json()).error,code);
+ }
+ assert.match(describeSearchGatewayError('GATEWAY_API_UNAVAILABLE'),/API Worker/);
+});
