@@ -46,7 +46,7 @@ import {discoveryTechnicalBadges} from './discovery-technical';
 import {researchCardClasses,validatedResearchSignal} from './research-gold-highlight';
 import './r1595-group-price.css';
 import AiWidget from './AiWidget';
-import React, {useCallback,useEffect, useRef, useState} from 'react';
+import React, {useCallback,useEffect, useMemo, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Search, CalendarDays, BarChart3, AlertCircle, RefreshCw, SlidersHorizontal, ListFilter, X, ChevronRight, Download, ArrowLeft, Activity, Clock3, Database, CheckCircle2, ShoppingBasket, Radar, ScanSearch} from 'lucide-react';
 import './style.css';
@@ -174,6 +174,7 @@ function App(){
   const independentMode=independentAvailable&&(multiSearch||searchKind!=='technical');
   const [start,setStart]=useState(todayKST());
   const [end,setEnd]=useState(todayKST());
+  const unionPeriod=useMemo(()=>mode==='range'?{start,end,storedDays:tursoDays.map(d=>d.day)}:undefined,[mode,start,end,tursoDays]);
   const [latest,setLatest]=useState<string|null>(null);
   const [signals,setSignals]=useState<string[]>(tags);
   const [resultPatterns,setResultPatterns]=useState<string[]>([]);
@@ -305,7 +306,7 @@ function App(){
   const chooseStart=(value:string)=>{invalidateDateResults();setStart(value);};
   const chooseEnd=(value:string)=>{invalidateDateResults();setEnd(value);};
   const chooseMode=(value:'single'|'range')=>{if(value!==mode){invalidateDateResults();setMode(value);}};
-  const chooseSearchKinds=(next:SearchKind[])=>{if(next.join(',')===searchKinds.join(','))return;invalidateDateResults();searchKindRef.current=next.length>1?'union':next[0];setSearchKinds(next);if(next.length>1||next[0]!=='technical')setMode('single');};
+  const chooseSearchKinds=(next:SearchKind[])=>{if(next.join(',')===searchKinds.join(','))return;invalidateDateResults();searchKindRef.current=next.length>1?'union':next[0];setSearchKinds(next);};
   const chooseSearchKind=(value:SearchKind)=>chooseSearchKinds(toggleKind(searchKinds,value));
   useEffect(()=>{if(!independentAvailable&&(multiSearch||searchKind!=='technical')){searchKindRef.current='technical';setSearchKinds(['technical'])}},[independentAvailable,multiSearch,searchKind]);
   // READY is terminal for automatic requests in this browser session. A read
@@ -1405,7 +1406,7 @@ function App(){
               </button>
             </details>}
           <p className="latest-label"><Database size={14}/> 저장된 최신 거래일 <strong>{latest||'확인 중'}</strong></p>
-          <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>chooseMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" disabled={independentMode} onClick={()=>chooseMode('range')}>기간 검색</button></div>
+          <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>chooseMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" onClick={()=>chooseMode('range')}>기간 검색</button></div>
           {mode==='single'?<><label htmlFor="scan-date">검색 날짜</label><input id="scan-date" type="date" value={date} onChange={e=>chooseDate(e.target.value)}/></>:
           <><label htmlFor="scan-start">시작일</label><input id="scan-start" type="date" value={start} onChange={e=>chooseStart(e.target.value)}/><label htmlFor="scan-end">종료일</label><input id="scan-end" type="date" value={end} onChange={e=>chooseEnd(e.target.value)}/></>}
           {searchKinds.includes('technical')&&<><label>기술 신호</label><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
@@ -1497,9 +1498,9 @@ function App(){
 
         {independentMode?<section className="panel result g139-result" ref={resultRef} id="results-panel">
           <div className="result-heading"><h2><BarChart3 size={18}/> {multiSearch?'통합':SEARCH_LABELS[searchKind]} 검색</h2><span className="eod-pill">EOD</span></div>
-          <p className="r1599-active-filters">{date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
-          <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 복수 선택 시 각 검색의 전체 결과를 OR로 결합하고 종목코드 중복을 제거합니다. 공통 필터는 중복 제거 후 전체 결과에 적용합니다. 미판정과 불충족은 구분하며 AI 추천은 단일 기술 검색에서 사용합니다.</p></details>
-          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,date,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{resultPatterns,gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta} onExcludeW03={()=>chooseSearchKinds(searchKinds.length>1?searchKinds.filter(k=>k!=='w03'):['technical'])}/>}
+          <p className="r1599-active-filters">{mode==='range'?start+' ~ '+end:date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
+          <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 복수 선택 시 날짜별 검증된 결과를 OR로 결합합니다. 같은 종목이라도 발견일이 다르면 별도 기록입니다. 기간 검색은 1회 최대 62일이며 저장일 목록 기준 조회합니다. 공통 필터는 중복 제거 후 전체 결과에 적용합니다. 미판정과 불충족은 구분하며 AI 추천은 단일 기술 검색에서 사용합니다.</p></details>
+          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,mode,date,start,end,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} period={unionPeriod} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{resultPatterns,gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta} onExcludeW03={()=>chooseSearchKinds(searchKinds.length>1?searchKinds.filter(k=>k!=='w03'):['technical'])}/>}
 
         </section>:<>
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
