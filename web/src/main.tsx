@@ -1045,6 +1045,13 @@ function App(){
     rotationSelectionRef.current=next==='off'?null:{filter:next,at:rotationMeta!.observed_at_utc!,day:rotationMeta!.day!};
     setRotationFilter(next);if(!independentMode)void search(1,false);
   };
+  const clearUnionCommonFilters=()=>{
+    resultPatternsRef.current=[];setResultPatterns([]);
+    setGcFields([]);setGcLogic('any');setTechFields([]);setTechLogic('any');
+    researchTipOnlyRef.current=false;setResearchTipOnly(false);
+    blueModeRef.current='0';setBlueMode('0');watermelonOnlyRef.current=false;setWatermelonOnly(false);
+    rotationSelectionRef.current=null;setRotationFilter('off');setOnlyPattern(false);
+  };
   const flip=(t:string)=>setSignals(a=>a.includes(t)?a.filter(s=>s!==t):[...a,t]);
   const basketAtLimit=(code:string)=>basketRegularCount>=100||(!basketIds.some(id=>id.split(':')[1]===code)&&new Set(basketIds.map(id=>id.split(':')[1])).size>=50);
   const inBasket=(r:Signal)=>basketIds.includes(`MANUAL:${r.code}:${r.day}`);
@@ -1506,7 +1513,7 @@ function App(){
           <div className="result-heading"><h2><BarChart3 size={18}/> {multiSearch?'통합':SEARCH_LABELS[searchKind]} 검색</h2><span className="eod-pill">EOD</span></div>
           <p className="r1599-active-filters">{mode==='range'?start+' ~ '+end:date} · 거래대금 {amountEok===0?'전체':amountEok+'억원 이상'} · 전체 유효 종목 기준</p>
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>확정 G80 이력으로 독립 검색합니다. 복수 선택 시 날짜별 검증된 결과를 OR로 결합합니다. 같은 종목이라도 발견일이 다르면 별도 기록입니다. 기간 검색은 1회 최대 62일이며 저장일 목록 기준 조회합니다. 공통 필터는 중복 제거 후 전체 결과에 적용합니다. 미판정과 불충족은 구분하며 AI 추천은 단일 기술 검색에서 사용합니다.</p></details>
-          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,mode,date,start,end,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} period={unionPeriod} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{resultPatterns,gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onRotationMeta={setRotationMeta} onExcludeW03={()=>chooseSearchKinds(searchKinds.length>1?searchKinds.filter(k=>k!=='w03'):['technical'])}/>}
+          {activeView==='research'&&<UnionResearch key={JSON.stringify([searchKinds,mode,date,start,end,amountChoice,amountChoice==='custom'?customAmount:'',signals,logic])} api={API} day={date} period={unionPeriod} amount={amountChoice==='custom'&&customAmount.trim()===''?NaN:amountEok} kinds={searchKinds} signals={signals} logic={logic} trigger={researchRun} onVisibleRows={onUnionVisible} renderRows={items=>renderStockResults(items.map(unionCardRow),true)} filters={{resultPatterns,gc:gcFields,gcLogic,tech:techFields,techLogic,tip:researchTipOnly,blue:blueMode,rotation:rotationFilter,tomato:onlyPattern,threshold:highlightMin,floor:patternSampleMin}} commonFilters={renderCommonFilters()} onClearCommonFilters={clearUnionCommonFilters} onRotationMeta={setRotationMeta} onExcludeW03={()=>chooseSearchKinds(searchKinds.length>1?searchKinds.filter(k=>k!=='w03'):['technical'])}/>}
 
         </section>:<>
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}

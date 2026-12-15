@@ -538,18 +538,19 @@ test('G151 separate chart context route stays authenticated and GET-only',()=>{
  assert.ok(client.includes("const context=await fetchChartContext(batch,signal)"));assert.ok(client.includes("if(turso&&includeChartContext)contextBatches.push(batch)"));
 });
 
-import {unionPeriodDates,collectUnionPeriod} from '../web/src/search-union.ts';
+import {unionPeriodDates,unionPeriodProbeDates,collectUnionPeriod} from '../web/src/search-union.ts';
+import {unionFilterDecisions,unionActiveFilterLabels} from '../web/src/union-common-filters.ts';
 test('period discovery preserves same code on distinct dates, missing dates and partial W03 coverage',async()=>{
  const days=['2026-11-02','2026-11-03','2026-11-05'],opts={...uopt,kinds:['technical','blue','w03']};
  const visited=[];
  const r=await collectUnionPeriod(opts,{start:'2026-11-02',end:'2026-11-06',storedDays:days},async o=>{
   visited.push(o.day);
-  if(o.day===days[1])throw Error('저장 원장 없음');
+  if(o.day===days[1]||!days.includes(o.day))throw Error('저장 원장 없음');
   return {rows:[{...urow(1,'technical'),day:o.day,close:o.day===days[0]?100:120}],counts:{technical:1,blue:0,...(o.day===days[0]?{w03:0}:{})},proofs:{},w03Audit:null,w03Failure:o.day===days[0]?null:'W03 미수집'};
  },new AbortController().signal);
- assert.deepEqual(visited,days);assert.equal(r.rows.length,2);assert.equal(new Set(r.rows.map(x=>x.code)).size,1);
+ assert.deepEqual(visited,['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06']);assert.equal(r.rows.length,2);assert.equal(new Set(r.rows.map(x=>x.code)).size,1);
  assert.equal(new Set(r.rows.map(x=>x.day)).size,2);assert.equal(r.counts.technical,2);assert.equal(r.byDay.get(days[2]).counts.w03,undefined);
- assert.deepEqual(r.unlistedDays,['2026-11-04','2026-11-06']);assert.deepEqual(r.partialDays,[days[2]]);assert.deepEqual(r.failedDays.map(x=>x.day),[days[1]]);
+ assert.deepEqual(r.unlistedDays,['2026-11-04','2026-11-06']);assert.deepEqual(r.partialDays,[days[2]]);assert.deepEqual(r.failedDays.map(x=>x.day),['2026-11-03','2026-11-04','2026-11-06']);
 });
 test('period dates validate scope, cap and duplicate manifest dates',()=>{
  assert.throws(()=>unionPeriodDates({start:'2026-11-31',end:'2026-12-01',storedDays:[]}));
@@ -566,4 +567,27 @@ test('period rejects mismatched day rows and respects abort, filter evidence rem
  const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),ui=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
  assert.ok(!main.includes('disabled={independentMode} onClick={()=>chooseMode(\'range\')}'));
  assert.ok(main.includes('period={unionPeriod}'));assert.ok(ui.includes('indByDay.get(row.day)'));assert.ok(ui.includes('tomato?.get(row.day)'));assert.ok(ui.includes('byDay.get(row.day)?.w03Audit'));assert.ok(ui.includes('fetchSequenceEvidence(api,d,part.rows'));
+});
+
+test('period probes all five weekdays even if EOD manifest is empty, exact daily candidate parity',async()=>{
+ const days=['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11'];
+ const p={start:days[0],end:days[4],storedDays:[]},opts={...uopt,kinds:['blue']};
+ assert.deepEqual(unionPeriodProbeDates(p),{requestedDays:days,unlistedDays:days});
+ const daily=async o=>({rows:[{...urow(1,'blue'),day:o.day}],counts:{blue:1},proofs:{},w03Audit:null,w03Failure:null});
+ const r=await collectUnionPeriod(opts,p,daily,new AbortController().signal);
+ assert.equal(r.rows.length,5);assert.equal(r.counts.blue,5);assert.equal(r.byDay.size,5);assert.equal(r.failedDays.length,0);
+ assert.deepEqual(r.rows.map(x=>x.day).sort(),days);
+ assert.deepEqual(unionPeriodProbeDates({start:'2026-12-05',end:'2026-12-07',storedDays:['2026-12-05']}),{requestedDays:['2026-12-05','2026-12-07'],unlistedDays:['2026-12-06','2026-12-07']});
+});
+test('207 source candidates remain present even when optional tomato filter returns 22 match, 38 no, 147 unknown',()=>{
+ const rows=Array.from({length:207},(_,i)=>({...urow(i+1,'blue'),code:String(i+1).padStart(6,'0')}));
+ const tomato=new Map(rows.slice(0,60).map((r,i)=>[r.code,{...r,extras:{r159_pattern_n_10d:4,r159_pattern_up_10d:i<22?75:50}}]));
+ const filter={...cf,tomato:true,floor:4,threshold:70};
+ const counts={yes:0,no:0,unknown:0};
+ for(const r of rows){const decision=filterUnionRow(r,filter,emptyIndicators(),null,tomato);counts[decision===true?'yes':decision===false?'no':'unknown']++;assert.equal(unionFilterDecisions(r,filter,emptyIndicators(),null,tomato).find(x=>x.active).decision,decision);}
+ assert.deepEqual(counts,{yes:22,no:38,unknown:147});
+ assert.deepEqual(unionActiveFilterLabels(filter),['토마토 70% · 4건 이상']);
+ assert.equal(rows.filter(r=>filterUnionRow(r,{...filter,tomato:false},emptyIndicators(),null,tomato)===true).length,207);
+ const ui=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(ui.includes("view==='all'?classified.all"));assert.ok(ui.includes('추가 필터 전체 해제'));assert.ok(ui.includes('추가 필터별 판정 건수'));
 });
