@@ -46,3 +46,52 @@ export function selectedCaseUnknown(s:AiCaseSelection,signals:string[],input:unk
  }
  return true;
 }
+
+export type AiFacetOption={selection:AiCaseSelection;count:number};
+export type AiFacets={asof:string;day:string;base_count:number;ai_count:number;options:AiFacetOption[]};
+type AiMatchRow={code:string;day:string;signals:string[];features:unknown};
+// Use exactly the same published conditions as direct selection. Base-only
+// recommendations are included only in this explicit full-pool search view.
+export function searchAiMatches(day:string,signals:string[],features:unknown,retrospective=false){
+ const matches=matchedRecent(day,signals,features,retrospective);
+ if((!retrospective&&day<=RECENT_ASOF)||!Array.isArray(features)||!features.length)return matches;
+ const bases=RECENT_RECOMMENDATIONS.filter(r=>r.tier==='SHORT_RECOMMENDATION'&&r.group==='rankings'&&signals.includes(r.pattern));
+ return [...matches,...bases].sort((a,b)=>b.positive_return_probability_pct-a.positive_return_probability_pct);
+}
+export function buildAiFacets(day:string,rows:AiMatchRow[],retrospective:boolean,selected:AiCaseSelection|null):AiFacets{
+ const counts=new Map<string,{selection:AiCaseSelection;codes:Set<string>}>();
+ const all=new Set<string>(),base=new Set<string>();
+ const add=(selection:AiCaseSelection,code:string)=>{
+  const key=caseParams(selection).toString();
+  if(!counts.has(key))counts.set(key,{selection,codes:new Set()});
+  counts.get(key)!.codes.add(code);
+ };
+ for(const r of rows){
+  if(r.day!==day)throw Error('AI_FACET_DATE_MISMATCH');
+  base.add(r.code);
+  for(const rec of searchAiMatches(r.day,r.signals,r.features,retrospective)){
+   if(![1,2,3,5,10,20].includes(rec.horizon_trading_days))continue;
+   add({asof:RECENT_ASOF,group:rec.group,pattern:rec.pattern,horizon:rec.horizon_trading_days},r.code);all.add(r.code);
+  }
+  // Preserve an explicitly selected basic ranking from the research tab, but
+  // do not promote a non-recommendation into the union of AI recommendations.
+  if(selected&&matchesSelectedCase(selected,r.day,r.signals,r.features))add(selected,r.code);
+ }
+ const options=[...counts.values()].map(x=>({selection:x.selection,count:x.codes.size}));
+ options.sort((a,b)=>a.selection.horizon-b.selection.horizon||b.count-a.count||(publishedCase(b.selection)?.up??0)-(publishedCase(a.selection)?.up??0)||a.selection.pattern.localeCompare(b.selection.pattern));
+ return {asof:RECENT_ASOF,day,base_count:base.size,ai_count:all.size,options};
+}
+export function readAiFacets(raw:unknown,day:string):AiFacets|null{
+ if(!raw||typeof raw!=='object')return null;
+ const f=raw as AiFacets;
+ const nonnegative=(n:unknown):n is number=>Number.isSafeInteger(n)&&Number(n)>=0;
+ if(f.asof!==RECENT_ASOF||f.day!==day||!nonnegative(f.base_count)||!nonnegative(f.ai_count)||f.ai_count>f.base_count||!Array.isArray(f.options))return null;
+ const keys=new Set<string>();
+ for(const x of f.options){
+  if(!x||!x.selection||!nonnegative(x.count)||x.count===0||x.count>f.base_count)return null;
+  const q=caseParams(x.selection),key=q.toString();
+  if(!selectedCase(q)||keys.has(key))return null;
+  keys.add(key);
+ }
+ return f;
+}
