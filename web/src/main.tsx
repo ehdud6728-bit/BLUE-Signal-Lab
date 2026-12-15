@@ -193,6 +193,7 @@ function App(){
   const [aiCase,setAiCase]=useState<AiCaseSelection|null>(null),aiCaseRef=useRef<AiCaseSelection|null>(null);
   const rememberAiCase=(s:AiCaseSelection|null)=>{aiCaseRef.current=s;setAiCase(s);};
   const [aiFacets,setAiFacets]=useState<AiFacets|null>(null);
+  const [aiFacetStatus,setAiFacetStatus]=useState('');
   const aiCaseOptions=(aiFacets?.options??[]).map(x=>({s:x.selection,count:x.count,r:publishedCase(x.selection)!}));
   const aiCaseKey=(s:AiCaseSelection)=>caseParams(s).toString();
   const aiCaseAbsent=!!aiCase&&!aiCaseOptions.some(x=>aiCaseKey(x.s)===aiCaseKey(aiCase));
@@ -303,13 +304,14 @@ function App(){
   const searchVersion=useRef(0);
   const searchAbort=useRef<AbortController|null>(null);
   const evidenceAbort=useRef<AbortController|null>(null);
+  const aiFacetAbort=useRef<AbortController|null>(null);
   // Initialize dates once; refreshing metadata must not override a user selection.
   const dateSelectionLocked=useRef(false);
   const invalidateDateResults=()=>{
     rotationSelectionRef.current=null;setRotationFilter('off');setRotationMeta(null);
     dateSelectionLocked.current=true;
-    ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();
-    setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setSelected(null);
+    ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();aiFacetAbort.current?.abort();
+    setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setSelected(null);
     setPage(1);setDataStatus('');setProvisionalResult(null);setBusy(false);setError('');setStatus('');setSearchReadStatus('');
   };
   const chooseDate=(value:string)=>{invalidateDateResults();setDate(value);};
@@ -510,7 +512,7 @@ function App(){
     }catch(e){
       setPatternStatus('unavailable');
       setPatternSourceError(e instanceof Error?e.message:'Turso/D1 분석 날짜를 조회하지 못했습니다.');
-      setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);
+      setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setAllCount(null);
     }
   },[]);
   const onTursoUnavailable=useCallback((message:string)=>{void fallbackToD1(message);},[fallbackToD1]);
@@ -627,12 +629,12 @@ function App(){
     if(!Number.isInteger(queryAmountEok)||queryAmountEok<0||queryAmountEok>50000){
       setError('거래대금은 0~50,000억원 사이 정수로 입력하세요.');return;
     }
-    searchAbort.current?.abort();evidenceAbort.current?.abort();
+    searchAbort.current?.abort();evidenceAbort.current?.abort();aiFacetAbort.current?.abort();
     const readController=new AbortController();searchAbort.current=readController;
     const started=Date.now();
     const readTimer=window.setTimeout(()=>readController.abort(),30000);
     setBusy(true);setError('');setStatus('');setSearchReadStatus('검색 결과 조회 중');setProvisionalResult(null);
-    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setSelected(null);setRotationMeta(null);
+    setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setAllCount(null);setSelected(null);setRotationMeta(null);
     const queryMode=requestedDay?'single':mode,queryDate=requestedDay||date;
     const dateScope={mode:queryMode,start:queryMode==='single'?queryDate:start,end:queryMode==='single'?queryDate:end} as const;
     if(requestedDay){setMode('single');setDate(requestedDay);}
@@ -734,7 +736,7 @@ function App(){
         if(live.data_status==='VERIFIED_EOD_AVAILABLE')confirmedTodayReady=true;
         if(live.data_status==='NOT_PUBLISHED'){
           setSearchReadStatus('잠정 자료 미게시');
-          setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
+          setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
           setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
           setAppliedAmountEok(queryAmountEok);
           if(provisionalWindowKST())setStatus('당일 잠정 패턴 분석 결과가 아직 저장되지 않았습니다. 아래에서 KIS 수집 현황을 확인할 수 있습니다.');
@@ -747,7 +749,7 @@ function App(){
       // missing-day SQL search before showing the real collection status.
       if(!confirmedTodayReady&&queryMode==='single'&&source==='turso'&&latest&&queryDate>latest){
         setSearchReadStatus('확정 자료 미저장');
-        setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
+        setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setAllCount(null);setPage(1);setSelected(null);
         setDataStatus('NOT_IMPORTED');setAppliedNameQuery(queryName);
         setAppliedSort(querySort);setAppliedAmountEok(queryAmountEok);
         if(queryDate>todayKST())setStatus('아직 거래가 이루어지지 않은 날짜입니다.');
@@ -824,14 +826,40 @@ function App(){
       if(fastPage&&d.storage==='TURSO'&&d.data_status==='AVAILABLE'&&Array.isArray(d.items)&&(d.items.length||facetScope)){
         const evidenceUrl=new URL(u);evidenceUrl.searchParams.delete('basic');
         evidenceUrl.searchParams.set('page_evidence','1');evidenceUrl.searchParams.set('include_classification','1');
-        if(facetScope)evidenceUrl.searchParams.set('ai_facets','1');
         if(rotationScope)evidenceUrl.searchParams.set('rotation_observe','1');
-        const ctrl=new AbortController();evidenceAbort.current=ctrl;
-        const timer=window.setTimeout(()=>ctrl.abort(),30000);
         const basis=(items:Signal[])=>JSON.stringify(items.map(x=>[x.day,x.code,x.close_price,x.signals]));
         const key=basis(d.items),baseStatus='기본 검색 '+((Date.now()-started)/1000).toFixed(1)+'초'+(d.timing_ms?.total!=null?' · 서버 '+(Number(d.timing_ms.total)/1000).toFixed(1)+'초':'');
         setSearchReadStatus(baseStatus+' · 리듬·연구 정보 조회 중');
+        if(facetScope)setAiFacetStatus('AI 일치 조건 집계 중');
         void (async()=>{
+          // Independent narrow AI count request. Failure of charts, rhythm or
+          // optional classification cannot disable an otherwise valid picker.
+          if(facetScope){
+            const facetUrl=new URL(u);
+            for(const k of ['basic','g79_overlay','page_evidence','include_classification','rotation_observe'])facetUrl.searchParams.delete(k);
+            facetUrl.searchParams.set('sort','recent');facetUrl.searchParams.set('page','1');
+            facetUrl.searchParams.set('ai_facets','1');facetUrl.searchParams.set('ai_facets_only','1');
+            const facetCtrl=new AbortController();aiFacetAbort.current=facetCtrl;
+            const facetTimer=window.setTimeout(()=>facetCtrl.abort(),25000);
+            try{
+              const response=await fetch(facetUrl.toString(),{credentials:'include',cache:'no-store',signal:facetCtrl.signal});
+              if(!response.ok){const reason=await searchFailureCode(response);throw Error(reason&&/^[A-Z0-9_]{1,100}$/.test(reason)?reason:'HTTP_'+response.status);}
+              const e=await response.json();
+              if(facetCtrl.signal.aborted||serial!==searchVersion.current)return;
+              if(e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.data_status!=='AVAILABLE'||e.ai_facets_only!==true||e.q!==queryName||e.sort!=='recent'||e.ai_only!==false||e.total!==d.total||e.unfiltered_total!==d.total||e.ai_asof!==RECENT_ASOF||!Array.isArray(e.items)||e.items.length!==0||
+                (selectedResultPatterns.length&&e.result_signals!==selectedResultPatterns.join(','))||(selectedResearchTip&&e.research_tip!==researchTip)||(selectedWatermelon&&e.watermelon!==selectedBlueMode)||(selectedRotation&&(e.rotation_filter!==selectedRotation.filter||e.rotation_meta?.observed_at_utc!==selectedRotation.at||e.rotation_meta?.day!==selectedRotation.day)))throw Error('AI_FACET_SCOPE_CHANGED');
+              const facetResult=readAiFacets(e.ai_facets,queryDate);
+              if(!facetResult)throw Error('AI_FACET_UNAVAILABLE');
+              if(facetResult.base_count!==d.total||facetResult.ai_count!==e.ai_count)throw Error('AI_FACET_COUNT_CHANGED');
+              setAiFacets(facetResult);setAiCount(facetResult.ai_count);setAiContextUnverified(facetResult.unknown_count);setAiFacetStatus('');
+            }catch(e){
+              if(serial===searchVersion.current){const reason=facetCtrl.signal.aborted?'TIMEOUT':e instanceof Error&&/^[A-Z0-9_]{1,100}$/.test(e.message)?e.message:'REQUEST_FAILED';setAiFacetStatus('AI 조건 집계 실패 · '+reason);}
+            }finally{window.clearTimeout(facetTimer);}
+          }
+          if(serial!==searchVersion.current)return;
+          if(!d.items.length){setSearchReadStatus(baseStatus+' · 검색된 종목 없음');return;}
+          const ctrl=new AbortController();evidenceAbort.current=ctrl;
+          const timer=window.setTimeout(()=>ctrl.abort(),30000);
           try{
             const response=await fetch(evidenceUrl.toString(),{credentials:'include',cache:'no-store',signal:ctrl.signal});
             if(!response.ok)throw Error('EVIDENCE_HTTP_'+response.status);
@@ -839,10 +867,6 @@ function App(){
             if((selectedResultPatterns.length&&(e.result_signals!==selectedResultPatterns.join(',')||!Array.isArray(e.items)||e.items.some((r:Signal)=>!Array.isArray(r.signals)||!resultPatternMatches(r.signals,selectedResultPatterns))))||(selectedWatermelon&&e.watermelon!==selectedBlueMode)||e.storage!=='TURSO'||!responseMatchesSearchScope(e,dateScope)||e.page_evidence!==true||e.data_status!=='AVAILABLE'||e.sort!==querySort||e.q!==queryName||e.total!==d.total||!Array.isArray(e.items)||basis(e.items)!==key)throw Error('EVIDENCE_PAGE_CHANGED');
             if(ctrl.signal.aborted||serial!==searchVersion.current)return;
             if(selectedRotation&&(e.rotation_filter!==selectedRotation.filter||e.rotation_meta?.status!=='READY'||e.rotation_meta?.observed_at_utc!==selectedRotation.at||e.rotation_meta?.day!==selectedRotation.day))throw Error('ROTATION_EVIDENCE_CHANGED');
-            const facetResult=facetScope?readAiFacets(e.ai_facets,queryDate):null;
-            if(facetResult&&(facetResult.base_count!==d.total||facetResult.ai_count!==e.ai_count))throw Error('AI_FACET_COUNT_CHANGED');
-            setAiFacets(facetResult);
-            if(facetResult){setAiCount(facetResult.ai_count);setAiContextUnverified(facetResult.unknown_count);}
             setRows(previous=>basis(previous)===key?e.items:previous);
             setRotationMeta(rotationScope?e.rotation_meta??null:null);
             setSearchReadStatus(baseStatus+' · 상세 정보 반영'+(e.timing_ms?.total!=null?' (서버 '+(Number(e.timing_ms.total)/1000).toFixed(1)+'초)':''));
@@ -875,7 +899,7 @@ function App(){
           }
         }else setStatus('기간 중 저장된 날짜만 조회했습니다. 미분석 날짜의 일괄 실행은 지원하지 않습니다.');
       }
-    }catch(e){if(serial===searchVersion.current){setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiContextUnverified(null);setAllCount(null);setDataStatus('');}}
+    }catch(e){if(serial===searchVersion.current){setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setAllCount(null);setDataStatus('');}}
     finally{window.clearTimeout(readTimer);if(serial===searchVersion.current)setBusy(false);}
   }
   // R1581_SCAN_RESUME: keep polling while navigating; persist and resume after reload.
@@ -1563,7 +1587,7 @@ function App(){
           <div className="metric"><span>확정 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 기준</small></div>
         </div>
         {storageMode==="turso"&&<section className="ai-search-panel" aria-label="AI 패턴 브리핑 및 필터"><div className="ai-brief-compact"><div><strong>AI 패턴 브리핑</strong><small>{RECENT_ASOF} 기준 · 과거 연구 조건 {RECENT_RECOMMENDATIONS.filter(x=>x.tier==="SHORT_RECOMMENDATION").length}개 · 과거 조건 일치 포함</small></div><button type="button" className="filter-toggle" onClick={()=>{setAiResearchTab("recommend");nav("ai");}}>상세 연구</button></div>
-        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><label htmlFor="ai-pattern-filter-select">AI 패턴 필터</label><div className="ai-pattern-filter-control"><select id="ai-pattern-filter-select" aria-label="AI 패턴 필터" disabled={busy||!aiFacets} value={aiCaseAbsent?'NO_MATCH':aiCase?aiCaseKey(aiCase):aiOnly?'ALL_AI':''} onChange={e=>{const v=e.target.value;const item=aiCaseOptions.find(x=>aiCaseKey(x.s)===v);void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!!item||v==='ALL_AI',aiCase:item?.s??null});}}><option value="">전체 검색{aiFacets?' ('+aiFacets.base_count+'종목)':''}</option>{(aiFacets?.ai_count??0)>0&&<option value="ALL_AI">AI 추천 전체 ({aiFacets!.ai_count}종목)</option>}{aiOnly&&!aiCase&&!(aiFacets?.ai_count)&&<option value="ALL_AI" disabled>AI 추천 일치 없음</option>}{aiCaseAbsent&&<option value="NO_MATCH" disabled>{aiFacets?'선택 조건 일치 없음':'일치 조건 확인 중'}</option>}{[1,2,3,5,10,20].filter(h=>aiCaseOptions.some(x=>x.s.horizon===h)).map(h=><optgroup key={h} label={h+'일 관측'}>{aiCaseOptions.filter(x=>x.s.horizon===h).map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>[{x.count}종목] {patternLabel(x.s.pattern)} · {x.r.up.toFixed(2)}%</option>)}</optgroup>)}</select></div><small className="ai-pattern-filter-note">{aiFacets?aiFacets.options.length+'개 일치 조건 · '+aiFacets.ai_count+'개 AI 추천 종목 (중복 제외)'+(aiFacets.unknown_count?' · 세부조건 미확인 '+aiFacets.unknown_count+'종목':''):total===null?'먼저 검색 버튼을 눌러 주세요.':'전체 결과의 AI 조건 확인 중 또는 미확인 · 다시 검색할 수 있습니다.'}</small>{aiCase&&<small className="ai-pattern-filter-selected">{patternLabel(aiCase.pattern)} · {aiCase.horizon}일 · {aiFacets?(aiCaseOptions.find(x=>sameAiCase(x.s,aiCase))?.count??0)+'종목 일치 · ':''}{activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
+        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><label htmlFor="ai-pattern-filter-select">AI 패턴 필터</label><div className="ai-pattern-filter-control"><select id="ai-pattern-filter-select" aria-label="AI 패턴 필터" disabled={busy||!aiFacets} value={aiCaseAbsent?'NO_MATCH':aiCase?aiCaseKey(aiCase):aiOnly?'ALL_AI':''} onChange={e=>{const v=e.target.value;const item=aiCaseOptions.find(x=>aiCaseKey(x.s)===v);void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!!item||v==='ALL_AI',aiCase:item?.s??null});}}><option value="">전체 검색{aiFacets?' ('+aiFacets.base_count+'종목)':''}</option>{(aiFacets?.ai_count??0)>0&&<option value="ALL_AI">AI 추천 전체 ({aiFacets!.ai_count}종목)</option>}{aiOnly&&!aiCase&&!(aiFacets?.ai_count)&&<option value="ALL_AI" disabled>AI 추천 일치 없음</option>}{aiCaseAbsent&&<option value="NO_MATCH" disabled>{aiFacets?'선택 조건 일치 없음':'일치 조건 확인 중'}</option>}{[1,2,3,5,10,20].filter(h=>aiCaseOptions.some(x=>x.s.horizon===h)).map(h=><optgroup key={h} label={h+'일 관측'}>{aiCaseOptions.filter(x=>x.s.horizon===h).map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>[{x.count}종목] {patternLabel(x.s.pattern)} · {x.r.up.toFixed(2)}%</option>)}</optgroup>)}</select></div><small className="ai-pattern-filter-note">{aiFacets?aiFacets.options.length+'개 일치 조건 · '+aiFacets.ai_count+'개 AI 추천 종목 (중복 제외)'+(aiFacets.unknown_count?' · 세부조건 미확인 '+aiFacets.unknown_count+'종목':''):total===null?'먼저 검색 버튼을 눌러 주세요.':aiFacetStatus||'AI 조건 집계 미확인 · 다시 검색할 수 있습니다.'}</small>{!aiFacets&&total!==null&&aiFacetStatus.startsWith('AI 조건 집계 실패')&&<button type="button" className="filter-toggle" disabled={busy} onClick={()=>void search(page,false)}>AI 조건 다시 조회</button>}{aiCase&&<small className="ai-pattern-filter-selected">{patternLabel(aiCase.pattern)} · {aiCase.horizon}일 · {aiFacets?(aiCaseOptions.find(x=>sameAiCase(x.s,aiCase))?.count??0)+'종목 일치 · ':''}{activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
         {searchReadStatus&&<small className="r1599-mobile-meta" role="status">{searchReadStatus}</small>}
         {error&&<div className="notice error" role="alert"><AlertCircle size={17}/>{error}</div>}
         {status&&<div className="notice"><AlertCircle size={17}/><div>{status}

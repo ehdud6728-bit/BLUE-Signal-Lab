@@ -307,7 +307,8 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
   const threshold=intParam(p.get('min_pattern_up')||'70',60,90);
   if(![60,70,80,90].includes(threshold))bad();
   const aiSummary=p.get('ai_summary')==='1',aiOnly=p.get('ai_only')==='1';
-  const aiFacetsRequested=p.get('ai_facets')==='1';
+  const aiFacetsRequested=p.get('ai_facets')==='1',facetOnly=p.get('ai_facets_only')==='1';
+  if(p.getAll('ai_facets_only').length>1||!['0','1'].includes(p.get('ai_facets_only')??'0')||facetOnly&&(!aiFacetsRequested||aiOnly||p.get('page_evidence')==='1'||p.get('include_classification')==='1'||p.get('g79_overlay')==='1'||(p.get('sort')??'recent')!=='recent'))bad();
   if(p.getAll('ai_facets').length>1||!['0','1'].includes(p.get('ai_facets')??'0')||aiFacetsRequested&&mode!=='single')bad();
   const exactCaseRequested=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'].some(k=>p.has(k));
   const aiCase=exactCaseRequested?selectedCase(p):null;
@@ -432,11 +433,19 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if((sort==='recommended'||aiOnly)&&n>2000)throw Error('RECOMMENDATION_SORT_RANGE_TOO_LARGE');
     // Large AI-summary/ranking passes need metadata and setups, not every archived chart.
     // Retain the record identity and chart as-of check; retrieve actual bars for the final page.
-    const splitCharts=(full&&n>limit)||(compact&&!basic);
+    // For exact AI counts transfer only keys, signal/price and archive identity.
+    // Detailed records are fetched for the actual displayed page, not 287+ candidates.
+    const narrowAi=aiFacetsRequested&&(full||facetOnly);
+    const splitCharts=narrowAi||(full&&n>limit)||(compact&&!basic);
     const auditMs=Date.now()-started;
     // Window/sort only narrow keys, not large JSON payloads. Fetch the compact
     // record by the exact audited key after pagination; compact already omits bars.
-    const pageSql=combined?`${base}, page_keys AS MATERIALIZED (
+    const narrowRankProjection=sort==='recommended'?`,(SELECT json_group_array(CASE WHEN setup.type='object' THEN json_object('n',json_extract(setup.value,'$.horizons."10".n'),'up',CASE WHEN json_type(setup.value,'$.horizons."10".up_pct') IN ('integer','real') THEN json_extract(setup.value,'$.horizons."10".up_pct') ELSE NULL END) ELSE NULL END) FROM ${setupRows}) AS rank_setups_json`:'';
+    const pageSql=narrowAi?`${base} SELECT run_id,code,day,signal_names,close_price,supply_distance_pct,${metrics}
+      row_sha256,source_payload_sha256,
+      json_extract(record_json,'$.trade_day') AS record_day,json_extract(record_json,'$.code') AS record_code,
+      json_extract(record_json,'$.close_price') AS record_close,json_type(record_json,'$.close_price') AS record_close_kind,json_extract(record_json,'$.chart.asof') AS record_asof${narrowRankProjection}
+      FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`:combined?`${base}, page_keys AS MATERIALIZED (
       SELECT day,code,row_sha256,source_payload_sha256,${metrics}
         COUNT(*) OVER() AS compact_total FROM verified WHERE ${where}
         ORDER BY ${ordering} LIMIT ? OFFSET ?)
@@ -450,8 +459,9 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       close_price,supply_distance_pct,${(splitCharts||basic)?"json_remove(record_json,'$.chart.bars') AS record_json":"record_json"},${metrics}
       row_sha256 FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`;
     const result=await client.execute({sql:pageSql,
-      args:[...args,full?Math.max(1,n):limit,full?0:(page-1)*limit]});
+      args:[...args,facetOnly&&!full?0:full?Math.max(1,n):limit,full||facetOnly?0:(page-1)*limit]});
     if(combined)n=result.rows.length?Number(result.rows[0].compact_total):await countRows();
+    if(narrowAi&&full&&(result.rows.length!==n||result.rows.some(r=>r.record_day!==r.day||r.record_code!==r.code||!['integer','real'].includes(String(r.record_close_kind))||Number(r.record_close)!==Number(r.close_price)||r.record_asof!==r.day)||new Set(result.rows.map(r=>String(r.day)+':'+String(r.code))).size!==n))throw Error('AI_FACET_ROW_IDENTITY');
     const rowsMs=Date.now()-started-auditMs;
     // Read exact-day audited candles for the ranking universe, in bounded larger batches.
     const candleMatches=new Set<string>();
@@ -486,10 +496,44 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     }));
     for(const [key,context] of aiContext){const features=candleFeatures.get(key);if(features)features.push(...context.tags);}
     const candleMs=Date.now()-started-auditMs-rowsMs;
+    const narrowRows=narrowAi&&full?result.rows.map(r=>({code:String(r.code),day:String(r.day),signals:String(r.signal_names).split(',').filter(Boolean),features:candleFeatures.get(String(r.day)+':'+String(r.code))})):[];
+    const narrowFacets=narrowAi&&full&&daily_counts.length?buildAiFacets(start,narrowRows,true,aiCase):null;
+    const narrowMatches=narrowAi&&full?narrowRows.filter(r=>aiCase?matchesSelectedCase(aiCase,r.day,r.signals,r.features):searchAiMatches(r.day,r.signals,r.features,true).length>0):[];
+    const narrowUnknown=aiCase&&narrowAi?narrowRows.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.features)).length:null;
+    let displayRows=result.rows;
+    if(narrowAi){
+      if(narrowFacets){const expected=aiCase?narrowFacets.options.find(x=>x.selection.group===aiCase.group&&x.selection.pattern===aiCase.pattern&&x.selection.horizon===aiCase.horizon)?.count??0:narrowFacets.ai_count;
+        if(narrowFacets.base_count!==n||expected!==narrowMatches.length)throw Error('AI_FACET_COUNT_MISMATCH');}
+      const keys=new Set(narrowMatches.map(r=>r.day+':'+r.code));
+      const eligible=aiOnly?result.rows.filter(r=>keys.has(String(r.day)+':'+String(r.code))):result.rows;
+      // Only the maximum valid 10-day setup rate affects the existing rank.
+      // No historical case arrays or charts are needed to reproduce it.
+      const ranked=sort==='recommended'?eligible.map(r=>{
+        const features=candleFeatures.get(String(r.day)+':'+String(r.code));
+        const m=searchAiMatches(String(r.day),String(r.signal_names).split(',').filter(Boolean),features,true);
+        const setups=JSON.parse(String(r.rank_setups_json??'[]'));
+        if(!Array.isArray(setups))throw Error('AI_FACET_RANK_PROJECTION');
+        const best=setups.filter(h=>h&&Number.isInteger(Number(h.n))&&Number(h.n)>=floor&&typeof h.up==='number'&&h.up>=0&&h.up<=100).reduce((v,h)=>Math.max(v,h.up),-1);
+        const tomato=highlight!=='off'&&best>=Number(highlight);
+        return {r,tier:(m.length?2:0)+(tomato?1:0),rate:m[0]?.positive_return_probability_pct??(tomato?best:0)};
+      }).sort((a,b)=>b.tier-a.tier||b.rate-a.rate||String(b.r.day).localeCompare(String(a.r.day))||String(a.r.code).localeCompare(String(b.r.code))).map(x=>x.r):eligible;
+      const selectedRows=facetOnly?[]:ranked.slice((page-1)*limit,page*limit);
+      displayRows=[];
+      for(let i=0;i<selectedRows.length;i+=20){
+        const chunk=selectedRows.slice(i,i+20);
+        const records=await client.execute({sql:`WITH requested(day,code,hash,source_hash) AS (VALUES ${chunk.map(()=>'(?,?,?,?)').join(',')})
+          SELECT s.trade_day AS day,s.code,s.row_sha256,s.source_payload_sha256,json_remove(s.record_json,'$.chart.bars') AS record_json
+          FROM requested r JOIN ${compact?'blue_search_compact_rows_v1':'blue_research_signals_v1'} s ON s.trade_day=r.day AND s.code=r.code AND s.row_sha256=r.hash AND s.source_payload_sha256=r.source_hash
+          JOIN blue_research_signal_audit_v1 a ON a.trade_day=s.trade_day AND a.source_payload_sha256=s.source_payload_sha256`,args:chunk.flatMap(r=>[String(r.day),String(r.code),String(r.row_sha256),String(r.source_payload_sha256)])});
+        const byKey=new Map(records.rows.map(r=>[String(r.day)+':'+String(r.code),r]));
+        if(records.rows.length!==chunk.length||byKey.size!==chunk.length)throw Error('AI_FACET_PAGE_CHANGED');
+        for(const r of chunk){const record=byKey.get(String(r.day)+':'+String(r.code));if(!record||record.row_sha256!==r.row_sha256||record.source_payload_sha256!==r.source_payload_sha256)throw Error('AI_FACET_PAGE_CHANGED');displayRows.push({...r,record_json:record.record_json});}
+      }
+    }
     const rawCharts=new Map<string,unknown>();
     const noStructure=new Set<string>();
     const hashes=new Map<string,string>();
-    const items=result.rows.map(r=>{
+    const items=displayRows.map(r=>{
       const record=JSON.parse(String(r.record_json)) as {trade_day:string;code:string;close_price:number;
         extras:Record<string,unknown>;stats:{setups?:Array<any>};chart:{asof:string;bars?:unknown;price_adjusted?:boolean;corporate_action_status?:string}};
       if(record.trade_day!==r.day||record.code!==r.code||record.close_price!==Number(r.close_price)||
@@ -545,21 +589,21 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const recs=(r:typeof items[number])=>aiFacetsRequested?searchAiMatches(r.day,r.signals,r.extras.audited_candle_features,true):matchedRecent(r.day,r.signals,r.extras.audited_candle_features,true);
     const rank=(r:typeof items[number])=>{const m=aiFacetsRequested?recs(r):matchedRecent(r.day,r.signals,r.extras.audited_candle_features,aiSummary||aiOnly);const up=Number(r.extras.r159_pattern_up_10d);const tomato=highlight!=='off'&&Number.isFinite(up)&&up>=Number(highlight)&&Number(r.extras.r159_pattern_n_10d)>=floor;return {tier:(m.length?2:0)+(tomato?1:0),rate:m[0]?.positive_return_probability_pct??(tomato?up:0)};};
     const matches=(r:typeof items[number])=>aiCase?matchesSelectedCase(aiCase,r.day,r.signals,r.extras.audited_candle_features):recs(r).length>0;
-    const facets=aiFacetsRequested&&full&&daily_counts.length?buildAiFacets(start,items.map(r=>({day:r.day,code:r.code,signals:r.signals,features:r.extras.audited_candle_features})),true,aiCase):null;
+    const facets=narrowAi?narrowFacets:aiFacetsRequested&&full&&daily_counts.length?buildAiFacets(start,items.map(r=>({day:r.day,code:r.code,signals:r.signals,features:r.extras.audited_candle_features})),true,aiCase):null;
     const matchingRows=full?items.filter(matches):[];
-    const aiCount=full?new Set(matchingRows.map(r=>r.code)).size:null;
-    const aiRows=full?matchingRows.length:null;
-    const pool=aiOnly?matchingRows:items;
+    const aiCount=full?(narrowAi?narrowMatches.length:new Set(matchingRows.map(r=>r.code)).size):null;
+    const aiRows=full?(narrowAi?narrowMatches.length:matchingRows.length):null;
+    const pool=narrowAi?items:aiOnly?matchingRows:items;
     if(facets){
       const expected=aiCase?facets.options.find(x=>x.selection.group===aiCase.group&&x.selection.pattern===aiCase.pattern&&x.selection.horizon===aiCase.horizon)?.count??0:facets.ai_count;
       if(facets.base_count!==n||expected!==aiCount||aiRows!==aiCount)throw Error('AI_FACET_COUNT_MISMATCH');
     }
-    const ordered=sort==='recommended'?pool.map(r=>({r,k:rank(r)})).sort((a,b)=>b.k.tier-a.k.tier||b.k.rate-a.k.rate||b.r.day.localeCompare(a.r.day)||a.r.code.localeCompare(b.r.code)).slice((page-1)*limit,page*limit).map(x=>x.r):full?pool.slice((page-1)*limit,page*limit):pool;
+    const ordered=narrowAi?items:sort==='recommended'?pool.map(r=>({r,k:rank(r)})).sort((a,b)=>b.k.tier-a.k.tier||b.k.rate-a.k.rate||b.r.day.localeCompare(a.r.day)||a.r.code.localeCompare(b.r.code)).slice((page-1)*limit,page*limit).map(x=>x.r):full?pool.slice((page-1)*limit,page*limit):pool;
     const rankMs=Date.now()-started-auditMs-rowsMs-candleMs;
     if(splitCharts){
       // The compact projection has no bars. Always fetch original exact-key
       // bars using the archived row hash, never use a different day's chart.
-      const chartBatch=compact?20:200;
+      const chartBatch=compact||narrowAi?20:200;
       for(let i=0;i<ordered.length;i+=chartBatch){
         const chunk=ordered.slice(i,i+chartBatch);
         const charts=await client.execute({sql:`WITH requested(day,code,hash) AS (VALUES ${chunk.map(()=>'(?,?,?)').join(',')})
@@ -587,13 +631,13 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if(!basic)for(const row of ordered){const bars=rawCharts.get(row.day+':'+row.code);const cloud=makeMiniCloudSeed(bars,row.day,row.close_price);if(cloud)row.extras.observed_cloud_seed_v1=cloud;if(!noStructure.has(row.day+':'+row.code)){const ema=makeMiniEmaSeed(bars,row.day,row.close_price);if(ema)row.extras.observed_ema224_seed_v1=ema;}const rhythm=makeRhythmRecord(bars,row.day,row.close_price,capturedAt,'DISPLAY',!noStructure.has(row.day+':'+row.code));if(rhythm)row.extras.rhythm_observation_v1=rhythm;const prior=priorObservedCloses(bars,row.day,row.close_price);if(prior.length===3)row.extras.observed_prior_closes_v1=prior;const candles=archivedDiscoveryCandles(bars,row.day,row.close_price);if(candles.length)row.extras.observed_discovery_candles_v1=candles;if(rhythm?.structure?.lineRoles){const seed=makeMiniLineSeed(bars,row.day,row.close_price,row.signals,row.extras);if(seed)row.extras.observed_line_seed_v1=seed;}}
     // Mini chart data is part of the first response, not dependent on the
     // optional classification/rhythm evidence request completing later.
-    if(g79Overlay==='1'){
+    if(!facetOnly&&g79Overlay==='1'){
       try{await attachG80(client,ordered)}catch{for(const row of ordered){if(row.extras.g80_overlay_status!=='READY'){delete row.extras.g80_overlay_v1;row.extras.g80_overlay_status='UNAVAILABLE'}}}
       if(basic)try{await attachG81Prior(client,ordered,hashes)}catch{/* ordinary search remains usable */}
     }
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',result_signals:resultPatterns.join(','),data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
-      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_facets:facets,ai_case:aiCase,ai_case_unknown:aiCase?items.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.extras.audited_candle_features)).length:null,ai_context_coverage:{scope:full?'FILTERED_UNIVERSE':'RETURNED_PAGE',candidates:aiContext.size,ready:[...aiContext.values()].filter(x=>x.status==='READY').length,partial:[...aiContext.values()].filter(x=>x.status==='PARTIAL').length,unavailable:[...aiContext.values()].filter(x=>x.status==='UNAVAILABLE').length},ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
+      mode,start,end,q,sort,total:aiOnly?(narrowAi?narrowMatches.length:pool.length):n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_facets:facets,ai_facets_only:facetOnly,ai_case:aiCase,ai_case_unknown:narrowAi?narrowUnknown:aiCase?items.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.extras.audited_candle_features)).length:null,ai_context_coverage:{scope:full?'FILTERED_UNIVERSE':'RETURNED_PAGE',candidates:aiContext.size,ready:[...aiContext.values()].filter(x=>x.status==='READY').length,partial:[...aiContext.values()].filter(x=>x.status==='PARTIAL').length,unavailable:[...aiContext.values()].filter(x=>x.status==='UNAVAILABLE').length},ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
       ...(unionProof?{union_source_sha256:unionSource}:{}),
       ...(rotation?{rotation_meta:rotation.meta,rotation_filter:rotationFilter}:{}),
