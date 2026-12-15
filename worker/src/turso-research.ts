@@ -12,7 +12,8 @@ import {makeRhythmRecord} from '../../web/src/rhythm-observation.mjs';
  * Turso's short EOD candle range. All methods are read-only.
  */
 import {createClient} from '@libsql/client/web';
-import {matchedRecent} from '../../web/src/recent-match.ts';
+import {matchedRecent,needsAuditedContext} from '../../web/src/recent-match.ts';
+import {auditedAiContext} from './audited-ai-context.ts';
 import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
 import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
 import {technicalFilterWhere} from './technical-filters.ts';
@@ -470,6 +471,13 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
           candleMatches.add(String(b.trade_day)+':'+String(b.code));
       }
     }
+    // Enrich only existing candidate patterns that have published compound conditions.
+    // No new signal, no replacement of archived technical filters, no provisional enrichment.
+    const aiContext=await auditedAiContext(client,candidates.flatMap(r=>{
+      const day=String(r.day),code=String(r.code),features=candleFeatures.get(day+':'+code);
+      return features&&needsAuditedContext(String(r.signal_names).split(','),features)?[{day,code,close:Number(r.close_price)}]:[];
+    }));
+    for(const [key,context] of aiContext){const features=candleFeatures.get(key);if(features)features.push(...context.tags);}
     const candleMs=Date.now()-started-auditMs-rowsMs;
     const rawCharts=new Map<string,unknown>();
     const noStructure=new Set<string>();
@@ -495,6 +503,9 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       delete extras.g80_overlay_status;
       delete extras.recent_candle_match;
       delete extras.audited_candle_features;
+      delete extras.audited_ai_context_status;
+      const aiProof=aiContext.get(key);
+      if(aiProof)extras.audited_ai_context_status=aiProof.status;
       if(basic)delete extras.stock_card_classification;
       const features=candleFeatures.get(String(r.day)+':'+String(r.code));
       if(features)extras.audited_candle_features=features;
@@ -568,7 +579,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     }
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',result_signals:resultPatterns.join(','),data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
-      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
+      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_context_coverage:{scope:full?'FILTERED_UNIVERSE':'RETURNED_PAGE',candidates:aiContext.size,ready:[...aiContext.values()].filter(x=>x.status==='READY').length,partial:[...aiContext.values()].filter(x=>x.status==='PARTIAL').length,unavailable:[...aiContext.values()].filter(x=>x.status==='UNAVAILABLE').length},ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
       ...(unionProof?{union_source_sha256:unionSource}:{}),
       ...(rotation?{rotation_meta:rotation.meta,rotation_filter:rotationFilter}:{}),

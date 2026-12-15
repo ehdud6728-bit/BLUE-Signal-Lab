@@ -4,13 +4,15 @@ import {DatabaseSync} from 'node:sqlite';
 import {InvalidResearchQuery,tursoResearchDates,tursoResearchSearch,tursoResearchChart,
   tursoResearchCoverage,tursoPatternPulse,tursoExitStudyReport} from '../worker/src/turso-research.ts';
 
-import {RECENT_ASOF} from '../web/src/recent-pattern-data.ts';
+import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from '../web/src/recent-pattern-data.ts';
+import {matchedRecent,AUDITED_CONTEXT_MARKER} from '../web/src/recent-match.ts';
+import {contextTags} from '../worker/src/audited-ai-context.ts';
 import {exploratorySearchTip} from '../web/src/exploratory-search-tip.ts';
 const nextDay=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')+86400000).toISOString().slice(0,10);
 const env={TURSO_DATABASE_URL:'libsql://unit.invalid',TURSO_AUTH_TOKEN:'dummy'};
 const day='2026-11-18';
 function setup({partial=false,backendError=false,wrongSource=false,additionalDays=false,
-  publishedReport=false,unsafeReport=false,pathReport=false,invalidPath=false,recentCandles=false,recentCandleDay=nextDay,researchTips=false,rhythmCharts=false,largeUniverse=false}={}){
+  publishedReport=false,unsafeReport=false,pathReport=false,invalidPath=false,recentCandles=false,recentCandleDay=nextDay,exactContext=false,researchTips=false,rhythmCharts=false,largeUniverse=false}={}){
   const db=new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE blue_research_signal_audit_v1 (
     trade_day TEXT,row_count INT,observed_stocks INT,signal_events INT,source_payload_sha256 TEXT);
@@ -102,6 +104,28 @@ function setup({partial=false,backendError=false,wrongSource=false,additionalDay
       db.prepare('INSERT INTO blue_research_signals_v1 VALUES (?,?,?,?,?,?,?,?)').run(d,code,'blue_market_'+d.replaceAll('-',''),'ENV20_LOWER_TOUCH',price,'hash','abc',JSON.stringify(record));
       if(h!==null)db.prepare('INSERT INTO blue_eod_daily_v1 VALUES (?,?,?,?,?,?)').run(d,code,h,l,o,c);
     }
+  }
+  if(exactContext){
+    // Complete synthetic 21 audited observation days, not an exchange-calendar proof.
+    const d=recentCandleDay;
+    db.exec("ALTER TABLE blue_eod_daily_v1 ADD COLUMN amount INT; ALTER TABLE blue_eod_ingest_audit_v1 ADD COLUMN source TEXT DEFAULT 'KRX_TEST'; ALTER TABLE blue_eod_ingest_audit_v1 ADD COLUMN day_sha256 TEXT DEFAULT 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'");
+    db.prepare('DELETE FROM blue_eod_daily_v1 WHERE trade_day<>?').run(d);
+    db.prepare('DELETE FROM blue_eod_ingest_audit_v1 WHERE trade_day<>?').run(d);
+    db.prepare('UPDATE blue_eod_ingest_audit_v1 SET row_count=1700 WHERE trade_day=?').run(d);
+    db.prepare('UPDATE blue_research_signal_audit_v1 SET observed_stocks=1700 WHERE trade_day=?').run(d);
+    db.prepare('UPDATE blue_eod_daily_v1 SET amount=CASE WHEN code=? THEN 40 ELSE 50 END WHERE trade_day=?').run('000001',d);
+    const insert=db.prepare('INSERT INTO blue_eod_daily_v1 (trade_day,code,high,low,open,close,amount) VALUES(?,?,?,?,?,?,?)');
+    db.exec('BEGIN');
+    for(let j=0;j<=20;j++){
+      const date=new Date(Date.parse(d+'T00:00:00Z')-j*86400000).toISOString().slice(0,10);
+      if(j){
+        db.prepare('INSERT INTO blue_eod_ingest_audit_v1 (trade_day,row_count) VALUES (?,1700)').run(date);
+        for(const c of ['000001','000002','000003','000004'])insert.run(date,c,110,100,105,105,100);
+      }
+      const n=1700-Number(db.prepare('SELECT COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day=?').get(date).n);
+      for(let k=0;k<n;k++)insert.run(date,String(100000+k),105,95,100,100,100);
+    }
+    db.exec('COMMIT');
   }
   if(publishedReport){
     db.exec(`CREATE TABLE blue_pattern_exit_reports_v1 (
@@ -527,4 +551,45 @@ test('G125 missing or changed receipt cannot silently broaden a selected filter'
  for(const params of [{rotation_filter:'bad'},{rotation_filter:'follower'},{mode:'range',start:day,end:day,rotation_filter:'follower',rotation_at:rotAt}]){
   await assert.rejects(()=>tursoResearchSearch(env,new URLSearchParams({date:day,...params}),()=>{throw Error('unexpected connection')}),InvalidResearchQuery);
  }
+});
+
+test('audited AI amount ratio and previous return use exact session history, and missing data is not a match',()=>{
+ const candidate={day:'2026-12-10',code:'000001',close:100};
+ const audits=Array.from({length:21},(_,i)=>({day:new Date(Date.parse(candidate.day+'T00:00:00Z')-i*86400000).toISOString().slice(0,10),expected:1700,complete:true}));
+ const rows=audits.map((a,i)=>({trade_day:a.day,code:candidate.code,close:i?105:100,amount:i?100:49}));
+ const r=contextTags(candidate,audits,rows,'BROAD_WEAK');
+ assert.equal(r.status,'READY');
+ assert.deepEqual(r.tags,[AUDITED_CONTEXT_MARKER,'NEGATIVE','AMOUNT_5|LT_0_5','AMOUNT_10|LT_0_5','AMOUNT_20|LT_0_5','MARKET_BROAD_WEAK']);
+ const boundary=rows.map((v,i)=>i?v:{...v,amount:50});
+ assert.ok(contextTags(candidate,audits,boundary,null).tags.includes('AMOUNT_10|0_5_1'));
+ const missing=contextTags(candidate,audits,rows.filter((_,i)=>i!==8),null);
+ assert.equal(missing.status,'PARTIAL');assert.ok(missing.tags.includes('AMOUNT_5|LT_0_5'));
+ assert.ok(!missing.tags.some(t=>t.startsWith('AMOUNT_10|')||t.startsWith('AMOUNT_20|')));
+ assert.equal(contextTags({...candidate,close:101},audits,rows,null).status,'UNAVAILABLE');
+ assert.equal(contextTags(candidate,[{...audits[0],complete:false},...audits.slice(1)],rows,null).status,'UNAVAILABLE');
+ assert.equal(contextTags(candidate,audits,[...rows,rows[0]],null).status,'UNAVAILABLE');
+});
+
+test('confirmed AI-only and sort use audited compound features before pagination; provisional features do not expand',async(t)=>{
+ const saved=RECENT_RECOMMENDATIONS.slice();
+ t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved));
+ const pat='ENV20_LOWER_TOUCH|BULL|AMOUNT_10|LT_0_5';
+ RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,{pattern:pat,tier:'SHORT_RECOMMENDATION',group:'turnover_rankings',positive_return_probability_pct:93.55});
+ const db=setup({recentCandles:true,exactContext:true});
+ const out=await tursoResearchSearch(env,new URLSearchParams({date:nextDay,ai_only:'1',sort:'recommended',limit:'1'}),db.factory);
+ assert.equal(out.total,1);assert.equal(out.ai_count,1);
+ assert.deepEqual(out.items.map(r=>r.code),['000001']);
+ assert.equal(out.items[0].extras.audited_ai_context_status,'READY');
+ const features=out.items[0].extras.audited_candle_features;
+ assert.ok(features.includes('AMOUNT_10|LT_0_5'));
+ assert.equal(matchedRecent(nextDay,['ENV20_LOWER_TOUCH'],features).length,1);
+ assert.equal(matchedRecent(nextDay,['ENV20_LOWER_TOUCH'],features.filter(x=>x!==AUDITED_CONTEXT_MARKER)).length,0);
+ assert.equal(matchedRecent(nextDay,['ENV20_LOWER_TOUCH'],[...features,'AMOUNT_10|0_5_1']).length,0);
+ assert.equal(matchedRecent(nextDay,['ENV20_LOWER_TOUCH'],['BULL','AMOUNT_10|LT_0_5']).length,0);
+ assert.equal(matchedRecent(nextDay,['BB20'],features).length,0);
+ assert.equal(matchedRecent(RECENT_ASOF,['ENV20_LOWER_TOUCH'],features).length,0);
+ assert.equal(out.ai_context_coverage.scope,'FILTERED_UNIVERSE');
+ assert.equal(out.ai_context_coverage.ready,2);
+ const missing=await tursoResearchSearch(env,new URLSearchParams({date:nextDay,ai_only:'1'}),setup({recentCandles:true}).factory);
+ assert.equal(missing.ai_count,0);assert.equal(missing.ai_context_coverage.unavailable,2);
 });
