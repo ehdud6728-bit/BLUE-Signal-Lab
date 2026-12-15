@@ -461,7 +461,8 @@ test('ordinary basic page omits optional DB work without changing page identity'
  assert.deepEqual(full.items.map(x=>[x.code,x.day,x.close_price,x.signals]),base.items.map(x=>[x.code,x.day,x.close_price,x.signals]));
  assert.ok(full.items.every(x=>x.extras.rhythm_observation_v1&&x.extras.audited_candle_features&&x.extras.observed_prior_closes_v1?.length===3));
  assert.equal(e.calls.length,5);
- assert.equal(e.calls.find(c=>c.sql.includes('SELECT e.trade_day,e.code,e.open')).args.length,20);
+ const candleArgs=e.calls.find(c=>c.sql.includes('SELECT e.trade_day,e.code,e.open')).args;
+ assert.equal(candleArgs.length,1);assert.equal(JSON.parse(candleArgs[0]).length,10);
 });
 test('basic mode cannot silently change AI sorting or filtering',async()=>{
  for(const opts of [{sort:'recommended'},{ai_only:'1'},{ai_summary:'1'},{page_evidence:'1'},{include_classification:'1'}]){
