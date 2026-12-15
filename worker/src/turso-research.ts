@@ -435,15 +435,16 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     // Retain the record identity and chart as-of check; retrieve actual bars for the final page.
     // For exact AI counts transfer only keys, signal/price and archive identity.
     // Detailed records are fetched for the actual displayed page, not 287+ candidates.
-    const narrowAi=aiFacetsRequested&&(full||facetOnly)&&sort!=='recommended';
+    const narrowAi=aiFacetsRequested&&(full||facetOnly);
     const splitCharts=narrowAi||(full&&n>limit)||(compact&&!basic);
     const auditMs=Date.now()-started;
     // Window/sort only narrow keys, not large JSON payloads. Fetch the compact
     // record by the exact audited key after pagination; compact already omits bars.
+    const narrowRankProjection=sort==='recommended'?`,(SELECT json_group_array(json_object('n',json_extract(setup.value,'$.horizons."10".n'),'up',json_extract(setup.value,'$.horizons."10".up_pct'))) FROM ${setupRows}) AS rank_setups_json`:'';
     const pageSql=narrowAi?`${base} SELECT run_id,code,day,signal_names,close_price,supply_distance_pct,${metrics}
       row_sha256,source_payload_sha256,
       json_extract(record_json,'$.trade_day') AS record_day,json_extract(record_json,'$.code') AS record_code,
-      json_extract(record_json,'$.close_price') AS record_close,json_extract(record_json,'$.chart.asof') AS record_asof
+      json_extract(record_json,'$.close_price') AS record_close,json_type(record_json,'$.close_price') AS record_close_kind,json_extract(record_json,'$.chart.asof') AS record_asof${narrowRankProjection}
       FROM verified WHERE ${where} ORDER BY ${ordering} LIMIT ? OFFSET ?`:combined?`${base}, page_keys AS MATERIALIZED (
       SELECT day,code,row_sha256,source_payload_sha256,${metrics}
         COUNT(*) OVER() AS compact_total FROM verified WHERE ${where}
@@ -460,7 +461,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     const result=await client.execute({sql:pageSql,
       args:[...args,facetOnly&&!full?0:full?Math.max(1,n):limit,full||facetOnly?0:(page-1)*limit]});
     if(combined)n=result.rows.length?Number(result.rows[0].compact_total):await countRows();
-    if(narrowAi&&full&&(result.rows.length!==n||result.rows.some(r=>r.record_day!==r.day||r.record_code!==r.code||Number(r.record_close)!==Number(r.close_price)||r.record_asof!==r.day)||new Set(result.rows.map(r=>String(r.day)+':'+String(r.code))).size!==n))throw Error('AI_FACET_ROW_IDENTITY');
+    if(narrowAi&&full&&(result.rows.length!==n||result.rows.some(r=>r.record_day!==r.day||r.record_code!==r.code||!['integer','real'].includes(String(r.record_close_kind))||Number(r.record_close)!==Number(r.close_price)||r.record_asof!==r.day)||new Set(result.rows.map(r=>String(r.day)+':'+String(r.code))).size!==n))throw Error('AI_FACET_ROW_IDENTITY');
     const rowsMs=Date.now()-started-auditMs;
     // Read exact-day audited candles for the ranking universe, in bounded larger batches.
     const candleMatches=new Set<string>();
@@ -504,7 +505,19 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
       if(narrowFacets){const expected=aiCase?narrowFacets.options.find(x=>x.selection.group===aiCase.group&&x.selection.pattern===aiCase.pattern&&x.selection.horizon===aiCase.horizon)?.count??0:narrowFacets.ai_count;
         if(narrowFacets.base_count!==n||expected!==narrowMatches.length)throw Error('AI_FACET_COUNT_MISMATCH');}
       const keys=new Set(narrowMatches.map(r=>r.day+':'+r.code));
-      const selectedRows=facetOnly?[]:(aiOnly?result.rows.filter(r=>keys.has(String(r.day)+':'+String(r.code))):result.rows).slice((page-1)*limit,page*limit);
+      const eligible=aiOnly?result.rows.filter(r=>keys.has(String(r.day)+':'+String(r.code))):result.rows;
+      // Only the maximum valid 10-day setup rate affects the existing rank.
+      // No historical case arrays or charts are needed to reproduce it.
+      const ranked=sort==='recommended'?eligible.map(r=>{
+        const features=candleFeatures.get(String(r.day)+':'+String(r.code));
+        const m=searchAiMatches(String(r.day),String(r.signal_names).split(',').filter(Boolean),features,true);
+        const setups=JSON.parse(String(r.rank_setups_json??'[]'));
+        if(!Array.isArray(setups))throw Error('AI_FACET_RANK_PROJECTION');
+        const best=setups.filter(h=>h&&Number.isInteger(Number(h.n))&&Number(h.n)>=floor&&typeof h.up==='number'&&h.up>=0&&h.up<=100).reduce((v,h)=>Math.max(v,h.up),-1);
+        const tomato=highlight!=='off'&&best>=Number(highlight);
+        return {r,tier:(m.length?2:0)+(tomato?1:0),rate:m[0]?.positive_return_probability_pct??(tomato?best:0)};
+      }).sort((a,b)=>b.tier-a.tier||b.rate-a.rate||String(b.r.day).localeCompare(String(a.r.day))||String(a.r.code).localeCompare(String(b.r.code))).map(x=>x.r):eligible;
+      const selectedRows=facetOnly?[]:ranked.slice((page-1)*limit,page*limit);
       displayRows=[];
       for(let i=0;i<selectedRows.length;i+=20){
         const chunk=selectedRows.slice(i,i+20);
