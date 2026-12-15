@@ -619,3 +619,31 @@ test('private historical AI case route uses immutable published sample, rejects 
  q.set('page','1');sqlite.exec("UPDATE blue_private_ai_short_cases_v1 SET payload_json='{}'");
  await assert.rejects(()=>privateAiCases(env,q,()=>db),/AI_CASE_HASH/);
 });
+
+test('confirmed AI filter options are positive counts from all matching stocks, not the current page or selected base',async(t)=>{
+ const saved=RECENT_RECOMMENDATIONS.slice();
+ t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved));
+ const rec=(group,pattern,horizon_trading_days,up=80)=>({group,pattern,horizon_trading_days,tier:'SHORT_RECOMMENDATION',positive_return_probability_pct:up});
+ const amount='ENV20_LOWER_TOUCH|BULL|AMOUNT_10|LT_0_5',bull='ENV20_LOWER_TOUCH|BULL',zero='ENV20_LOWER_TOUCH|BULL|AMOUNT_10|GE_3';
+ RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,
+  rec('turnover_rankings',amount,3,93.55),rec('candle_rankings',bull,3),rec('candle_rankings',bull,5),
+  rec('turnover_rankings',zero,3),rec('rankings','ENV20_LOWER_TOUCH',5));
+ const query=opts=>tursoResearchSearch(env,new URLSearchParams({date:nextDay,limit:'1',ai_facets:'1',...opts}),setup({recentCandles:true,exactContext:true}).factory);
+ const all=await query({page_evidence:'1'});
+ assert.equal(all.total,4);assert.equal(all.items.length,1);assert.equal(all.ai_count,2);
+ assert.equal(all.ai_facets.base_count,4);assert.equal(all.ai_facets.ai_count,2);
+ assert.equal(all.ai_facets.options.length,4);
+ const count=(x,p,h)=>x.ai_facets.options.find(o=>o.selection.pattern===p&&o.selection.horizon===h)?.count??0;
+ assert.equal(count(all,amount,3),1);assert.equal(count(all,bull,3),2);assert.equal(count(all,bull,5),2);
+ assert.equal(count(all,zero,3),0);assert.equal(count(all,'ENV20_LOWER_TOUCH',5),2);
+ const select=(pattern,group,horizon)=>Object.fromEntries(caseParams({asof:RECENT_ASOF,pattern,group,horizon}));
+ const chosen=await query({ai_only:'1',...select(amount,'turnover_rankings',3)});
+ assert.equal(chosen.total,1);assert.equal(chosen.ai_count,1);assert.equal(chosen.unfiltered_total,4);
+ assert.deepEqual(chosen.ai_facets,all.ai_facets);
+ const empty=await query({ai_only:'1',...select(zero,'turnover_rankings',3)});
+ assert.equal(empty.total,0);assert.deepEqual(empty.ai_facets,all.ai_facets);
+ const ai=await query({ai_only:'1',page:'2'});
+ assert.equal(ai.total,2);assert.equal(ai.items.length,1);assert.deepEqual(ai.ai_facets,all.ai_facets);
+ const name=await query({q:'000002'});
+ assert.equal(name.total,1);assert.equal(name.ai_facets.base_count,1);assert.equal(name.ai_facets.ai_count,1);assert.equal(count(name,amount,3),0);
+});
