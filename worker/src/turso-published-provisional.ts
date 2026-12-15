@@ -5,7 +5,7 @@ import {InvalidProvisionalQuery} from './turso-provisional-search.ts';
 import {matchedRecent,needsAuditedContext} from '../../web/src/recent-match.ts';
 import {selectedCase,publishedCase,matchesSelectedCase,selectedCaseUnknown} from '../../web/src/ai-case-selection.ts';
 import {provisionalAiContext,type ProvisionalCandidate} from './audited-ai-context.ts';
-import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
+import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from '../../web/src/recent-pattern-data.ts';
 import {attachStockCardClassification} from './stock-card-classification.ts';
 type Env={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type Client=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
@@ -62,7 +62,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
   const sort=p.get('sort')||'recent',aiOnly=p.get('ai_only')||'0';
   const exactRequested=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'].some(k=>p.has(k));
   const aiCase=exactRequested?selectedCase(p):null;
-  if(exactRequested&&(!aiCase||aiOnly!=='1'||day<=RECENT_ASOF))throw new InvalidProvisionalQuery();
+  if(exactRequested&&(!aiCase||aiOnly!=='1'))throw new InvalidProvisionalQuery();
   const floor=Number(p.get('min_pattern_n')||'8'),highlight=p.get('highlight_up')||'70',onlyPattern=p.get('only_pattern')||'0';
   if(![3,4,5,6,7,8,10,15,20,30].includes(floor)||!['off','60','70','80','90'].includes(highlight)||!['0','1'].includes(onlyPattern))throw new InvalidProvisionalQuery();
   if(!/^\d{1,5}$/.test(amountText)||amount>50000||!['recent','amount_surge','amount_decline','recommended'].includes(sort)||!['0','1'].includes(aiOnly))throw new InvalidProvisionalQuery();
@@ -87,6 +87,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
       AND (SELECT COUNT(*) FROM blue_research_signals_v1 s WHERE s.trade_day=a.trade_day
            AND s.source_payload_sha256=a.source_payload_sha256)=a.row_count`,[day]);
     if((await eod()).rows.length)return {...empty,data_status:'VERIFIED_EOD_AVAILABLE'};
+    if(aiCase&&day<=RECENT_ASOF)return empty;
     const tables=await run("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('blue_provisional_pattern_head_v1','blue_provisional_pattern_rows_v1')");
     if(tables.rows.length!==2)return empty;
     const heads=await run('SELECT reference_day,snapshot_id,latest_observed_utc,scan_asof_utc,row_count,metadata_json FROM blue_provisional_pattern_head_v1 WHERE trade_day=?',[day]);
@@ -161,7 +162,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     const aiReady=day>RECENT_ASOF&&(!!aiCase||evidenceCount===basePool.length);
     const aiCount=aiReady?basePool.filter(r=>r.rate!==null).length:null;
     const caseUnknown=aiCase?basePool.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.features)).length:null;
-    const contextUnknown=basePool.filter(r=>r.needsContext&&contexts.get(r.code)?.status!=='READY').length;
+    const contextUnknown=basePool.filter(r=>RECENT_RECOMMENDATIONS.some(rec=>rec.tier==='SHORT_RECOMMENDATION'&&selectedCaseUnknown({asof:RECENT_ASOF,group:rec.group,pattern:rec.pattern,horizon:rec.horizon_trading_days},r.signals,r.features))).length;
     // Legacy snapshots without exact candle evidence must not report zero
     // recommendations or silently pretend to honor an AI-only request.
     const appliedAiOnly=aiOnly==='1'&&aiReady;
