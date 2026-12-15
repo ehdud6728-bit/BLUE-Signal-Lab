@@ -647,3 +647,23 @@ test('confirmed AI filter options are positive counts from all matching stocks, 
  const name=await query({q:'000002'});
  assert.equal(name.total,1);assert.equal(name.ai_facets.base_count,1);assert.equal(name.ai_facets.ai_count,1);assert.equal(count(name,amount,3),0);
 });
+
+test('AI count-only query does not read chart payloads or page details and agrees with selected result',async(t)=>{
+ const saved=RECENT_RECOMMENDATIONS.slice();
+ t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved));
+ const pattern='ENV20_LOWER_TOUCH|BULL|AMOUNT_10|LT_0_5';
+ RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,{group:'turnover_rankings',pattern,horizon_trading_days:3,tier:'SHORT_RECOMMENDATION',positive_return_probability_pct:93.55});
+ const db=setup({recentCandles:true,exactContext:true});
+ const out=await tursoResearchSearch(env,new URLSearchParams({date:nextDay,ai_facets:'1',ai_facets_only:'1',limit:'1'}),db.factory);
+ assert.equal(out.total,4);assert.equal(out.ai_count,1);assert.equal(out.ai_facets_only,true);assert.deepEqual(out.items,[]);
+ assert.equal(out.ai_facets.options[0].count,1);assert.equal(out.ai_facets.base_count,4);
+ assert.ok(db.calls.some(x=>x.sql.includes('AS record_asof')));
+ assert.ok(db.calls.every(x=>!x.sql.includes('AS bars_json')&&!x.sql.includes('WITH requested(day,code,hash,source_hash)')&&!x.sql.includes("json_remove(record_json,'$.chart.bars') AS record_json")));
+ const s=out.ai_facets.options[0].selection;
+ const selected=await tursoResearchSearch(env,new URLSearchParams({date:nextDay,ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams(s)),limit:'1'}),setup({recentCandles:true,exactContext:true}).factory);
+ assert.deepEqual(selected.ai_facets,out.ai_facets);assert.equal(selected.total,1);assert.equal(selected.items[0].code,'000001');
+ for(const invalid of [{ai_facets:'0'},{ai_only:'1'},{basic:'1'},{page_evidence:'1'},{include_classification:'1'},{g79_overlay:'1'},{sort:'recommended'}]){
+  const q=new URLSearchParams({date:nextDay,ai_facets:'1',ai_facets_only:'1',...invalid});
+  await assert.rejects(()=>tursoResearchSearch(env,q,setup().factory),InvalidResearchQuery);
+ }
+});
