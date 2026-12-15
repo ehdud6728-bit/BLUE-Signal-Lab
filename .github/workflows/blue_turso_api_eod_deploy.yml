@@ -72,6 +72,12 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: timeout 210s node --experimental-strip-types worker/src/search-compact-cutover-diagnostic.mts
+      - name: Verify actual December 14 full-pool AI count and selection (read only)
+        if: inputs.mode == 'deploy_api'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: timeout 120s node --experimental-strip-types worker/src/ai-facet-production-preflight.mts
       - name: Install the two Turso secrets to the existing API Worker
         if: inputs.mode == 'deploy_api'
         working-directory: worker
