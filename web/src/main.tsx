@@ -856,7 +856,8 @@ function App(){
               if(serial===searchVersion.current){const reason=facetCtrl.signal.aborted?'TIMEOUT':e instanceof Error&&/^[A-Z0-9_]{1,100}$/.test(e.message)?e.message:'REQUEST_FAILED';setAiFacetStatus('AI 조건 집계 실패 · '+reason);}
             }finally{window.clearTimeout(facetTimer);}
           }
-          if(serial!==searchVersion.current||!d.items.length)return;
+          if(serial!==searchVersion.current)return;
+          if(!d.items.length){setSearchReadStatus(baseStatus+' · 검색된 종목 없음');return;}
           const ctrl=new AbortController();evidenceAbort.current=ctrl;
           const timer=window.setTimeout(()=>ctrl.abort(),30000);
           try{
