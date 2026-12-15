@@ -13,7 +13,7 @@ import {makeRhythmRecord} from '../../web/src/rhythm-observation.mjs';
  */
 import {createClient} from '@libsql/client/web';
 import {matchedRecent,needsAuditedContext} from '../../web/src/recent-match.ts';
-import {selectedCase,matchesSelectedCase} from '../../web/src/ai-case-selection.ts';
+import {selectedCase,matchesSelectedCase,selectedCaseUnknown} from '../../web/src/ai-case-selection.ts';
 import {auditedAiContext} from './audited-ai-context.ts';
 import {RECENT_ASOF} from '../../web/src/recent-pattern-data.ts';
 import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
@@ -584,7 +584,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     }
     const timing_ms={audit:auditMs,rows:rowsMs,candles:candleMs,rank:rankMs,charts:chartMs,classification:classificationMs,rhythm:Date.now()-started-auditMs-rowsMs-candleMs-rankMs-chartMs-classificationMs,total:Date.now()-started};
     return {storage:'TURSO',result_signals:resultPatterns.join(','),data_status:daily_counts.length?'AVAILABLE':'NOT_IMPORTED',
-      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_case:aiCase,ai_case_unknown:aiCase?items.filter(r=>!Array.isArray(r.extras.audited_candle_features)||aiContext.has(r.day+':'+r.code)&&aiContext.get(r.day+':'+r.code)?.status!=='READY').length:null,ai_context_coverage:{scope:full?'FILTERED_UNIVERSE':'RETURNED_PAGE',candidates:aiContext.size,ready:[...aiContext.values()].filter(x=>x.status==='READY').length,partial:[...aiContext.values()].filter(x=>x.status==='PARTIAL').length,unavailable:[...aiContext.values()].filter(x=>x.status==='UNAVAILABLE').length},ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
+      mode,start,end,q,sort,total:aiOnly?pool.length:n,unfiltered_total:n,ai_count:aiCount,ai_rows:aiRows,ai_asof:RECENT_ASOF,ai_case:aiCase,ai_case_unknown:aiCase?items.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.extras.audited_candle_features)).length:null,ai_context_coverage:{scope:full?'FILTERED_UNIVERSE':'RETURNED_PAGE',candidates:aiContext.size,ready:[...aiContext.values()].filter(x=>x.status==='READY').length,partial:[...aiContext.values()].filter(x=>x.status==='PARTIAL').length,unavailable:[...aiContext.values()].filter(x=>x.status==='UNAVAILABLE').length},ai_only:aiOnly,research_tip:researchTip,watermelon,g79_overlay:g79Overlay,page,limit,items:ordered,daily_counts,
       high_complete:false,timing_ms,basic,page_evidence:pageEvidence,
       ...(unionProof?{union_source_sha256:unionSource}:{}),
       ...(rotation?{rotation_meta:rotation.meta,rotation_filter:rotationFilter}:{}),
