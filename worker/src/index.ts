@@ -257,6 +257,15 @@ export default {
         catch(e){if(e instanceof InvalidResearchQuery)return respond({error:e.message},400);
           if(e instanceof G80Missing)return respond({error:e.message},409);
           if(e instanceof RotationSearchUnavailable)return respond({error:e.message},409);
+          if(u.searchParams.get('ai_facets')==='1'){
+            // Return only a safe diagnostic code; never expose database URLs,
+            // SQL text, tokens, or provider messages to the browser.
+            const reason=e instanceof Error?e.message:'';
+            const allowed=new Set(['AI_FACET_ROW_IDENTITY','AI_FACET_COUNT_MISMATCH','AI_FACET_PAGE_CHANGED','AI_FACET_DATE_MISMATCH','AI_FACET_RANK_PROJECTION','RECOMMENDATION_SORT_RANGE_TOO_LARGE']);
+            const code=allowed.has(reason)?reason:'AI_FACET_QUERY_FAILED';
+            console.warn('BLUE_AI_FACET_FAILURE',code);
+            return respond({error:code},503);
+          }
           return respond({error:'TURSO_RESEARCH_UNAVAILABLE',fallback:'D1'},503);}
       }
       if(p==='/api/research/chart'&&request.method==='GET'){
