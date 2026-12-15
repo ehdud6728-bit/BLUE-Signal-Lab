@@ -8,6 +8,10 @@ on:
         type: choice
         options: ['60','120','250']
         default: '60'
+      exact_short_execution:
+        description: 'Optional frozen Dec 10 cohort audit; use 120 or 250 sessions (no short-window publish)'
+        type: boolean
+        default: false
       private_charts_mode:
         description: 'off: existing aggregate only / inspect: private chart validation / apply: private Turso evidence storage'
         type: choice
@@ -50,6 +54,11 @@ jobs:
         run: |
           python3 research/test_pattern_performance_parallel.py
           node --test tools/turso/independent-tech-study.test.mjs
+      - name: Frozen recommendation execution synthetic tests
+        run: python3 research/pattern_performance_short_execution.py --test
+      - name: Guard against publication from optional execution audit
+        if: github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions == '60'
+        run: exit 1
       - name: Recommendation threshold test
         run: python3 research/test_pattern_performance_web_snapshot.py
       - name: Web export and change history test
@@ -180,6 +189,19 @@ jobs:
             output/pattern/profitability-audit.json
             output/pattern/archive/
           if-no-files-found: error
+      - name: Exact frozen short recommendation execution research (manual only)
+        id: exact_short_execution
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions != '60'
+        run: |
+          python3 research/pattern_performance_short_execution.py --source output/pattern/source.json --snapshot research/adaptive-history/2026-12-10.json --out output/pattern/exact-short-execution.json
+      - name: Preserve exact execution audit including parity-blocked report
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions != '60' && steps.exact_short_execution.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_EXACT_SHORT_EXECUTION
+          path: output/pattern/exact-short-execution.json
+          if-no-files-found: warn
+
   publish:
     needs: study
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || github.event_name == 'schedule') && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED == 'true' }}
