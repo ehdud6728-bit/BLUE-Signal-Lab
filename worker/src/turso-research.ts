@@ -470,11 +470,20 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     for(let i=0;i<candidates.length;i+=200){
       const chunk=candidates.slice(i,i+200);
       const byKey=new Map(chunk.map(r=>[String(r.day)+':'+String(r.code),r]));
-      const candles=await client.execute({sql:`SELECT e.trade_day,e.code,e.open,e.high,e.low,e.close
-        FROM blue_eod_daily_v1 e JOIN blue_eod_ingest_audit_v1 a
-        ON a.trade_day=e.trade_day AND a.row_count>=1700
-        WHERE ${chunk.map(()=>'(e.trade_day=? AND e.code=?)').join(' OR ')}`,
-        args:chunk.flatMap(r=>[String(r.day),String(r.code)])});
+      // Exact key pairs encoded in one bound JSON argument. Avoid the
+      // provider-specific expression/variable limit of 200 OR clauses.
+      const candles=await client.execute({sql:`WITH requested AS (
+        SELECT json_extract(value,'$[0]') AS day,json_extract(value,'$[1]') AS code
+        FROM json_each(?))
+        SELECT e.trade_day,e.code,e.open,e.high,e.low,e.close
+        FROM requested r JOIN blue_eod_daily_v1 e ON e.trade_day=r.day AND e.code=r.code
+        JOIN blue_eod_ingest_audit_v1 a ON a.trade_day=e.trade_day AND a.row_count>=1700`,
+        args:[JSON.stringify(chunk.map(r=>[String(r.day),String(r.code)]))]});
+      const seenCandles=new Set<string>();
+      for(const b of candles.rows){const key=String(b.trade_day)+':'+String(b.code);
+        if(!byKey.has(key)||seenCandles.has(key))throw Error('AI_CANDLE_KEY_CONFLICT');
+        seenCandles.add(key);
+      }
       for(const b of candles.rows){
         const row=byKey.get(String(b.trade_day)+':'+String(b.code));
         const [o,h,l,c]=[b.open,b.high,b.low,b.close].map(Number);
@@ -603,7 +612,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
     if(splitCharts){
       // The compact projection has no bars. Always fetch original exact-key
       // bars using the archived row hash, never use a different day's chart.
-      const chartBatch=compact||narrowAi?20:200;
+      const chartBatch=20;
       for(let i=0;i<ordered.length;i+=chartBatch){
         const chunk=ordered.slice(i,i+chartBatch);
         const charts=await client.execute({sql:`WITH requested(day,code,hash) AS (VALUES ${chunk.map(()=>'(?,?,?)').join(',')})

@@ -11,7 +11,6 @@ const integer=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)?x:
 const key=(x:Candidate)=>x.day+':'+x.code;
 const band=(ratio:number)=>ratio<.5?'LT_0_5':ratio<1?'0_5_1':ratio<1.5?'1_1_5':ratio<2?'1_5_2':ratio<3?'2_3':'GE_3';
 const returnBand=(change:number)=>change<0?'NEGATIVE':change<2?'UP_0_2':change<5?'UP_2_5':change<10?'UP_5_10':'UP_10_PLUS';
-const marks=(n:number)=>Array(n).fill('?').join(',');
 const unavailable=():Context=>({tags:[],status:'UNAVAILABLE'});
 
 // Same reference as pattern_performance_audited.py: prior audited EOD
@@ -88,8 +87,8 @@ export async function auditedAiContext(client:Reader,candidates:Candidate[]){
    for(let i=0;i<group.length;i+=80){
     const chunk=group.slice(i,i+80),codes=[...new Set(chunk.map(x=>x.code))],days=audits.map(x=>x.day);
     const result=await client.execute({sql:`SELECT trade_day,code,close,amount FROM blue_eod_daily_v1
-      WHERE trade_day IN (${marks(days.length)}) AND code IN (${marks(codes.length)})
-      ORDER BY trade_day,code LIMIT ${days.length*codes.length+1}`,args:[...days,...codes]});
+      WHERE trade_day IN (SELECT value FROM json_each(?)) AND code IN (SELECT value FROM json_each(?))
+      ORDER BY trade_day,code LIMIT ${days.length*codes.length+1}`,args:[JSON.stringify(days),JSON.stringify(codes)]});
     if(result.rows.length>days.length*codes.length)continue;
     const byCode=new Map<string,Row[]>();
     for(const row of result.rows){const code=String(row.code);if(!byCode.has(code))byCode.set(code,[]);byCode.get(code)!.push(row);}
@@ -139,8 +138,8 @@ export async function provisionalAiContext(client:Reader,reference:string,candid
   for(let i=0;i<candidates.length;i+=80){
    const chunk=candidates.slice(i,i+80),codes=[...new Set(chunk.map(x=>x.code))],days=audits.map(x=>x.day);
    const result=await client.execute({sql:`SELECT trade_day,code,close,amount FROM blue_eod_daily_v1
-     WHERE trade_day IN (${marks(days.length)}) AND code IN (${marks(codes.length)})
-     ORDER BY trade_day,code LIMIT ${days.length*codes.length+1}`,args:[...days,...codes]});
+     WHERE trade_day IN (SELECT value FROM json_each(?)) AND code IN (SELECT value FROM json_each(?))
+     ORDER BY trade_day,code LIMIT ${days.length*codes.length+1}`,args:[JSON.stringify(days),JSON.stringify(codes)]});
    if(result.rows.length>days.length*codes.length)continue;
    const byCode=new Map<string,Row[]>();
    for(const row of result.rows){const code=String(row.code);if(!byCode.has(code))byCode.set(code,[]);byCode.get(code)!.push(row);}
