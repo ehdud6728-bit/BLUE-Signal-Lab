@@ -537,3 +537,33 @@ test('G151 separate chart context route stays authenticated and GET-only',()=>{
  assert.ok(client.includes("API+'/api/eod/chart-context'"));
  assert.ok(client.includes("const context=await fetchChartContext(batch,signal)"));assert.ok(client.includes("if(turso&&includeChartContext)contextBatches.push(batch)"));
 });
+
+import {unionPeriodDates,collectUnionPeriod} from '../web/src/search-union.ts';
+test('period discovery preserves same code on distinct dates, missing dates and partial W03 coverage',async()=>{
+ const days=['2026-11-02','2026-11-03','2026-11-05'],opts={...uopt,kinds:['technical','blue','w03']};
+ const visited=[];
+ const r=await collectUnionPeriod(opts,{start:'2026-11-02',end:'2026-11-06',storedDays:days},async o=>{
+  visited.push(o.day);
+  if(o.day===days[1])throw Error('저장 원장 없음');
+  return {rows:[{...urow(1,'technical'),day:o.day,close:o.day===days[0]?100:120}],counts:{technical:1,blue:0,...(o.day===days[0]?{w03:0}:{})},proofs:{},w03Audit:null,w03Failure:o.day===days[0]?null:'W03 미수집'};
+ },new AbortController().signal);
+ assert.deepEqual(visited,days);assert.equal(r.rows.length,2);assert.equal(new Set(r.rows.map(x=>x.code)).size,1);
+ assert.equal(new Set(r.rows.map(x=>x.day)).size,2);assert.equal(r.counts.technical,2);assert.equal(r.byDay.get(days[2]).counts.w03,undefined);
+ assert.deepEqual(r.unlistedDays,['2026-11-04','2026-11-06']);assert.deepEqual(r.partialDays,[days[2]]);assert.deepEqual(r.failedDays.map(x=>x.day),[days[1]]);
+});
+test('period dates validate scope, cap and duplicate manifest dates',()=>{
+ assert.throws(()=>unionPeriodDates({start:'2026-11-31',end:'2026-12-01',storedDays:[]}));
+ assert.throws(()=>unionPeriodDates({start:'2026-01-01',end:'2026-04-01',storedDays:[]}),/62/);
+ assert.throws(()=>unionPeriodDates({start:'2026-11-02',end:'2026-11-03',storedDays:['2026-11-02','2026-11-02']}));
+ assert.deepEqual(unionPeriodDates({start:'2026-11-02',end:'2026-11-03',storedDays:[]}),{requestedDays:[],unlistedDays:['2026-11-02','2026-11-03']});
+});
+test('period rejects mismatched day rows and respects abort, filter evidence remains date scoped',async()=>{
+ const p={start:'2026-11-02',end:'2026-11-02',storedDays:['2026-11-02']};
+ const read=async()=>({rows:[{...urow(1,'technical'),day:'2026-11-03'}],counts:{technical:1},proofs:{},w03Audit:null,w03Failure:null});
+ const result=await collectUnionPeriod(uopt,p,read,new AbortController().signal);
+ assert.equal(result.rows.length,0);assert.equal(result.failedDays.length,1);
+ const ctrl=new AbortController();ctrl.abort();await assert.rejects(collectUnionPeriod(uopt,p,read,ctrl.signal),/취소/);
+ const main=readG139Source(new URL('../web/src/main.tsx',import.meta.url),'utf8'),ui=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
+ assert.ok(!main.includes('disabled={independentMode} onClick={()=>chooseMode(\'range\')}'));
+ assert.ok(main.includes('period={unionPeriod}'));assert.ok(ui.includes('indByDay.get(row.day)'));assert.ok(ui.includes('tomato?.get(row.day)'));assert.ok(ui.includes('byDay.get(row.day)?.w03Audit'));assert.ok(ui.includes('fetchSequenceEvidence(api,d,part.rows'));
+});
