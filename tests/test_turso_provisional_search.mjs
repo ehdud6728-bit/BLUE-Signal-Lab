@@ -280,6 +280,19 @@ test('KIS AI matches require exact stored candle, count and sort before paging',
     assert.ok(amountResult.items[0].extras.provisional_candle_features.includes('PROVISIONAL_AI_CONTEXT_V1'));
     assert.ok(amountResult.items[0].extras.provisional_candle_features.includes('AMOUNT_10|LT_0_5'));
     assert.ok(!amountResult.items[0].extras.provisional_candle_features.some(x=>x.startsWith('MARKET_')));
+    // Facets are built before pagination and include only positive counts.
+    const facets=await query({ai_facets:'1'});
+    assert.equal(facets.total,12);assert.equal(facets.items.length,10);
+    assert.equal(facets.ai_facets.base_count,12);assert.equal(facets.ai_facets.ai_count,1);
+    assert.equal(facets.ai_facets.options.length,2);
+    assert.ok(facets.ai_facets.options.every(x=>x.count===1));
+    assert.ok(!facets.ai_facets.options.some(x=>x.selection.pattern===marketPattern));
+    const filtered=await query({ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams(amountCase))});
+    assert.equal(filtered.total,1);assert.equal(filtered.items[0].code,'000012');
+    assert.deepEqual(filtered.ai_facets,facets.ai_facets);
+    const onlyMarket=await query({ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams({...selected,pattern:marketPattern}))});
+    assert.equal(onlyMarket.total,0);assert.equal(onlyMarket.ai_case_unknown,1);
+    assert.deepEqual(onlyMarket.ai_facets,facets.ai_facets);
     const marketResult=await selectedQuery({...selected,pattern:marketPattern});
     assert.equal(marketResult.total,0);assert.equal(marketResult.ai_case_unknown,1);
     db.prepare("DELETE FROM blue_eod_daily_v1 WHERE trade_day=? AND code=?").run(RECENT_ASOF,'000012');
@@ -371,4 +384,16 @@ test('AI pattern filter uses a full-width mobile control inside the existing bri
  assert.doesNotMatch(panel,/className="rc-filter"/);
  assert.match(css,/\.ai-search-panel \.ai-pattern-filter-control select\s*\{[^}]*width:100%[^}]*min-height:44px[^}]*border-radius:9px/);
  assert.match(css,/\.ai-search-panel \.ai-pattern-filter-selected,[\s\S]*?white-space:normal;overflow-wrap:anywhere/);
+});
+
+test('mobile AI picker lists only server-verified positive counts and preserves the quick first page',()=>{
+ const web=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ assert.ok(web.includes('const aiCaseOptions=(aiFacets?.options??[])'));
+ assert.ok(web.includes("evidenceUrl.searchParams.set('ai_facets','1')"));
+ assert.ok(web.includes("provisionalUrl.searchParams.set('ai_facets','1')"));
+ assert.ok(web.includes('disabled={busy||!aiFacets}'));
+ assert.ok(web.includes('[{x.count}종목]'));
+ assert.ok(web.includes('setAiFacets(null)'));
+ assert.ok(web.includes('AI_FACET_COUNT_CHANGED'));
+ assert.ok(!web.includes('const aiCaseOptions=RECENT_RECOMMENDATIONS.filter'));
 });
