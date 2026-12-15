@@ -44,11 +44,11 @@ try{
  need(queries>before,'AI_FACET_QUERY_NOT_RUN');
  // Exercise a positive condition rather than just the empty-list case.
  need(f.options.length>0,'AI_FACET_NO_POSITIVE_OPTION');
- const selected=f.options[0],s=selected.selection;
- const detail=await run('selected',{ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams(s))},25000);
- need(detail.total===selected.count&&detail.ai_count===selected.count&&detail.unfiltered_total===basic.total&&detail.items.length===1&&detail.items.every(x=>matchesSelectedCase(s,x.day,x.signals,x.extras.audited_candle_features)),'AI_FACET_SELECTED_PARITY');
+ const selected=[...f.options].sort((a,b)=>b.count-a.count)[0],s=selected.selection;
+ const detail=await run('selected',{ai_facets:'1',ai_only:'1',limit:'100',include_classification:'1',g79_overlay:'1',...Object.fromEntries(caseParams(s))},25000);
+ need(detail.total===selected.count&&detail.ai_count===selected.count&&detail.unfiltered_total===basic.total&&detail.items.length===Math.min(100,selected.count)&&detail.items.every(x=>matchesSelectedCase(s,x.day,x.signals,x.extras.audited_candle_features)),'AI_FACET_SELECTED_PARITY');
  need(JSON.stringify(detail.ai_facets)===JSON.stringify(count.ai_facets),'AI_FACET_OPTIONS_CHANGED');
- const all=await run('all_ai',{ai_facets:'1',ai_only:'1'},25000);
- need(all.total===f.ai_count&&all.ai_count===f.ai_count&&all.unfiltered_total===f.base_count,'AI_FACET_ALL_PARITY');
+ const all=await run('all_ai',{ai_facets:'1',ai_only:'1',limit:'100',include_classification:'1',g79_overlay:'1'},25000);
+ need(all.total===f.ai_count&&all.ai_count===f.ai_count&&all.unfiltered_total===f.base_count&&all.items.length===Math.min(100,f.ai_count),'AI_FACET_ALL_PARITY');
  log({event:'complete',status:'AI_FACET_PREFLIGHT_PASSED',date,base:basic.total,ai:f.ai_count,options:f.options.length,queries,mutations:0});
 }catch(e){const m=e?.message;log({event:'failed',status:typeof m==='string'&&/^[A-Z_]{1,100}$/.test(m)?m:'SANITIZED_FAILURE',mutations:0});process.exitCode=1;}
