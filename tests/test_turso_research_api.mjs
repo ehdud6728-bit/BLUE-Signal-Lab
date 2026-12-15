@@ -662,6 +662,11 @@ test('AI count-only query does not read chart payloads or page details and agree
  const s=out.ai_facets.options[0].selection;
  const selected=await tursoResearchSearch(env,new URLSearchParams({date:nextDay,ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams(s)),limit:'1'}),setup({recentCandles:true,exactContext:true}).factory);
  assert.deepEqual(selected.ai_facets,out.ai_facets);assert.equal(selected.total,1);assert.equal(selected.items[0].code,'000001');
+ const rankParams={date:nextDay,sort:'recommended',ai_summary:'1',limit:'4'};
+ const legacyRank=await tursoResearchSearch(env,new URLSearchParams(rankParams),setup({recentCandles:true,exactContext:true}).factory);
+ const narrowRank=await tursoResearchSearch(env,new URLSearchParams({...rankParams,ai_facets:'1'}),setup({recentCandles:true,exactContext:true}).factory);
+ assert.deepEqual(narrowRank.items.map(x=>x.code),legacyRank.items.map(x=>x.code));
+ assert.deepEqual(narrowRank.ai_facets,out.ai_facets);
  for(const invalid of [{ai_facets:'0'},{ai_only:'1'},{basic:'1'},{page_evidence:'1'},{include_classification:'1'},{g79_overlay:'1'},{sort:'recommended'}]){
   const q=new URLSearchParams({date:nextDay,ai_facets:'1',ai_facets_only:'1',...invalid});
   await assert.rejects(()=>tursoResearchSearch(env,q,setup().factory),InvalidResearchQuery);
