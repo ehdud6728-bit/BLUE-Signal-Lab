@@ -287,6 +287,10 @@ test('KIS AI matches require exact stored candle, count and sort before paging',
     assert.equal(facets.ai_facets.options.length,2);
     assert.ok(facets.ai_facets.options.every(x=>x.count===1));
     assert.ok(!facets.ai_facets.options.some(x=>x.selection.pattern===marketPattern));
+    const quick=await query({ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams({asof:RECENT_ASOF,group:'search_preset',pattern:'ENV20_BULL',horizon:3}))});
+    assert.equal(quick.total,1);assert.equal(quick.items[0].code,'000012');assert.deepEqual(quick.ai_facets,facets.ai_facets);
+    const quick28=await query({ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams({asof:RECENT_ASOF,group:'search_preset',pattern:'RECENT28_D3',horizon:3}))});
+    assert.equal(quick28.total,1);assert.deepEqual(quick28.ai_facets,facets.ai_facets);
     const filtered=await query({ai_facets:'1',ai_only:'1',...Object.fromEntries(caseParams(amountCase))});
     assert.equal(filtered.total,1);assert.equal(filtered.items[0].code,'000012');
     assert.deepEqual(filtered.ai_facets,facets.ai_facets);
