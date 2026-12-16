@@ -35,6 +35,18 @@ function presetMatch(s:AiCaseSelection,day:string,signals:string[],input:unknown
  if(s.pattern==='RECENT28_D3')return searchAiMatches(day,signals,input,true).some(r=>r.horizon_trading_days===3);
  return presetCases(s).some(r=>exactConditionMatch(r.pattern,signals,f));
 }
+/** Display-only categories: exactly the existing three performance presets.
+ * Keep all matches, never turn a research observation into a recommendation.
+ * No evidence or invalid/stale research snapshot means no label. */
+export function patternCornerLabels(day:string,signals:string[],features:unknown){
+ if(!/^20\d{2}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day+'T00:00:00Z'))||new Date(day+'T00:00:00Z').toISOString().slice(0,10)!==day||!Array.isArray(signals))return [];
+ const labels=[
+  {key:'RECENT28_D3',text:'28일 우수'},
+  {key:'RECENT5_D3',text:'5일 우수'},
+  {key:'IMPROVING_D3',text:'성과개선 관찰'}
+ ] as const;
+ return labels.filter(x=>presetMatch({asof:RECENT_ASOF,group:'search_preset',pattern:x.key,horizon:3},day,signals,features));
+}
 export function selectedCase(q:URLSearchParams,allowPreset=false):AiCaseSelection|null{
  const keys=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'];
  if(keys.some(k=>q.getAll(k).length!==1))return null;

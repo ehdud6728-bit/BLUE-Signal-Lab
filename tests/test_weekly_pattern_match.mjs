@@ -58,3 +58,39 @@ test('preset selection, exact candle membership, dedup and unknown counts',async
  }
  }
 });
+
+test('corner labels reuse exact preset membership and retain overlaps without extra recommendation',async()=>{
+ const {RECENT_ASOF,RECENT_SESSIONS,RECENT_RECOMMENDATIONS}=await import('../web/src/recent-pattern-data.ts');
+ const {WEEKLY_PATTERN_DATA}=await import('../web/src/weekly-pattern-data.ts');
+ const {patternCornerLabels,selectedCase,caseParams,matchesSelectedCase}=await import('../web/src/ai-case-selection.ts');
+ const {validatedWeeklySnapshot}=await import('../web/src/weekly-pattern-match.ts');
+ const day=new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+ const keys=['RECENT28_D3','RECENT5_D3','IMPROVING_D3'];
+ const cases=keys.map(pattern=>({asof:RECENT_ASOF,group:'search_preset',pattern,horizon:3}));
+ const compare=(d,signals,features)=>assert.deepEqual(patternCornerLabels(d,signals,features).map(x=>x.key),cases.filter(c=>selectedCase(caseParams(c),true)&&matchesSelectedCase(c,d,signals,features)).map(c=>c.pattern));
+ assert.deepEqual(patternCornerLabels(day,['ENV20_LOWER_TOUCH'],null),[]);
+ assert.deepEqual(patternCornerLabels(day,['ENV20_LOWER_TOUCH'],['BULL','LONG_BULL']),[]);
+ assert.deepEqual(patternCornerLabels('2026-02-30',['ENV20_LOWER_TOUCH'],['BULL']),[]);
+ assert.deepEqual(patternCornerLabels(day,[],['BULL']),[]);
+ const saved=RECENT_RECOMMENDATIONS.slice();
+ try{
+  RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,{group:'candle_rankings',pattern:'ENV20_LOWER_TOUCH|BULL',tier:'SHORT_RECOMMENDATION',horizon_trading_days:3,positive_return_probability_pct:80});
+  compare(day,['ENV20_LOWER_TOUCH'],['BULL']);
+  if(RECENT_SESSIONS===28)assert.ok(patternCornerLabels(day,['ENV20_LOWER_TOUCH'],['BULL']).some(x=>x.key==='RECENT28_D3'));
+  const weekly=validatedWeeklySnapshot(WEEKLY_PATTERN_DATA,RECENT_ASOF);
+  for(const r of weekly?.rows??[]){
+   const [base,shape,detail]=r.pattern.split('|'),f=shape?[shape,...(detail?[detail]:[])]:['BULL'];
+   compare(day,[base],f);compare(RECENT_ASOF,[base],f);
+  }
+  // Inject an existing weekly strong condition into the synthetic 28-day
+  // catalog to verify simultaneous categories, never choosing only one.
+  const strong=weekly?.rows.find(x=>x.tier==='SHORT_RECOMMENDATION');
+  if(strong&&RECENT_SESSIONS===28&&selectedCase(caseParams(cases[1]),true)){
+   const [base,shape,detail]=strong.pattern.split('|'),f=shape?[shape,...(detail?[detail]:[])]:['BULL'];
+   RECENT_RECOMMENDATIONS.push({group:strong.group,pattern:strong.pattern,tier:'SHORT_RECOMMENDATION',horizon_trading_days:3,positive_return_probability_pct:80});
+   const labels=patternCornerLabels(day,[base],f);
+   assert.ok(labels.some(x=>x.key==='RECENT28_D3'));assert.ok(labels.some(x=>x.key==='RECENT5_D3'));
+   compare(day,[base],f);
+  }
+ }finally{RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved);}
+});

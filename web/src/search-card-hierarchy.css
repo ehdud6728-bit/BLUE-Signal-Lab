@@ -38,3 +38,12 @@
 .search-card-expanded .stock-classification{font-size:12px}
 .search-card-expanded .stock-classification small,.search-card-expanded .stock-classification summary{font-size:11px}
 .search-card-expanded .blue-pc-stock-indicators{margin:0}
+
+/* Compact research categories: text only, right corner, normal layout to avoid
+   covering long company names, price or quick-add. Existing borders unchanged. */
+.mobile-results .stock-card>.blue-pattern-corner,
+.blue-desktop-results>article>.blue-pattern-corner{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:2px 8px;min-width:0;max-width:100%;margin:0 0 3px;font-size:10px;line-height:1.4;font-weight:650;text-align:right}
+.blue-pattern-corner>span{white-space:nowrap}
+.blue-pattern-corner-RECENT28_D3{color:#795410}
+.blue-pattern-corner-RECENT5_D3{color:#a43f2a}
+.blue-pattern-corner-IMPROVING_D3{color:#245b9c}
