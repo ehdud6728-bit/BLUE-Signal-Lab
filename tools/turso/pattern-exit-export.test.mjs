@@ -145,3 +145,54 @@ test('day cursor fails closed on duplicate or missing rows in a page',async()=>{
   }finally{f.close();}
  }
 });
+
+test('single pass breadth exactly matches previous SQL on seven audited sessions, missing issuers, and market changes',async()=>{
+ const f=fixture({marketJump:true});
+ try{
+  const days=['2026-11-20','2026-11-23','2026-11-24','2026-11-25','2026-11-26'];
+  const audit=f.db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES (?,?,?,?)');
+  const copy=f.db.prepare('INSERT INTO blue_eod_daily_v1 SELECT ?,code,market,name,open,high,low,close+?,amount FROM blue_eod_daily_v1 WHERE trade_day=?');
+  for(const [i,day] of days.entries()){audit.run(day,1700,'KRX_PYKRX_EXACT_DAY_VERIFIED','a'.repeat(64));copy.run(day,i%3-1,'2026-11-19');}
+  f.db.exec("UPDATE blue_eod_daily_v1 SET code='001701' WHERE trade_day='2026-11-24' AND code='001700'; UPDATE blue_eod_daily_v1 SET market='KOSDAQ' WHERE trade_day='2026-11-25' AND code='000001'");
+  const expected=f.db.prepare(`WITH ordered AS (
+      SELECT trade_day,
+        LAG(trade_day,1) OVER (ORDER BY trade_day) AS prior1,
+        LAG(trade_day,5) OVER (ORDER BY trade_day) AS prior5
+      FROM blue_eod_ingest_audit_v1 WHERE trade_day BETWEEN ? AND ?
+    ), priced AS (
+      SELECT o.trade_day AS day,e.market,e.close AS current_close,
+        p1.close AS prev1,p5.close AS prev5
+      FROM ordered o JOIN blue_eod_daily_v1 e ON e.trade_day=o.trade_day
+      LEFT JOIN blue_eod_daily_v1 p1 ON p1.trade_day=o.prior1 AND p1.code=e.code
+      LEFT JOIN blue_eod_daily_v1 p5 ON p5.trade_day=o.prior5 AND p5.code=e.code
+    ), scoped AS (
+      SELECT day,'ALL' AS scope,current_close,prev1,prev5 FROM priced
+      UNION ALL
+      SELECT day,market AS scope,current_close,prev1,prev5 FROM priced
+    ) SELECT day,scope,COUNT(*) AS universe,
+      SUM(CASE WHEN current_close<=0 THEN 1 ELSE 0 END) AS invalid_prices,
+      SUM(CASE WHEN prev1>0 THEN 1 ELSE 0 END) AS matched1,
+      SUM(CASE WHEN prev1>0 AND current_close>prev1 THEN 1 ELSE 0 END) AS up1,
+      SUM(CASE WHEN prev1>0 AND current_close<prev1 THEN 1 ELSE 0 END) AS down1,
+      SUM(CASE WHEN prev5>0 THEN 1 ELSE 0 END) AS matched5,
+      SUM(CASE WHEN prev5>0 AND current_close>prev5 THEN 1 ELSE 0 END) AS up5,
+      SUM(CASE WHEN prev5>0 AND current_close<prev5 THEN 1 ELSE 0 END) AS down5
+    FROM scoped GROUP BY day,scope ORDER BY day,scope`).all('2026-11-18','2026-11-26').map(({invalid_prices,...rest})=>{assert.equal(invalid_prices,0);return {...rest};});
+  const result=await exportPatternExitSource(f.client,{mode:'study',sessions:10});
+  assert.deepEqual(result.market_breadth_by_day,expected);
+  assert.equal(result.eod_days.length,7);
+  assert.equal(result.market_breadth_by_day.find(x=>x.day==='2026-11-25'&&x.scope==='ALL').matched5,1700);
+  assert.ok(f.calls.every(sql=>!sql.includes('LAG(')&&!sql.includes('FROM scoped')));
+  assert.equal(f.pages.length,7);
+ }finally{f.close();}
+});
+test('breadth remains complete when there are no eligible signals; invalid unselected closes fail closed',async()=>{
+ const f=fixture();
+ try{
+  f.db.exec('DELETE FROM blue_research_signals_v1; UPDATE blue_research_signal_audit_v1 SET row_count=0,signal_events=0');
+  const result=await exportPatternExitSource(f.client,{mode:'study',sessions:5});
+  assert.equal(result.bars.length,0);assert.equal(result.market_breadth_by_day.length,6);
+  f.db.exec("UPDATE blue_eod_daily_v1 SET close=0 WHERE trade_day='2026-11-19' AND code='001700'");
+  await assert.rejects(()=>exportPatternExitSource(f.client,{mode:'study',sessions:5}),/EXIT_EXPORT_BAD_MARKET_BREADTH/);
+ }finally{f.close();}
+});
