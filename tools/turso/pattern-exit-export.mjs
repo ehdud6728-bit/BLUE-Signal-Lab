@@ -38,50 +38,6 @@ export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={
   assert(actualEod.rows.length===eod.length&&
     actualEod.rows.every(r=>eodSet.has(String(r.trade_day)))&&
     eod.every(r=>counts.get(r.day)===r.expected),'EXIT_EXPORT_INCOMPLETE_EOD');
-  // Close-known market condition: use the entire independently audited KRX
-  // EOD universe, not only stocks that matched a search signal. The reference
-  // is the exact previous / fifth previous AUDITED date, not LAG per issuer
-  // (which can skip suspended or delisted sessions). No index API/network use.
-  const market=await client.execute({sql:`WITH ordered AS (
-      SELECT trade_day,
-        LAG(trade_day,1) OVER (ORDER BY trade_day) AS prior1,
-        LAG(trade_day,5) OVER (ORDER BY trade_day) AS prior5
-      FROM blue_eod_ingest_audit_v1 WHERE trade_day BETWEEN ? AND ?
-    ), priced AS (
-      SELECT o.trade_day AS day,e.market,e.close AS current_close,
-        p1.close AS prev1,p5.close AS prev5
-      FROM ordered o JOIN blue_eod_daily_v1 e ON e.trade_day=o.trade_day
-      LEFT JOIN blue_eod_daily_v1 p1 ON p1.trade_day=o.prior1 AND p1.code=e.code
-      LEFT JOIN blue_eod_daily_v1 p5 ON p5.trade_day=o.prior5 AND p5.code=e.code
-    ), scoped AS (
-      SELECT day,'ALL' AS scope,current_close,prev1,prev5 FROM priced
-      UNION ALL
-      SELECT day,market AS scope,current_close,prev1,prev5 FROM priced
-    ) SELECT day,scope,COUNT(*) AS universe,
-      SUM(CASE WHEN current_close<=0 THEN 1 ELSE 0 END) AS invalid_prices,
-      SUM(CASE WHEN prev1>0 THEN 1 ELSE 0 END) AS matched1,
-      SUM(CASE WHEN prev1>0 AND current_close>prev1 THEN 1 ELSE 0 END) AS up1,
-      SUM(CASE WHEN prev1>0 AND current_close<prev1 THEN 1 ELSE 0 END) AS down1,
-      SUM(CASE WHEN prev5>0 THEN 1 ELSE 0 END) AS matched5,
-      SUM(CASE WHEN prev5>0 AND current_close>prev5 THEN 1 ELSE 0 END) AS up5,
-      SUM(CASE WHEN prev5>0 AND current_close<prev5 THEN 1 ELSE 0 END) AS down5
-    FROM scoped GROUP BY day,scope ORDER BY day,scope`,args:[start,end]});
-  const marketBreadth=[];
-  const marketByDay=new Map();
-  for(const r of market.rows){
-    const day=String(r.day),scope=String(r.scope);
-    assert(eodSet.has(day)&&['ALL','KOSPI','KOSDAQ'].includes(scope)&&
-      !marketByDay.has(`${day}/${scope}`),'EXIT_EXPORT_BAD_MARKET_SCOPE');
-    const universe=n(r.universe,1,10000),invalid=n(r.invalid_prices,0,10000);
-    const matched1=n(r.matched1,0,10000),up1=n(r.up1,0,10000),down1=n(r.down1,0,10000);
-    const matched5=n(r.matched5,0,10000),up5=n(r.up5,0,10000),down5=n(r.down5,0,10000);
-    assert(invalid===0&&up1+down1<=matched1&&matched1<=universe&&
-      up5+down5<=matched5&&matched5<=universe,'EXIT_EXPORT_BAD_MARKET_BREADTH');
-    const value={day,scope,universe,matched1,up1,down1,matched5,up5,down5};
-    marketByDay.set(`${day}/${scope}`,value);marketBreadth.push(value);
-  }
-  assert(eod.every(d=>marketByDay.get(`${d.day}/ALL`)?.universe===d.expected),
-    'EXIT_EXPORT_MARKET_UNIVERSE_MISMATCH');
   const audited=await client.execute({sql:`SELECT trade_day,row_count,observed_stocks,
     signal_events,source_payload_sha256 FROM blue_research_signal_audit_v1
     WHERE trade_day BETWEEN ? AND ? ORDER BY trade_day`,args:[start,end]});
@@ -140,7 +96,12 @@ export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={
   // verified signal universe locally instead (same union, same day/code order).
   const bars=[];const PAGE=2000;
   const selectedCodes=new Set(signals.map(s=>s.code));
-  for(const d of (selectedCodes.size?eod:[])){
+  // Reuse each full audited day for both candidate paths and whole-market
+  // breadth. Retain only five prior audited dates (not per-symbol LAG).
+  const marketBreadth=[],priorCloses=[];
+  for(const d of eod){
+    const closes=new Map(),scopes=new Map();
+    const prev1=priorCloses.at(-1),prev5=priorCloses.length===5?priorCloses[0]:undefined;
     let cursor='',read=0;
     while(true){
       const result=await client.execute({sql:`SELECT e.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close,e.amount
@@ -152,9 +113,19 @@ export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={
         assert(day===d.day&&CODE.test(code)&&code>cursor,'EXIT_EXPORT_BAD_BAR_KEY');
         cursor=code;
         assert(++read<=d.expected,'EXIT_EXPORT_INCOMPLETE_EOD');
+        const marketScope=String(r.market),close=Number(r.close);
+        assert(['KOSPI','KOSDAQ'].includes(marketScope),'EXIT_EXPORT_BAD_MARKET_SCOPE');
+        assert(Number.isSafeInteger(close)&&close>0,'EXIT_EXPORT_BAD_MARKET_BREADTH');
+        closes.set(code,close);
+        const p1=prev1?.get(code),p5=prev5?.get(code);
+        for(const scope of ['ALL',marketScope]){
+          let m=scopes.get(scope);
+          if(!m){m={day,scope,universe:0,matched1:0,up1:0,down1:0,matched5:0,up5:0,down5:0};scopes.set(scope,m);}
+          m.universe++;
+          if(p1>0){m.matched1++;if(close>p1)m.up1++;else if(close<p1)m.down1++;}
+          if(p5>0){m.matched5++;if(close>p5)m.up5++;else if(close<p5)m.down5++;}
+        }
         if(!selectedCodes.has(code))continue;
-        const marketScope=String(r.market);
-        assert(['KOSPI','KOSDAQ'].includes(marketScope),'EXIT_EXPORT_BAD_BAR_KEY');
         const prices={};
         for(const key of ['open','high','low','close'])prices[key]=n(r[key],1,10000000000);
         assert(prices.low<=Math.min(prices.open,prices.close)&&
@@ -165,6 +136,14 @@ export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={
       if(result.rows.length<PAGE)break;
     }
     assert(read===d.expected,'EXIT_EXPORT_INCOMPLETE_EOD');
+    assert(scopes.get('ALL')?.universe===d.expected,'EXIT_EXPORT_MARKET_UNIVERSE_MISMATCH');
+    for(const scope of [...scopes.keys()].sort()){
+      const m=scopes.get(scope);
+      assert(m.up1+m.down1<=m.matched1&&m.matched1<=m.universe&&
+        m.up5+m.down5<=m.matched5&&m.matched5<=m.universe,'EXIT_EXPORT_BAD_MARKET_BREADTH');
+      marketBreadth.push(m);
+    }
+    priorCloses.push(closes);if(priorCloses.length>5)priorCloses.shift();
   }
   return {format:'BLUE_TURSO_EXIT_SOURCE_V1',storage:'TURSO',asof_day:end,
     eod_days:eod.map(d=>({day:d.day,expected:d.expected,actual:counts.get(d.day)})),
