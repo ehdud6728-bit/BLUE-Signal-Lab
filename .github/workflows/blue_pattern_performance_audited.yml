@@ -158,6 +158,20 @@ jobs:
           python3 research/pattern_performance_weekly.py --source output/pattern/source.json --snapshot output/pattern/web-snapshot.json --baseline-report output/pattern/recent-report.json --output output/pattern/weekly-pattern-data.ts
           python3 research/pattern_performance_profitability_export.py --input output/pattern/recent-report.json --snapshot output/pattern/web-snapshot.json --audit output/pattern/profitability-audit.json --output output/pattern/research-profitability-data.ts
           python3 research/pattern_performance_archive.py --input output/pattern/web-snapshot.json --archive output/pattern/archive
+      - name: Store exact private AI cases before publishing new short-window research
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || github.event_name == 'schedule') && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED == 'true'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          private_dir=$(mktemp -d "$RUNNER_TEMP/blue-private-ai-cases.XXXXXX")
+          trap 'rm -rf "$private_dir"' EXIT
+          # Use the same 60-session source, including all 20-session context.
+          # The staged archive bytes match the later immutable publication.
+          # Same-day repeats must use the already accepted snapshot.
+          python3 research/pattern_performance_short_cases.py --source output/pattern/source.json --snapshot output/pattern/archive/latest.json --accepted-snapshot research/adaptive-history/latest.json --out "$private_dir/cases.json"
+          node tools/turso/private-ai-short-cases.mjs apply "$private_dir/cases.json"
       - name: All same-run basic and recommended pattern evolution (manual only)
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
