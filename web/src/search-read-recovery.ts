@@ -27,3 +27,33 @@ export function describeSearchGatewayError(code:string){
  };
  return descriptions[code]?descriptions[code]+' ('+code+')':code;
 }
+
+/** Date metadata only. One delayed retry for transient failures; coalesce
+ * simultaneous requests, never cache across calls or change search filters. */
+const dateRetryCodes=new Set(['TURSO_EOD_UNAVAILABLE','TURSO_RESEARCH_UNAVAILABLE','GATEWAY_API_UNAVAILABLE','GATEWAY_API_RETRYABLE','GATEWAY_API_OVERLOADED']);
+const pendingDates=new Map<string,Promise<Response>>();
+const waitForDateRetry=()=>new Promise<void>(resolve=>setTimeout(resolve,1500));
+export async function readTursoDatesWithRecovery(url:string,fetcher:typeof fetch=fetch,delay:()=>Promise<void>=waitForDateRetry):Promise<Response>{
+ const path=new URL(url,'https://blue.invalid').pathname;
+ if(!['/api/eod/dates','/api/research/dates'].includes(path))throw Error('INVALID_DATE_READ_ROUTE');
+ const existing=pendingDates.get(url);
+ if(existing)return (await existing).clone();
+ const init:RequestInit={method:'GET',credentials:'include',cache:'no-store'};
+ const task=(async()=>{
+  let initial:Response;
+  try{initial=await fetcher(url,init);}
+  catch(e){if(!(e instanceof TypeError))throw e;await delay();return fetcher(url,init);}
+  const code=await searchFailureCode(initial);
+  if(initial.status!==503||!dateRetryCodes.has(code??''))return initial;
+  await delay();
+  return fetcher(url,init);
+ })();
+ pendingDates.set(url,task);
+ try{return (await task).clone();}
+ finally{if(pendingDates.get(url)===task)pendingDates.delete(url);}
+}
+export async function describeTursoDateFailure(r:Response,label:string):Promise<string>{
+ const code=await searchFailureCode(r);
+ const safe=code&&(dateRetryCodes.has(code)||['GATEWAY_BINDING_UNAVAILABLE','GATEWAY_UPSTREAM_REDIRECT','GATEWAY_UNEXPECTED_RESPONSE'].includes(code));
+ return label+' '+r.status+(safe?' · '+describeSearchGatewayError(code!):'');
+}

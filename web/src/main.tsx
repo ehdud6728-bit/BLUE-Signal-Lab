@@ -1,5 +1,5 @@
 import {w03MetricsValid} from './w03-source';
-import {readSearchWithRecovery,searchFailureCode,describeSearchGatewayError} from './search-read-recovery';
+import {readSearchWithRecovery,searchFailureCode,describeSearchGatewayError,readTursoDatesWithRecovery,describeTursoDateFailure} from './search-read-recovery';
 import LineRoleSummary from './LineRoleSummary';
 import {responseMatchesSearchScope,provisionalMatchesDay,showConfirmedFallback,provisionalSearchSummary} from './search-date-scope';
 import QuickSearchDate from './QuickSearchDate';
@@ -307,9 +307,10 @@ function App(){
   const aiFacetAbort=useRef<AbortController|null>(null);
   // Initialize dates once; refreshing metadata must not override a user selection.
   const dateSelectionLocked=useRef(false);
+  const autoD1Date=useRef(false);
   const invalidateDateResults=()=>{
     rotationSelectionRef.current=null;setRotationFilter('off');setRotationMeta(null);
-    dateSelectionLocked.current=true;
+    autoD1Date.current=false;dateSelectionLocked.current=true;
     ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();aiFacetAbort.current?.abort();
     setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setSelected(null);
     setPage(1);setDataStatus('');setProvisionalResult(null);setBusy(false);setError('');setStatus('');setSearchReadStatus('');
@@ -455,12 +456,14 @@ function App(){
       const body=await response.json() as {latest?:string};
       if(typeof body.latest!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(body.latest))
         throw Error('D1 분석 데이터 없음');
+      patternDatesInitialized.current=false;
       setStorageMode('d1');setTursoDays([]);setLatest(body.latest);
       setPatternBackend('d1');setPatternStatus('ready');
-      if(!dateSelectionLocked.current){dateSelectionLocked.current=true;setDate(body.latest);setStart(body.latest);setEnd(body.latest);}
+      if(!dateSelectionLocked.current){dateSelectionLocked.current=true;autoD1Date.current=true;setDate(body.latest);setStart(body.latest);setEnd(body.latest);}
       setError(`${message} · 기존 D1 분석 데이터로 전환했습니다. D1에도 일부 기능 제한이 있을 수 있습니다.`);
       return body.latest;
     }catch(e){
+      patternDatesInitialized.current=false;
       setStorageMode('unavailable');setTursoDays([]);setLatest(null);
       setError(`Turso와 D1 모두 조회할 수 없습니다. ${e instanceof Error?e.message:'연결 확인 필요'}. 두 DB의 데이터는 변경하지 않았습니다.`);
       return null;
@@ -468,12 +471,13 @@ function App(){
   },[]);
   const loadDates=useCallback(async():Promise<'turso'|'d1'|'unavailable'>=>{
     try{
-      const response=await fetch(API+'/api/eod/dates',{credentials:'include',cache:'no-store'});
-      if(!response.ok)throw Error(`Turso EOD 날짜 API ${response.status}`);
+      const response=await readTursoDatesWithRecovery(API+'/api/eod/dates');
+      if(!response.ok)throw Error(await describeTursoDateFailure(response,'Turso EOD 날짜 API'));
       const body=await response.json() as {storage?:string;items?:TursoDay[]};
       if(body.storage!=='TURSO'||!Array.isArray(body.items)||!body.items.length||
         !body.items.every(d=>/^20\d{2}-\d{2}-\d{2}$/.test(d.day)&&Number.isInteger(d.rows)&&d.rows>=1700))
         throw Error('Turso 검증 완료 날짜 없음');
+      if(!patternDatesInitialized.current)setPatternStatus('checking');
       setStorageMode('turso');setTursoDays(body.items);setError('');setEodRefresh(x=>x+1);
       return 'turso';
     }catch(e){
@@ -488,8 +492,8 @@ function App(){
       let tursoError='';
       if(!forceD1){
         try{
-          const response=await fetch(API+'/api/research/dates',{credentials:'include',cache:'no-store'});
-          if(!response.ok)throw Error(`Turso 연구 분석 날짜 조회 오류 ${response.status}`);
+          const response=await readTursoDatesWithRecovery(API+'/api/research/dates');
+          if(!response.ok)throw Error(await describeTursoDateFailure(response,'Turso 연구 분석 날짜 조회 오류'));
           const body=await response.json() as {storage?:string;latest?:string};
           if(body.storage!=='TURSO'||typeof body.latest!=='string'||!/^20\d{2}-\d{2}-\d{2}$/.test(body.latest))
             throw Error('Turso에 검증된 패턴 분석 날짜가 없습니다.');
@@ -507,7 +511,9 @@ function App(){
       setPatternBackend(source);
       setPatternSourceError(source==='d1'?tursoError:'');
       setLatest(latestDay);
-      if(!dateSelectionLocked.current){dateSelectionLocked.current=true;setDate(latestDay);setStart(latestDay);setEnd(latestDay);}
+      if(!dateSelectionLocked.current||(source==='turso'&&autoD1Date.current)){
+        dateSelectionLocked.current=true;autoD1Date.current=source==='d1';setDate(latestDay);setStart(latestDay);setEnd(latestDay);
+      }
       setPatternStatus('ready');
     }catch(e){
       setPatternStatus('unavailable');
@@ -615,7 +621,7 @@ function App(){
     const selectedRotation=rotationSelectionRef.current;
     const researchTip=selectedResearchTip?'stoch12_5_5_gc':'off';
     let confirmedTodayReady=confirmedReadOnly;
-    dateSelectionLocked.current=true;
+    autoD1Date.current=false;dateSelectionLocked.current=true;
     const serial=++searchVersion.current;
     const chosenAiCase=queryOverride?.aiOnly===false?null:queryOverride?.aiCase!==undefined?queryOverride.aiCase:aiCaseRef.current;
     if(chosenAiCase&&(source!=='turso'||(!requestedDay&&mode!=='single')||!publishedCase(chosenAiCase))){setError('AI 개별 조건은 Turso 단일 거래일 기술패턴 검색에서 사용하세요.');return;}
@@ -1158,6 +1164,7 @@ function App(){
       setR1594Refresh(v=>v+1);
       if(independentMode){setResearchRun(v=>v+1);return;}
       if(storageMode==='turso'&&searchSource==='patterns'){
+        if(!busy&&patternBackend==='d1'){void loadPatternDates();return;}
         if(!busy&&mode==='single'&&date===todayKST())void search(1,false);
         else if(!busy&&total!==null)void search(page,false);
         else if(!busy)void loadPatternDates();

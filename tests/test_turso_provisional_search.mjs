@@ -401,3 +401,44 @@ test('mobile AI picker lists only server-verified positive counts and preserves 
  assert.ok(web.includes('AI_FACET_COUNT_CHANGED'));
  assert.ok(!web.includes('const aiCaseOptions=RECENT_RECOMMENDATIONS.filter'));
 });
+
+import {readTursoDatesWithRecovery,describeTursoDateFailure} from '../web/src/search-read-recovery.ts';
+test('date API retries a transient 503 once after backoff and retains exact route',async()=>{
+ for(const code of ['TURSO_EOD_UNAVAILABLE','GATEWAY_API_OVERLOADED','GATEWAY_API_RETRYABLE']){
+  let calls=0,waits=0;
+  const route='https://blue.example/api/eod/dates';
+  const x=await readTursoDatesWithRecovery(route,async(url,init)=>{
+   assert.equal(url,route);assert.equal(init.method,'GET');assert.equal(init.credentials,'include');assert.equal(init.cache,'no-store');
+   return ++calls===1?Response.json({error:code},{status:503}):Response.json({storage:'TURSO',items:[{day:'2026-12-15',rows:2655}]});
+  },async()=>{waits++;});
+  assert.equal(calls,2);assert.equal(waits,1);assert.equal((await x.json()).items[0].day,'2026-12-15');
+ }
+});
+test('date recovery is bounded and never retries auth or binding configuration errors',async()=>{
+ for(const [status,code,expected] of [[503,'TURSO_RESEARCH_UNAVAILABLE',2],[503,'GATEWAY_BINDING_UNAVAILABLE',1],[401,'ACCESS_REQUIRED',1],[403,'ACCESS_REQUIRED',1],[503,'UNCLASSIFIED',1]]){
+  let calls=0;const r=await readTursoDatesWithRecovery('/api/research/dates',async()=>{calls++;return Response.json({error:code},{status});},async()=>{});
+  assert.equal(calls,expected);assert.equal(r.status,status);assert.equal((await r.clone().json()).error,code);
+ }
+ await assert.rejects(readTursoDatesWithRecovery('/api/search'),/INVALID_DATE_READ_ROUTE/);
+ const r=Response.json({error:'GATEWAY_API_OVERLOADED'},{status:503});
+ assert.match(await describeTursoDateFailure(r,'날짜 API'),/503.*GATEWAY_API_OVERLOADED/);
+ assert.equal((await r.json()).error,'GATEWAY_API_OVERLOADED');
+});
+test('concurrent date reads share one request and each response remains readable; no persistent cache',async()=>{
+ let calls=0,release;
+ const blocker=new Promise(resolve=>{release=resolve});
+ const get=async()=>{calls++;await blocker;return Response.json({latest:'2026-12-15'});};
+ const a=readTursoDatesWithRecovery('/api/research/dates',get);
+ const b=readTursoDatesWithRecovery('/api/research/dates',get);
+ release();assert.equal((await (await a).json()).latest,'2026-12-15');assert.equal((await (await b).json()).latest,'2026-12-15');
+ assert.equal(calls,1);await readTursoDatesWithRecovery('/api/research/dates',get);assert.equal(calls,2);
+});
+test('Turso recovery reloads pattern dates and only replaces an automatically chosen D1 date',()=>{
+ const web=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ assert.ok(web.includes("readTursoDatesWithRecovery(API+'/api/eod/dates')"));
+ assert.ok(web.includes("readTursoDatesWithRecovery(API+'/api/research/dates')"));
+ assert.ok(web.includes("patternDatesInitialized.current=false;\n      setStorageMode('d1')"));
+ assert.ok(web.includes("source==='turso'&&autoD1Date.current"));
+ assert.ok(web.includes("autoD1Date.current=false;dateSelectionLocked.current=true;"));
+ assert.ok(web.includes("if(!busy&&patternBackend==='d1'){void loadPatternDates();return;}"));
+});
