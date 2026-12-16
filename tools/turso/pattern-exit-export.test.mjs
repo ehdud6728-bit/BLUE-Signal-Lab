@@ -3,12 +3,12 @@ import {test} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {exportPatternExitSource} from './pattern-exit-export.mjs';
 
-function fixture({missing=false,badHash=false,researchMismatch=false,marketJump=false}={}){
+function fixture({missing=false,badHash=false,researchMismatch=false,marketJump=false,universe=1700,allSignals=false}={}){
   const db=new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE blue_eod_ingest_audit_v1 (
     trade_day TEXT,row_count INTEGER,source TEXT,day_sha256 TEXT);
     CREATE TABLE blue_eod_daily_v1 (
-    trade_day TEXT,code TEXT,market TEXT,name TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,amount INTEGER);
+    trade_day TEXT,code TEXT,market TEXT,name TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,amount INTEGER,PRIMARY KEY(trade_day,code));
     CREATE TABLE blue_research_signal_audit_v1 (
     trade_day TEXT,row_count INTEGER,observed_stocks INTEGER,
     signal_events INTEGER,source_payload_sha256 TEXT);
@@ -19,21 +19,23 @@ function fixture({missing=false,badHash=false,researchMismatch=false,marketJump=
   const researchAudit=db.prepare('INSERT INTO blue_research_signal_audit_v1 VALUES (?,?,?,?,?)');
   const signal=db.prepare('INSERT INTO blue_research_signals_v1 VALUES (?,?,?,?)');
   for(const [idx,day] of ['2026-11-18','2026-11-19'].entries()){
-    audit.run(day,1700,'KRX_PYKRX_EXACT_DAY_VERIFIED','a'.repeat(64));
-    researchAudit.run(day,1,researchMismatch&&idx?1800:1700,1,'b'.repeat(64));
-    signal.run(day,idx?'000002':'000001','BB20',badHash?'c'.repeat(64):'b'.repeat(64));
-    for(let i=1;i<=1700-(missing&&idx?1:0);i++){
+    audit.run(day,universe,'KRX_PYKRX_EXACT_DAY_VERIFIED','a'.repeat(64));
+    researchAudit.run(day,allSignals?universe:1,researchMismatch&&idx?1800:universe,allSignals?universe:1,'b'.repeat(64));
+    if(!allSignals)signal.run(day,idx?'000002':'000001','BB20',badHash?'c'.repeat(64):'b'.repeat(64));
+    for(let i=1;i<=universe-(missing&&idx?1:0);i++){
+      if(allSignals)signal.run(day,String(i).padStart(6,'0'),'BB20','b'.repeat(64));
       rows.run(day,String(i).padStart(6,'0'),i%2?'KOSPI':'KOSDAQ',`테스트종목${i}`,
         100,104,98,marketJump&&idx?102:101,1000000);
     }
   }
-  const calls=[];
+  const calls=[],pages=[];
   return {client:{async execute(cmd){const sql=typeof cmd==='string'?cmd:cmd.sql;
     const args=typeof cmd==='string'?[]:cmd.args;
     calls.push(sql);
+    if(sql.includes('e.code>?'))pages.push(args);
     assert.match(sql.trim(),/^(?:SELECT|WITH)\b/i);
     return {rows:db.prepare(sql).all(...args)};
-  }},calls,close(){db.close();}};
+  }},calls,pages,db,close(){db.close();}};
 }
 
 test('plan makes no SQL calls or external writes',async()=>{
@@ -108,4 +110,38 @@ test('excludes historical partial-universe signal days, while retaining their ve
 test('rejects unsupported windows without opening a database',async()=>{
   await assert.rejects(()=>exportPatternExitSource(null,{sessions:100,mode:'study'}),
     /INVALID_EXIT_EXPORT_MODE/);
+});
+
+test('indexed day cursor matches legacy candidate SQL across dense multi-page days without rescanning prefixes',async()=>{
+ const f=fixture({universe:4101,allSignals:true});
+ try{
+  const x=await exportPatternExitSource(f.client,{mode:'study',sessions:5});
+  const legacy=f.db.prepare(`SELECT e.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close,e.amount
+     FROM blue_eod_daily_v1 e WHERE e.trade_day BETWEEN ? AND ? AND e.code IN
+     (SELECT DISTINCT s.code FROM blue_research_signals_v1 s WHERE s.trade_day IN (?,?))
+     ORDER BY e.trade_day,e.code`).all('2026-11-18','2026-11-19','2026-11-18','2026-11-19').map(r=>({...r}));
+  assert.deepEqual(x.bars,legacy);assert.equal(x.bars.length,8202);
+  assert.deepEqual(f.pages.map(a=>a.slice(0,2)),[
+    ['2026-11-18',''],['2026-11-18','002000'],['2026-11-18','004000'],
+    ['2026-11-19',''],['2026-11-19','002000'],['2026-11-19','004000']]);
+  assert.ok(f.calls.every(sql=>!sql.includes('OFFSET')));
+  const plan=f.db.prepare('EXPLAIN QUERY PLAN SELECT code,close FROM blue_eod_daily_v1 WHERE trade_day=? AND code>? ORDER BY code LIMIT ?').all('2026-11-18','002000',2000);
+  assert.ok(plan.some(r=>/SEARCH.*trade_day=\? AND code>\?/.test(r.detail)));
+ }finally{f.close();}
+});
+test('day cursor fails closed on duplicate or missing rows in a page',async()=>{
+ for(const corrupt of ['duplicate','missing']){
+  const f=fixture({universe:2101});
+  try{
+   let changed=false;
+   const client={async execute(cmd){const r=await f.client.execute(cmd);
+    if(!changed&&typeof cmd!=='string'&&cmd.sql.includes('e.code>?')){
+     changed=true;
+     if(corrupt==='duplicate')r.rows[1]=r.rows[0];else r.rows.pop();
+    }
+    return r;
+   }};
+   await assert.rejects(()=>exportPatternExitSource(client,{mode:'study',sessions:5}),/EXIT_EXPORT_(?:BAD_BAR_KEY|INCOMPLETE_EOD)/);
+  }finally{f.close();}
+ }
 });
