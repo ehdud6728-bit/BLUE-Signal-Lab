@@ -34,11 +34,26 @@ def build(source,snapshot):
         out.append(dict(group=group,pattern=pattern,horizon=h,published=rec,rows=rows))
     return dict(schema="BLUE_PRIVATE_SHORT_CASES_V1",asof=snapshot["asof"],window_start=snapshot["window_start"],groups=out)
 
+def capture_snapshot(candidate_path, accepted_path=None):
+    """Select the exact bytes that the immutable archive will publish.
+    A same-day repeat must target the accepted archive, never replace it.
+    Reject a stale candidate rather than publish results for the wrong date.
+    """
+    raw=candidate_path.read_bytes()
+    candidate=json.loads(raw)
+    if accepted_path is None:
+        return raw
+    accepted_raw=accepted_path.read_bytes()
+    accepted=json.loads(accepted_raw)
+    need(candidate["asof"]>=accepted["asof"],"CASE_STALE_CANDIDATE")
+    return accepted_raw if candidate["asof"]==accepted["asof"] else raw
+
 def main():
     p=argparse.ArgumentParser()
     for k in ("source","snapshot","out"):p.add_argument("--"+k,type=Path,required=True)
+    p.add_argument("--accepted-snapshot",type=Path)
     a=p.parse_args()
-    raw=a.source.read_bytes();snap=a.snapshot.read_bytes()
+    raw=a.source.read_bytes();snap=capture_snapshot(a.snapshot,a.accepted_snapshot)
     result=build(json.loads(raw),json.loads(snap))
     result["source_sha256"]=hashlib.sha256(raw).hexdigest()
     result["snapshot_sha256"]=hashlib.sha256(snap).hexdigest()
