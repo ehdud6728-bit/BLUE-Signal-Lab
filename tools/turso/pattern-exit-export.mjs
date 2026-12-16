@@ -134,29 +134,37 @@ export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={
     assert((signalCount.get(day)||0)===proof.matched&&
       (eventsCount.get(day)||0)===proof.events,'EXIT_EXPORT_SIGNAL_AUDIT_MISMATCH');
   }
+  // Scan each audited day exactly once in primary-key order. The old OFFSET
+  // query repeated the multi-day DISTINCT signal subquery and skipped an
+  // increasing prefix of the EOD range for every page. Filter the already
+  // verified signal universe locally instead (same union, same day/code order).
   const bars=[];const PAGE=2000;
-  const validDays=[...researchDays.keys()];
-  for(let offset=0;validDays.length&&offset<=350000;offset+=PAGE){
-    const result=await client.execute({sql:`SELECT e.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close,e.amount
-      FROM blue_eod_daily_v1 e WHERE e.trade_day BETWEEN ? AND ? AND e.code IN
-      (SELECT DISTINCT s.code FROM blue_research_signals_v1 s
-       WHERE s.trade_day IN (${validDays.map(()=>'?').join(',')}))
-      ORDER BY e.trade_day,e.code LIMIT ? OFFSET ?`,
-      args:[start,end,...validDays,PAGE,offset]});
-    for(const r of result.rows){const day=String(r.day),code=String(r.code);
-      const marketScope=String(r.market);
-      assert(eodSet.has(day)&&CODE.test(code)&&['KOSPI','KOSDAQ'].includes(marketScope),
-        'EXIT_EXPORT_BAD_BAR_KEY');
-      const prices={};
-      for(const key of ['open','high','low','close']){
-        const value=n(r[key],1,10000000000);prices[key]=value;
+  const selectedCodes=new Set(signals.map(s=>s.code));
+  for(const d of (selectedCodes.size?eod:[])){
+    let cursor='',read=0;
+    while(true){
+      const result=await client.execute({sql:`SELECT e.trade_day AS day,e.code,e.market,e.open,e.high,e.low,e.close,e.amount
+        FROM blue_eod_daily_v1 e WHERE e.trade_day=? AND e.code>?
+        ORDER BY e.code LIMIT ?`,args:[d.day,cursor,PAGE]});
+      assert(result.rows.length<=PAGE,'EXIT_EXPORT_BAD_PAGE_SIZE');
+      for(const r of result.rows){
+        const day=String(r.day),code=String(r.code);
+        assert(day===d.day&&CODE.test(code)&&code>cursor,'EXIT_EXPORT_BAD_BAR_KEY');
+        cursor=code;
+        assert(++read<=d.expected,'EXIT_EXPORT_INCOMPLETE_EOD');
+        if(!selectedCodes.has(code))continue;
+        const marketScope=String(r.market);
+        assert(['KOSPI','KOSDAQ'].includes(marketScope),'EXIT_EXPORT_BAD_BAR_KEY');
+        const prices={};
+        for(const key of ['open','high','low','close'])prices[key]=n(r[key],1,10000000000);
+        assert(prices.low<=Math.min(prices.open,prices.close)&&
+          prices.high>=Math.max(prices.open,prices.close),'EXIT_EXPORT_INVALID_OHLC');
+        bars.push({day,code,market:marketScope,...prices,amount:r.amount==null?null:n(r.amount,0,Number.MAX_SAFE_INTEGER)});
+        assert(bars.length<=350000,'EXIT_EXPORT_TOO_MANY_BARS');
       }
-      assert(prices.low<=Math.min(prices.open,prices.close)&&
-        prices.high>=Math.max(prices.open,prices.close),'EXIT_EXPORT_INVALID_OHLC');
-      bars.push({day,code,market:marketScope,...prices,amount:r.amount==null?null:n(r.amount,0,Number.MAX_SAFE_INTEGER)});
+      if(result.rows.length<PAGE)break;
     }
-    assert(bars.length<=350000,'EXIT_EXPORT_TOO_MANY_BARS');
-    if(result.rows.length<PAGE)break;
+    assert(read===d.expected,'EXIT_EXPORT_INCOMPLETE_EOD');
   }
   return {format:'BLUE_TURSO_EXIT_SOURCE_V1',storage:'TURSO',asof_day:end,
     eod_days:eod.map(d=>({day:d.day,expected:d.expected,actual:counts.get(d.day)})),
