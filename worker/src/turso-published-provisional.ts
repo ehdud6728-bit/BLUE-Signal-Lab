@@ -3,7 +3,7 @@ import {createClient} from '@libsql/client/web';
 import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
 import {InvalidProvisionalQuery} from './turso-provisional-search.ts';
 import {matchedRecent,needsAuditedContext} from '../../web/src/recent-match.ts';
-import {selectedCase,publishedCase,matchesSelectedCase,selectedCaseUnknown,buildAiFacets,searchAiMatches} from '../../web/src/ai-case-selection.ts';
+import {selectedCase,publishedCase,matchesSelectedCase,selectedCaseUnknown,buildAiFacets,searchAiMatches,isSearchPreset,facetSelectionCount} from '../../web/src/ai-case-selection.ts';
 import {provisionalAiContext,type ProvisionalCandidate} from './audited-ai-context.ts';
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from '../../web/src/recent-pattern-data.ts';
 import {attachStockCardClassification} from './stock-card-classification.ts';
@@ -63,8 +63,8 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
   const aiFacetsRequested=p.get('ai_facets')==='1';
   if(p.getAll('ai_facets').length>1||!['0','1'].includes(p.get('ai_facets')??'0'))throw new InvalidProvisionalQuery();
   const exactRequested=['ai_case_asof','ai_case_group','ai_case_pattern','ai_case_h'].some(k=>p.has(k));
-  const aiCase=exactRequested?selectedCase(p):null;
-  if(exactRequested&&(!aiCase||aiOnly!=='1'))throw new InvalidProvisionalQuery();
+  const aiCase=exactRequested?selectedCase(p,true):null;
+  if(exactRequested&&(!aiCase||aiOnly!=='1'||isSearchPreset(aiCase)&&!aiFacetsRequested))throw new InvalidProvisionalQuery();
   const floor=Number(p.get('min_pattern_n')||'8'),highlight=p.get('highlight_up')||'70',onlyPattern=p.get('only_pattern')||'0';
   if(![3,4,5,6,7,8,10,15,20,30].includes(floor)||!['off','60','70','80','90'].includes(highlight)||!['0','1'].includes(onlyPattern))throw new InvalidProvisionalQuery();
   if(!/^\d{1,5}$/.test(amountText)||amount>50000||!['recent','amount_surge','amount_decline','recommended'].includes(sort)||!['0','1'].includes(aiOnly))throw new InvalidProvisionalQuery();
@@ -154,7 +154,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     const contexts=await provisionalAiContext(db,reference,candidates.flatMap(r=>r.needsContext&&r.proof?[r.proof]:[]));
     for(const r of candidates){const tags=contexts.get(r.code)?.tags;if(r.features&&tags)r.features.push(...tags);
       const rec=r.features?(aiFacetsRequested?searchAiMatches(day,r.signals,r.features):matchedRecent(day,r.signals,r.features))[0]:undefined;
-      r.rate=aiCase?(matchesSelectedCase(aiCase,day,r.signals,r.features)?publishedCase(aiCase)!.up:null):rec?.positive_return_probability_pct??null;
+      r.rate=aiCase&&!isSearchPreset(aiCase)?(matchesSelectedCase(aiCase,day,r.signals,r.features)?publishedCase(aiCase)!.up:null):rec?.positive_return_probability_pct??null;
     }
     const historyReady=candidates.every(r=>r.history);
     const hot=(r:typeof candidates[number])=>highlight!=='off'&&r.best!==null&&r.best.up>=Number(highlight);
@@ -163,15 +163,16 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     const evidenceCount=basePool.filter(r=>r.features!==null).length;
     const aiReady=day>RECENT_ASOF&&(aiFacetsRequested||!!aiCase||evidenceCount===basePool.length);
     const facets=aiFacetsRequested&&aiReady?buildAiFacets(day,basePool.map(r=>({day,code:r.code,signals:r.signals,features:r.features})),false,aiCase):null;
-    const aiCount=aiReady?basePool.filter(r=>r.rate!==null).length:null;
-    const caseUnknown=aiCase?basePool.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.features)).length:null;
+    const selectedMatch=(r:typeof basePool[number])=>aiCase&&isSearchPreset(aiCase)?matchesSelectedCase(aiCase,day,r.signals,r.features):r.rate!==null;
+    const aiCount=aiReady?basePool.filter(selectedMatch).length:null;
+    const caseUnknown=aiCase?basePool.filter(r=>selectedCaseUnknown(aiCase,r.signals,r.features,day)).length:null;
     const contextUnknown=basePool.filter(r=>RECENT_RECOMMENDATIONS.some(rec=>rec.tier==='SHORT_RECOMMENDATION'&&selectedCaseUnknown({asof:RECENT_ASOF,group:rec.group,pattern:rec.pattern,horizon:rec.horizon_trading_days},r.signals,r.features))).length;
     // Legacy snapshots without exact candle evidence must not report zero
     // recommendations or silently pretend to honor an AI-only request.
     const appliedAiOnly=aiOnly==='1'&&aiReady;
-    const pool=appliedAiOnly?basePool.filter(r=>r.rate!==null):basePool;
+    const pool=appliedAiOnly?basePool.filter(selectedMatch):basePool;
     if(facets){
-      const expected=aiCase?facets.options.find(x=>x.selection.group===aiCase.group&&x.selection.pattern===aiCase.pattern&&x.selection.horizon===aiCase.horizon)?.count??0:facets.ai_count;
+      const expected=aiCase?facetSelectionCount(facets,aiCase)??0:facets.ai_count;
       check(facets.base_count===basePool.length&&expected===aiCount);
     }
     const rank=(r:typeof candidates[number])=>(aiReady&&r.rate!==null?2:0)+(historyReady&&hot(r)?1:0);

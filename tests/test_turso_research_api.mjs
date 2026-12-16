@@ -638,6 +638,14 @@ test('confirmed AI filter options are positive counts from all matching stocks, 
  assert.equal(count(all,amount,3),1);assert.equal(count(all,bull,3),2);assert.equal(count(all,bull,5),2);
  assert.equal(count(all,zero,3),0);assert.equal(count(all,'ENV20_LOWER_TOUCH',5),2);
  const select=(pattern,group,horizon)=>Object.fromEntries(caseParams({asof:RECENT_ASOF,pattern,group,horizon}));
+ const preset=select('ENV20_BULL','search_preset',3);
+ const quick=await query({ai_only:'1',...preset});
+ assert.equal(quick.total,2);assert.equal(quick.ai_count,2);assert.equal(quick.ai_case_unknown,2);
+ assert.equal(quick.items.length,1);assert.deepEqual(quick.ai_facets,all.ai_facets);
+ const quickPage2=await query({ai_only:'1',page:'2',...preset});
+ assert.equal(quickPage2.total,2);assert.notEqual(quick.items[0].code,quickPage2.items[0].code);
+ const quick28=await query({ai_only:'1',...select('RECENT28_D3','search_preset',3)});
+ assert.equal(quick28.total,2);assert.deepEqual(quick28.ai_facets,all.ai_facets);
  const chosen=await query({ai_only:'1',...select(amount,'turnover_rankings',3)});
  assert.equal(chosen.total,1);assert.equal(chosen.ai_count,1);assert.equal(chosen.unfiltered_total,4);
  assert.deepEqual(chosen.ai_facets,all.ai_facets);
