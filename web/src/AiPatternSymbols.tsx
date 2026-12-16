@@ -4,7 +4,7 @@ import {patternLabel} from './research-pattern-label';
 import StockChart from './StockChart';
 import './research-center.css';
 type Bar={day:string;open:number;high:number;low:number;close:number};
-type Row={code:string;day:string;name:string|null;market?:string;close:number;end_day?:string;end_close?:number;path?:Bar[]|null};
+type Row={code:string;day:string;name:string|null;display_name?:string|null;name_source?:string;name_asof_day?:string|null;market?:string;close:number;end_day?:string;end_close?:number;path?:Bar[]|null};
 type Result={rows:Row[];total:number;unknown:number|null;asof:string;snapshot?:string};
 const fmt=(v:number)=>v.toLocaleString('ko-KR')+'원';
 const pct=(v:number)=>(v>0?'+':'')+v.toFixed(2)+'%';
@@ -62,10 +62,10 @@ export default function AiPatternSymbols({selection,expected,api,latestDay,onSea
  {mode==='history'?<small>{selection.asof} 기준 실제 연구 표본 · 발견일 종가 → 종료 종가 · 체결 수익 아님</small>:<><small>확정 기술검색 신호 중 동일 조건 일치 · 기존 과거 표본과 별개</small><label>확정 검색일 <input type="date" value={day} max={latestDay||undefined} onChange={e=>setDay(e.target.value)}/></label><button type="button" disabled={!day||loading} onClick={()=>{setPage(1);setResult(null);setQueryDay(day);setRev(v=>v+1);}}>조회</button>{!queryDay&&<small>확정 검색 날짜를 선택하세요.</small>}</>}
  {loading&&<small>조회 중…</small>}{error&&<p role="status">{error}</p>}
  {result&&<><small>{result.asof} · 확인 {result.total}건{result.unknown?' · 세부조건 미확인 '+result.unknown+'건':''}</small>{!result.total&&<p>확인된 일치 종목이 없습니다. 미확인 자료는 제외됩니다.</p>}
- {result.rows.map(row=><article key={row.day+'/'+row.code} className="rc-profit-row"><div className="rc-heading"><strong>{row.name||'종목명 미확인'} ({row.code})</strong>{row.end_close&&<b className={row.end_close>row.close?'rc-up':row.end_close<row.close?'rc-down':''}>{pct(100*(row.end_close/row.close-1))}</b>}</div><small>발견일 {row.day} · 발견가 {fmt(row.close)}{row.end_close?' · 종료 '+row.end_day+' '+fmt(row.end_close):''}</small>
+ {result.rows.map(row=><article key={row.day+'/'+row.code} className="rc-profit-row"><div className="rc-heading"><strong>{(row.name_source==='UNKNOWN'?null:row.display_name||row.name)||'종목명 미확인'} ({row.code})</strong>{row.end_close&&<b className={row.end_close>row.close?'rc-up':row.end_close<row.close?'rc-down':''}>{pct(100*(row.end_close/row.close-1))}</b>}</div><small>발견일 {row.day} · 발견가 {fmt(row.close)}{row.end_close?' · 종료 '+row.end_day+' '+fmt(row.end_close):''}</small>{row.name_source==='SYMBOL_DIRECTORY'&&<small>종목 사전 명칭 · {row.name_asof_day} 기준 · 발견일 명칭 미확인</small>}
  {mode==='history'&&<OutcomePath row={row}/>}
  <button type="button" onClick={()=>setChart(chart?.day===row.day&&chart.code===row.code?null:row)}>{chart?.day===row.day&&chart.code===row.code?'차트 닫기':'발견일 차트'}</button>
- {chart?.day===row.day&&chart.code===row.code&&<StockChart key={row.day+'/'+row.code} code={row.code} name={row.name||row.code} day={row.day} researchBackend="turso" discoveryClose={row.close}/>}</article>)}
+ {chart?.day===row.day&&chart.code===row.code&&<StockChart key={row.day+'/'+row.code} code={row.code} name={(row.name_source==='UNKNOWN'?null:row.display_name||row.name)||row.code} day={row.day} researchBackend="turso" discoveryClose={row.close}/>}</article>)}
  <div className="rc-filter"><button type="button" disabled={page===1||loading} onClick={()=>setPage(v=>v-1)}>이전</button><small>{page} / {Math.max(1,Math.ceil(result.total/20))}</small><button type="button" disabled={page*20>=result.total||loading} onClick={()=>setPage(v=>v+1)}>다음</button></div></>}
  </div>}
  </div>;

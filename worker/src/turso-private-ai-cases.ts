@@ -1,6 +1,7 @@
 import {createClient} from '@libsql/client/web';
 import {selectedCase,publishedCase} from '../../web/src/ai-case-selection.ts';
 import {verifyCaseGroup,hashOK} from './private-ai-case-contract.mjs';
+import {privateCaseDisplayNames} from './private-case-display-names.ts';
 type Env={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type DB=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
 type Factory=(opts:{url:string;authToken:string;intMode:'string'})=>DB;
@@ -28,6 +29,7 @@ export async function privateAiCases(env:Env,q:URLSearchParams,factory:Factory=c
   if(expected.rec&&Object.entries(expected.rec).some(([k,value])=>v[k]!==value))throw Error('AI_CASE_RECOMMENDATION_PARITY');
   const page=Number(p),size=20,total=g.rows.length;
   if(page>Math.ceil(total/size))throw new InvalidAiCaseQuery();
-  return {status:'READY',selection:sel,snapshot:hash,source_sha256:String(r.source_sha256),snapshot_sha256:String(r.snapshot_sha256),window_start:b.window_start,total,page,page_size:size,rows:g.rows.slice((page-1)*size,page*size)};
+  const rows=await privateCaseDisplayNames(db,g.rows.slice((page-1)*size,page*size));
+  return {status:'READY',selection:sel,snapshot:hash,source_sha256:String(r.source_sha256),snapshot_sha256:String(r.snapshot_sha256),window_start:b.window_start,total,page,page_size:size,rows};
  }finally{db.close();}
 }
