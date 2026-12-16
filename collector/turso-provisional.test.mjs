@@ -390,7 +390,7 @@ for (const rosterSize of [10, 20, 50]) {
           if(sql.includes('LEFT JOIN blue_kis_provisional_daily_v1')){
             const pivot=query.args[3],width=query.args[4];
             return {rows:[...market].sort((a,b)=>(receipts.get(a.code)||'').localeCompare(receipts.get(b.code)||'')||
-              Number(a.code<pivot)-Number(b.code<pivot)||a.code.localeCompare(b.code)).slice(0,width)};
+              Number(a.code<pivot)-Number(b.code<pivot)||a.code.localeCompare(b.code)).slice(0,width).map(r=>({...r,universe_count:market.length}))};
           }
           if(sql.includes('SELECT code,name,close')){
             if(sql.includes('OFFSET'))return {rows:market.slice(query.args[2],query.args[2]+query.args[1])};
@@ -436,8 +436,15 @@ test('whole-market sweep recovers skipped pages and prioritizes missing current-
   const execute=db.execute.bind(db);
   db.execute=async q=>{
     const sql=typeof q==='string'?q:q.sql;
-    if(sql.includes('sqlite_master')||sql.includes('LEFT JOIN blue_kis_provisional_daily_v1')||sql.includes('SELECT code,name,close'))
-      return {rows:sqlite.prepare(sql).all(...(q.args||[]))};
+    if(sql.includes('sqlite_master')||sql.includes('LEFT JOIN blue_kis_provisional_daily_v1')||sql.includes('SELECT code,name,close')){
+      state.queries.push({sql,args:q.args||[]});
+      const rows=sqlite.prepare(sql).all(...(q.args||[]));
+      if(sql.includes('LEFT JOIN blue_kis_provisional_daily_v1')){
+        const legacy=sqlite.prepare(sql.replace(',COUNT(*) OVER () AS universe_count','')).all(...q.args).map(r=>({...r}));
+        assert.deepEqual(rows.map(({universe_count,...r})=>({...r})),legacy);
+      }
+      return {rows};
+    }
     return execute(q);
   };
   const calls=[];
@@ -454,6 +461,16 @@ test('whole-market sweep recovers skipped pages and prioritizes missing current-
   }));
   assert.equal(after.saved,10);assert.equal(after.sweep_mode,'MISSING_THEN_OLDEST');
   assert.equal(calls[0],String(1761).padStart(6,'0'));
+  assert.equal(state.batches.length,2);
+  // No separate reference-day COUNT when the full sweep already verifies it.
+  assert.ok(!state.queries.some(q=>q.sql.includes('SELECT COUNT(*) AS n')&&q.args[0]==='2026-11-18'));
+  // Independently remove an EOD row: the actual SQLite window count, not the
+  // mock audit, must refuse any provider call on a partial universe.
+  sqlite.exec("DELETE FROM blue_eod_daily_v1 WHERE trade_day='2026-11-18' AND code='002601'");
+  const broken=await collectTursoProvisional(env({TURSO_PROVISIONAL_QUOTES_ENABLED:'true'}),NOW,deps(db,{
+    quote:async()=>{throw Error('KIS_MUST_NOT_BE_CALLED');}
+  }));
+  assert.equal(broken.status,'INCOMPLETE_EOD_REFERENCE');
   assert.equal(state.batches.length,2);
  }finally{sqlite.close();}
 });
@@ -493,7 +510,7 @@ test('FULL existing provisional table skips redundant schema call and retains qu
   db.execute=async q=>{
     const sql=typeof q==='string'?q:q.sql;
     if(sql.includes('sqlite_master'))return {rows:[{name:'blue_kis_provisional_daily_v1'}]};
-    if(sql.includes('LEFT JOIN blue_kis_provisional_daily_v1'))return {rows:[{code:'005930',name:'fixture',close:66000}]};
+    if(sql.includes('LEFT JOIN blue_kis_provisional_daily_v1'))return {rows:[{code:'005930',name:'fixture',close:66000,universe_count:2601}]};
     if(sql.includes('CREATE TABLE IF NOT EXISTS blue_kis_provisional_daily_v1'))throw Error('REDUNDANT_SCHEMA_REQUEST');
     return execute(q);
   };
