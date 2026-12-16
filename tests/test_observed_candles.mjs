@@ -217,3 +217,24 @@ test('G151 shifted B20/B30 and 9/26/52 cloud use exact historical windows; later
  const plot=observedCandleWindow(g151Day,g151Base,g151Today,[],g151Path(9),undefined,undefined,[],g151Context);
  const full=contextComparison(g151Context,plot.candles);assert.equal(full.length,30);assert.ok(full.every(b=>b.upper!==null&&b.b20!==null&&b.b30!==null));
 });
+
+import {historicalMiniData} from '../web/src/historical-mini-chart.ts';
+test('historical shared mini chart preserves full 20-session outcome without live marker or future data',()=>{
+ const all=Array.from({length:130},(_,i)=>({day:new Date(Date.UTC(2026,6,1+i)).toISOString().slice(0,10),open:1000+i,high:1002+i,low:998+i,close:1000+i}));
+ const start=105,h=20,period=all.slice(start,start+h+1),row={code:'000001',day:period[0].day,close:period[0].close,end_day:period.at(-1).day,end_close:period.at(-1).close,path:period};
+ const mini=x=>({t:x.day,o:x.open,h:x.high,l:x.low,c:x.close});
+ const ctx={basis:'AUDITED_CONTEXT_V1',day:row.day,days:all.slice(0,start+1).map(x=>x.day),bars:all.slice(0,start+1).map(mini)};
+ const data=historicalMiniData(row,h,ctx);
+ assert.ok(data?.chart_context_v1);assert.equal(data.latest_price,null);
+ const plot=observedCandleWindow(row.day,row.close,row.end_day,undefined,data.mini_path,{...data,latest_day:row.end_day,latest_price:row.end_close,latest_source:'KRX_VERIFIED_EOD_CLOSE'},undefined,[],data.chart_context_v1,true);
+ assert.equal(plot.before,9);assert.equal(plot.after,20);assert.equal(plot.candles.length,30);assert.equal(plot.lastDay,row.end_day);assert.equal(plot.marker,null);assert.ok(plot.candles.every(x=>x.x<=plot.viewWidth));
+ const short=observedCandleWindow(row.day,row.close,row.end_day,undefined,data.mini_path,undefined,undefined,[],null,true);
+ assert.equal(short.after,20);assert.equal(short.candles.length,21);assert.ok(short.candles.at(-1).x<short.viewWidth);
+ assert.equal(historicalMiniData({...row,end_close:row.end_close+1},h),null);
+ assert.equal(historicalMiniData({...row,path:null},h),null);
+ assert.equal(historicalMiniData(row,5),null);
+ const wrong={...ctx,bars:ctx.bars.map((b,i)=>i===start?{...b,o:b.o+1}:b)};
+ assert.equal(historicalMiniData(row,h,wrong).chart_context_v1,null);
+ const future={...ctx,days:[...ctx.days,all[start+1].day],bars:[...ctx.bars,mini(all[start+1])]};
+ assert.equal(historicalMiniData(row,h,future).chart_context_v1,null);
+});

@@ -2,6 +2,9 @@ import {useEffect,useState} from 'react';
 import {caseParams,matchesSelectedCase,type AiCaseSelection} from './ai-case-selection';
 import {patternLabel} from './research-pattern-label';
 import StockChart from './StockChart';
+import ObservedPriceMiniChart from './ObservedPriceMiniChart';
+import {historicalMiniData} from './historical-mini-chart';
+import './r1593-price-compare.css';
 import './research-center.css';
 type Bar={day:string;open:number;high:number;low:number;close:number};
 type Row={code:string;day:string;name:string|null;display_name?:string|null;name_source?:string;name_asof_day?:string|null;market?:string;close:number;end_day?:string;end_close?:number;path?:Bar[]|null};
@@ -11,14 +14,29 @@ const pct=(v:number)=>(v>0?'+':'')+v.toFixed(2)+'%';
 const price=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 const dayOK=(v:unknown):v is string=>typeof v==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(v);
 const codeOK=(v:unknown):v is string=>typeof v==='string'&&/^[0-9A-Z]{6}$/.test(v);
-function OutcomePath({row}:{row:Row}){
- const bars=row.path;
- if(!bars?.length)return <small>기간 중 연속 가격 경로 미확인 · 종료 종가만 확인</small>;
- const min=Math.min(...bars.map(b=>b.low)),max=Math.max(...bars.map(b=>b.high)),span=Math.max(1,max-min),x=(i:number)=>16+i*288/Math.max(1,bars.length-1),y=(p:number)=>100-85*(p-min)/span;
- return <><svg viewBox="0 0 320 120" width="100%" role="img" aria-label="발견일부터 종료일까지 감사 일봉 가격 경로">
- <path d={'M'+bars.map((b,i)=>x(i)+' '+y(b.close)).join(' L')} fill="none" stroke="#77869d" strokeWidth="1.5"/>
- {bars.map((b,i)=>{const color=b.close>=b.open?'#e34055':'#2671e8';return <g key={b.day}><line x1={x(i)} x2={x(i)} y1={y(b.high)} y2={y(b.low)} stroke={color}/><rect x={x(i)-Math.min(5,100/bars.length)} y={Math.min(y(b.open),y(b.close))} width={Math.min(10,200/bars.length)} height={Math.max(1,Math.abs(y(b.open)-y(b.close)))} fill={color}/></g>})}
- <text x="16" y="115" fontSize="10" fill="currentColor">발견일</text><text x="304" y="115" textAnchor="end" fontSize="10" fill="currentColor">종료일</text></svg>
+function OutcomePath({row,horizon,api}:{row:Row;horizon:number;api:string}){
+ const [context,setContext]=useState<unknown>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[loaded,setLoaded]=useState(false),[request,setRequest]=useState(0);
+ useEffect(()=>{
+  if(!request)return;
+  const ctrl=new AbortController(),timer=window.setTimeout(()=>ctrl.abort(),15000);
+  let active=true;setLoading(true);setError('');
+  const q=new URLSearchParams({items:row.code+':'+row.day});
+  fetch(api.replace(/\/+$/,'')+'/api/eod/chart-context?'+q,{credentials:'include',cache:'no-store',signal:ctrl.signal})
+   .then(async r=>{if(!r.ok)throw Error('발견 전 일봉 조회 실패');return r.json();})
+   .then(d=>{if(!active)return;const item=d.items?.[0];
+    if(d.storage!=='TURSO'||d.status!=='OK'||!Array.isArray(d.items)||d.items.length!==1||item?.code!==row.code||item?.day!==row.day)throw Error('발견일 차트 자료 불일치');
+    if(!historicalMiniData(row,horizon,item.chart_context_v1)?.chart_context_v1)throw Error('일치하는 발견 전 일봉 자료 미확보');
+    setContext(item.chart_context_v1);setLoaded(true);
+   }).catch(e=>{if(active)setError(ctrl.signal.aborted?'발견 전 자료 조회 시간 초과':e.message);})
+   .finally(()=>{window.clearTimeout(timer);if(active)setLoading(false);});
+  return()=>{active=false;ctrl.abort();window.clearTimeout(timer);};
+ },[request,api,row,horizon]);
+ const data=historicalMiniData(row,horizon,context),bars=row.path;
+ if(!data||!bars?.length||!row.end_day)return <small>기간 중 연속 가격 경로 미확인 · 종료 종가만 확인</small>;
+ return <>
+ <ObservedPriceMiniChart historical data={data} baseline={row.close} today={row.end_day} day={row.day}/>
+ {!loaded&&<button type="button" disabled={loading} onClick={()=>setRequest(v=>v+1)}>{loading?'발견 전 일봉 조회 중…':'발견 전 일봉·비교선 확장'}</button>}
+ {error&&<small role="status">{error} · 저장된 연구 기간 차트는 유지됩니다.</small>}
  <small>다음 시가 {fmt(bars[1].open)} · 이후 최고 {fmt(Math.max(...bars.slice(1).map(b=>b.high)))} · 최저 {fmt(Math.min(...bars.slice(1).map(b=>b.low)))}</small>
  <details><summary>일별 OHLC 확인</summary>{bars.map(b=><small key={b.day}>{b.day} · 시 {fmt(b.open)} / 고 {fmt(b.high)} / 저 {fmt(b.low)} / 종 {fmt(b.close)}</small>)}</details></>;
 }
@@ -63,7 +81,7 @@ export default function AiPatternSymbols({selection,expected,api,latestDay,onSea
  {loading&&<small>조회 중…</small>}{error&&<p role="status">{error}</p>}
  {result&&<><small>{result.asof} · 확인 {result.total}건{result.unknown?' · 세부조건 미확인 '+result.unknown+'건':''}</small>{!result.total&&<p>확인된 일치 종목이 없습니다. 미확인 자료는 제외됩니다.</p>}
  {result.rows.map(row=><article key={row.day+'/'+row.code} className="rc-profit-row"><div className="rc-heading"><strong>{(row.name_source==='UNKNOWN'?null:row.display_name||row.name)||'종목명 미확인'} ({row.code})</strong>{row.end_close&&<b className={row.end_close>row.close?'rc-up':row.end_close<row.close?'rc-down':''}>{pct(100*(row.end_close/row.close-1))}</b>}</div><small>발견일 {row.day} · 발견가 {fmt(row.close)}{row.end_close?' · 종료 '+row.end_day+' '+fmt(row.end_close):''}</small>{row.name_source==='SYMBOL_DIRECTORY'&&<small>종목 사전 명칭 · {row.name_asof_day} 기준 · 발견일 명칭 미확인</small>}
- {mode==='history'&&<OutcomePath row={row}/>}
+ {mode==='history'&&<OutcomePath key={row.code+':'+row.day+':'+row.end_day} row={row} horizon={selection.horizon} api={api}/>}
  <button type="button" onClick={()=>setChart(chart?.day===row.day&&chart.code===row.code?null:row)}>{chart?.day===row.day&&chart.code===row.code?'차트 닫기':'발견일 차트'}</button>
  {chart?.day===row.day&&chart.code===row.code&&<StockChart key={row.day+'/'+row.code} code={row.code} name={(row.name_source==='UNKNOWN'?null:row.display_name||row.name)||row.code} day={row.day} researchBackend="turso" discoveryClose={row.close}/>}</article>)}
  <div className="rc-filter"><button type="button" disabled={page===1||loading} onClick={()=>setPage(v=>v-1)}>이전</button><small>{page} / {Math.max(1,Math.ceil(result.total/20))}</small><button type="button" disabled={page*20>=result.total||loading} onClick={()=>setPage(v=>v+1)}>다음</button></div></>}
