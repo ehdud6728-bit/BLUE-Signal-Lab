@@ -122,8 +122,15 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       return {status:'INVALID_EOD_AUDIT'};
     const age=ageDays(kst.date,day);
     if(age<1||age>MAX_REFERENCE_AGE_DAYS)return {status:'STALE_EOD_REFERENCE',asof:day};
-    const count=await client.execute({sql:'SELECT COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day=?',args:[day]});
-    if(Number(count.rows?.[0]?.n)!==expected)return {status:'INCOMPLETE_EOD_REFERENCE',asof:day};
+    // FULL mode already visits the entire reference universe when ranking
+    // missing/old receipts. Reuse that same statement's window count rather
+    // than scan the reference day once more. PILOT and table bootstrap keep
+    // the independent count. No provider request precedes this validation.
+    const referenceComplete=async()=>{
+      const count=await client.execute({sql:'SELECT COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day=?',args:[day]});
+      return Number(count.rows?.[0]?.n)===expected;
+    };
+    if(mode!=='FULL'&&!(await referenceComplete()))return {status:'INCOMPLETE_EOD_REFERENCE',asof:day};
     stage='PACING_READ';
     let batchCap=PILOT_PAGE;
     if(mode==='FULL'){
@@ -163,7 +170,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       const table=await client.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blue_kis_provisional_daily_v1'");
       provisionalTableExists=table.rows.length>0;
       if(provisionalTableExists){
-        const next=await client.execute({sql:`SELECT e.code,e.name,e.close
+        const next=await client.execute({sql:`SELECT e.code,e.name,e.close,COUNT(*) OVER () AS universe_count
           FROM blue_eod_daily_v1 e LEFT JOIN blue_kis_provisional_daily_v1 p
           ON p.trade_day=? AND p.code=e.code AND p.reference_day=e.trade_day AND p.market='J' AND p.source=?
           WHERE e.trade_day=?
@@ -172,12 +179,17 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
           args:[kst.date,source,day,pivot,pageWidth]});
         marketRows=next.rows||[];
         if(!marketRows.length||marketRows.length>pageWidth)throw Error('INVALID_PROVISIONAL_SWEEP');
+        if(marketRows.some(r=>Number(r.universe_count)!==expected))
+          return {status:'INCOMPLETE_EOD_REFERENCE',asof:day};
         sweepMode='MISSING_THEN_OLDEST';
       }else{
+        if(!(await referenceComplete()))return {status:'INCOMPLETE_EOD_REFERENCE',asof:day};
         const offset=Math.floor(minute/pages)%marketRows.length;
         marketRows=marketRows.slice(offset).concat(marketRows.slice(0,offset));
       }
     }
+    if(mode==='FULL'&&!marketRows.length&&!(await referenceComplete()))
+      return {status:'INCOMPLETE_EOD_REFERENCE',asof:day};
     stage='OPTIONAL_PRIORITY';
     // Every fifth minute, refresh a few recently audited pattern candidates
     // before the rotating market sweep. Never use unaudited/D1 candidates.
