@@ -14,6 +14,10 @@ on:
         description: 'Optional frozen Dec 10 cohort audit; use 120 or 250 sessions (no short-window publish)'
         type: boolean
         default: false
+      env20_downside:
+        description: 'Optional frozen Dec 16 ENV20 118-case index/downside audit (120 or 250 sessions; no publication)'
+        type: boolean
+        default: false
       private_ai_cases_mode:
         description: 'off: unchanged / inspect: exact published case validation / apply: private case storage (120 or 250 sessions)'
         type: choice
@@ -125,6 +129,11 @@ jobs:
         run: python3 research/test_pattern_performance_discovery.py
       - name: Automatic feature discovery synthetic tests
         run: python3 research/pattern_performance_feature_discovery_v1.py --test
+      - name: Frozen ENV20 index downside synthetic test
+        run: python3 research/pattern_performance_env20_amount20_downside.py --test
+      - name: Guard frozen ENV20 downside against publication and unrelated private capture
+        if: github.event_name == 'workflow_dispatch' && inputs.env20_downside == true && (inputs.sessions == '60' || inputs.private_ai_cases_mode != 'off' || inputs.private_charts_mode != 'off' || inputs.exact_short_execution == true)
+        run: exit 1
       - name: High-return profiles test
         run: python3 research/test_pattern_performance_high_returns.py
       - name: Profitability and tail-risk metrics test
@@ -199,8 +208,29 @@ jobs:
           name: BLUE_AUTOMATIC_FEATURE_DISCOVERY
           path: output/pattern/automatic-feature-discovery.json
           if-no-files-found: warn
+      - name: Exact frozen ENV20 downside and index context (manual only, reuse source)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside == true && inputs.sessions != '60' && steps.study_source.outputs.ready == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          PYTHONPATH: scripts
+        run: |
+          set -euo pipefail
+          python3 -m pip install 'pykrx==1.2.9'
+          python3 research/pattern_performance_env20_amount20_downside.py --source output/pattern/source.json --snapshot research/adaptive-history/2026-12-16.json --output output/pattern/env20-amount20-downside.json
+      - name: Preserve frozen ENV20 downside aggregate
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside == true && inputs.sessions != '60' && steps.study_source.outputs.ready == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_ENV20_AMOUNT20_DOWNSIDE
+          path: output/pattern/env20-amount20-downside.json
+          if-no-files-found: warn
       - name: Independent full-market technical signal research (manual)
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside != true }}
         continue-on-error: true
         timeout-minutes: 18
         env:
@@ -259,7 +289,7 @@ jobs:
           python3 research/pattern_performance_short_cases.py --source output/pattern/source.json --snapshot output/pattern/archive/latest.json --accepted-snapshot research/adaptive-history/latest.json --out "$private_dir/cases.json"
           node tools/turso/private-ai-short-cases.mjs apply "$private_dir/cases.json"
       - name: All same-run basic and recommended pattern evolution (manual only)
-        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside != true
         env:
           PRIVATE_CHARTS_MODE: ${{ inputs.private_charts_mode || 'off' }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
