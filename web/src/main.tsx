@@ -1,4 +1,4 @@
-import {dojiWickState,isDojiWickPreset} from './doji-wick-observation';
+import {dojiWickState,isDojiWickPreset,dojiWickPresetMatch} from './doji-wick-observation';
 import {w03MetricsValid} from './w03-source';
 import {readSearchWithRecovery,searchFailureCode,describeSearchGatewayError,readTursoDatesWithRecovery,describeTursoDateFailure} from './search-read-recovery';
 import LineRoleSummary from './LineRoleSummary';
@@ -1073,10 +1073,12 @@ function App(){
     const labels=weeklyEligible(r)?patternCornerLabels(r.day,r.signals,researchFeatures(r)):[];
     const wick=dojiWickState(r.signals,researchFeatures(r));
     const warning=wick==='GE90'?'극단 아래꼬리 ≥90% 주의':null;
-    if(!labels.length&&!warning)return null;
+    const styleLabel=wick==='LT70'?(dojiWickPresetMatch('ENV20_DOJI_LT50',r.signals,researchFeatures(r))?'도지 보수형 <50%':'도지 균형형 50~70% 미만'):wick==='70_90'?'도지 일반형 70~90% 미만':null;
+    if(!labels.length&&!warning&&!styleLabel)return null;
     const scope=r.provisional?'KIS 잠정 조건 일치':r.day<=RECENT_ASOF?'현재 연구 조건의 과거 일치':'기존 연구 조건 일치';
-    return <div className="blue-pattern-corner" role="note" aria-label={[...labels.map(x=>x.text),warning].filter(Boolean).join(' · ')+' · '+scope} title={(labels.length?RECENT_ASOF+' 연구 · D+3 종가 관측 · '+scope:'')+(warning?' · 2026-12-16 탐색 연구 위험 관찰 · '+(r.provisional?'KIS 잠정':'확정')+' · 제외 자동 적용 아님':'')}>
+    return <div className="blue-pattern-corner" role="note" aria-label={[...labels.map(x=>x.text),warning,styleLabel].filter(Boolean).join(' · ')+' · '+scope} title={(labels.length?RECENT_ASOF+' 연구 · D+3 종가 관측 · '+scope:'')+(warning?' · 2026-12-16 탐색 연구 위험 관찰 · '+(r.provisional?'KIS 잠정':'확정')+' · 제외 자동 적용 아님':'')}>
       {labels.map(x=><span className={'blue-pattern-corner-'+x.key} key={x.key}>{x.text}</span>)}
+      {styleLabel&&<span>{styleLabel}{r.provisional?' · 잠정':''}</span>}
       {warning&&<span style={{color:'#3979bd'}}>{warning}{r.provisional?' · 잠정':''}</span>}
     </div>;
   };
@@ -1274,7 +1276,7 @@ function App(){
                 </section>
                 <section className="blue-pc-stock-price r1593-price-cell" aria-label="가격 정보">
                   <strong>{money(r.close_price)}원</strong><small> · {r.provisional?'KIS 관측가':'검색일 종가'}</small>
-                {r.provisional?<div className="r1599-mobile-meta">{observedKst(r.observed_at_utc)} 수신 · 미확정</div>:<PriceCompareMini data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} cloudSeed={r.extras?.observed_cloud_seed_v1} emaSeed={r.extras?.observed_ema224_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
+                {r.provisional?<PriceCompareMini compact provisional observedAt={r.observed_at_utc} baseline={r.close_price} day={r.day} provisionalContext={r.extras?.provisional_mini_context_v1}/>:<PriceCompareMini data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} cloudSeed={r.extras?.observed_cloud_seed_v1} emaSeed={r.extras?.observed_ema224_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                   onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                   requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
                   requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
@@ -1313,7 +1315,7 @@ function App(){
                 aria-label={`${displayName(r)} 상세 분석 보기`}>
               {patternCorner(r)}
               <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span>{r.unionNameAsOf&&<small>이름 기준 {r.unionNameAsOf}</small>}<StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot} compact/>{storageMode==='turso'&&<RotationSearchCard day={r.day} code={r.code} close={r.close_price} extras={r.extras} meta={rotationMeta} provisional={r.provisional} compact/>}</div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'발견일 종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
-              {r.provisional?<div className="r1599-mobile-meta">{observedKst(r.observed_at_utc)} 수신 · 미확정</div>:<PriceCompareMini compact data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} cloudSeed={r.extras?.observed_cloud_seed_v1} emaSeed={r.extras?.observed_ema224_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
+              {r.provisional?<PriceCompareMini compact provisional observedAt={r.observed_at_utc} baseline={r.close_price} day={r.day} provisionalContext={r.extras?.provisional_mini_context_v1}/>:<PriceCompareMini compact data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} cloudSeed={r.extras?.observed_cloud_seed_v1} emaSeed={r.extras?.observed_ema224_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                 requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
                 requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
@@ -1718,7 +1720,7 @@ function App(){
       <section className="detail-sheet" role="dialog" aria-modal="true" aria-label={`${displayName(selected)} 상세 분석`}>
         <div className="detail-handle" aria-hidden="true"/><div className="detail-toolbar"><button onClick={closeDetail} className="detail-back"><ArrowLeft size={19}/> 뒤로</button><span className="detail-eod">{selected.provisional?'KIS 잠정 · 연구용':'일봉 · 연구용'}</span><button onClick={closeDetail} className="detail-x" aria-label="상세 닫기"><X size={21}/></button></div>
         <div className="detail-head"><div><small>{selected.code} · {selected.day}</small><h2>{displayName(selected)}</h2></div><div className="detail-close"><span>{selected.provisional?'KIS 관측가':'종가'}</span><strong>{money(selected.close_price)} <small>원</small></strong></div></div>
-        {selected.provisional?<p className="r1599-mobile-meta">{observedKst(selected.observed_at_utc)} 수신 · 미확정 일봉</p>:<PriceCompareMini compact data={r1593Prices[comparisonKey(selected)]} baseline={selected.close_price} day={selected.day} prior={selected.extras?.observed_discovery_candles_v1} lineSeed={selected.extras?.observed_line_seed_v1} cloudSeed={selected.extras?.observed_cloud_seed_v1} emaSeed={selected.extras?.observed_ema224_seed_v1} g80={selected.extras?.g80_overlay_v1} g80Status={selected.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(selected)]}
+        {selected.provisional?<PriceCompareMini compact provisional observedAt={selected.observed_at_utc} baseline={selected.close_price} day={selected.day} provisionalContext={selected.extras?.provisional_mini_context_v1}/>:<PriceCompareMini compact data={r1593Prices[comparisonKey(selected)]} baseline={selected.close_price} day={selected.day} prior={selected.extras?.observed_discovery_candles_v1} lineSeed={selected.extras?.observed_line_seed_v1} cloudSeed={selected.extras?.observed_cloud_seed_v1} emaSeed={selected.extras?.observed_ema224_seed_v1} g80={selected.extras?.g80_overlay_v1} g80Status={selected.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(selected)]}
           onRequest={()=>{void requestMissingQuote(selected);}} requesting={r1595Requesting===comparisonKey(selected)}
           requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
           requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}

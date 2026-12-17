@@ -45,7 +45,7 @@ export function validRepeatMiniPath(raw:unknown,discovery:string,baseline:number
   p.hits.find(h=>h.day===discovery)?.price!==baseline)return null;
  return p;
 }
-export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown,latest?:LatestObservation,repeat?:unknown,linePrices:readonly {day:string;price:number}[]=[],context?:unknown,historical=false){
+export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown,latest?:LatestObservation,repeat?:unknown,linePrices:readonly {day:string;price:number}[]=[],context?:unknown,historical=false,provisionalDiscovery=false){
  if(!day(discovery)||!day(today)||discovery>today||!positive(baseline))return null;
  let archived=archivedDiscoveryCandles(prior,discovery,baseline);
  let anchor=archived.at(-1);
@@ -68,12 +68,12 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
   }
  }
  const repeated=historical?null:validRepeatMiniPath(repeat,discovery,baseline,today);
- if(!anchor&&!repeated&&!validatedContext(context,discovery,baseline))return null;
+ if(!anchor&&!repeated&&!validatedContext(context,discovery,baseline,provisionalDiscovery))return null;
  // Aim for ten session slots early; retain three prior bars when available.
  // Missing later sessions stay blank and must not push candles outside the viewBox.
  const priorCount=Math.max(3,9-afterSlots);
  const before=archived.slice(0,-1).slice(-priorCount);
- const ctx=validatedContext(context,discovery,baseline);
+ const ctx=validatedContext(context,discovery,baseline,provisionalDiscovery);
  if(ctx&&!anchor)anchor=ctx.bars.at(-1);
  const limitAfter=Math.min(afterSlots,historical?20:MINI_AFTER);
  const ext=ctx&&anchor&&!anchorConflict?contextBefore(ctx,archived,anchor,limitAfter):null;
@@ -85,7 +85,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  const leftSlots=ext?ext.leftSlots:useRepeat?currentIndex:before.length;
  if(ext)afterSlots=limitAfter;else if(useRepeat)afterSlots=repeated!.days.length-currentIndex-1;
  // Recent price is a separate observation, never a fabricated audit-session candle.
- const q=historical?undefined:latest,source=typeof q?.latest_source==='string'?q.latest_source:'';
+ const q=historical||provisionalDiscovery?undefined:latest,source=typeof q?.latest_source==='string'?q.latest_source:'';
  const quote=QUOTE_SOURCES.includes(source),eod=EOD_SOURCES.includes(source);
  const qday=q?.latest_day,price=q?.latest_price,at=q?.latest_at;
  const last=bars.at(-1)!.bar;

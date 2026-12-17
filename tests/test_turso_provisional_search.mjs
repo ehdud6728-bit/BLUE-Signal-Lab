@@ -446,3 +446,23 @@ test('Turso recovery reloads pattern dates and only replaces an automatically ch
  assert.ok(web.includes("autoD1Date.current=false;dateSelectionLocked.current=true;"));
  assert.ok(web.includes("if(!busy&&patternBackend==='d1'){void loadPatternDates();return;}"));
 });
+
+test('published provisional mini context keeps exact KIS anchor separate from EOD context',async()=>{
+ const {makeProvisionalMiniContext}=await import('../worker/src/provisional-mini-context.ts');
+ const {validatedContext,contextComparison}=await import('../web/src/mini-chart-context.ts');
+ const {observedCandleWindow}=await import('../web/src/observed-candles.ts');
+ const bars=Array.from({length:100},(_,i)=>({t:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),o:100,h:105,l:95,c:100}));
+ const day=bars.at(-1).t,reference=bars.at(-2).t,candle={open:100,high:105,low:95,close:100};
+ const raw={asof:day,data_frequency:'PROVISIONAL_DAILY',pattern_confirmed:false,bars};
+ const ctx=makeProvisionalMiniContext(raw,candle,day,reference,100);
+ assert.ok(ctx);assert.equal(validatedContext(ctx,day,100),null);assert.ok(validatedContext(ctx,day,100,true));
+ const plot=observedCandleWindow(day,100,day,undefined,undefined,undefined,undefined,[],ctx,false,true);
+ assert.equal(plot.candles.length,30);assert.equal(plot.after,0);assert.equal(plot.candles.at(-1).t,day);assert.ok(contextComparison(ctx,plot.candles).some(p=>p.upper!==null));
+ assert.equal(observedCandleWindow(day,100,day,undefined,undefined,undefined,undefined,[],ctx),null);
+ assert.equal(makeProvisionalMiniContext(raw,{...candle,high:106},day,reference,100),null);
+ assert.equal(makeProvisionalMiniContext({...raw,price_adjusted:true},candle,day,reference,100),null);
+ assert.equal(makeProvisionalMiniContext(raw,candle,day,'2026-01-01',100),null);
+ const short=makeProvisionalMiniContext({...raw,bars:bars.slice(-60)},candle,day,reference,100);
+ const small=observedCandleWindow(day,100,day,undefined,undefined,undefined,undefined,[],short,false,true);
+ assert.ok(contextComparison(short,small.candles).every(p=>p.upper===null));
+});
