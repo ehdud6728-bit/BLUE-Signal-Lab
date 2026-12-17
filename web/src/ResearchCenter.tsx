@@ -2,6 +2,7 @@ import {useMemo,useState} from 'react';
 import RhythmForwardResearch from './RhythmForwardResearch';
 import {ForwardMarketResearch,ForwardSymbolResearch} from './ForwardResearch';
 import PrivateResearchCases from './PrivateResearchCases';
+import DojiWickResearch from './DojiWickResearch';
 import {RECENT_ASOF,RECENT_ROWS,RECENT_SESSIONS,RECENT_RECOMMENDATIONS} from './recent-pattern-data';
 import {PROFITABILITY_DATA} from './research-profitability-data';
 import {patternLabel} from './research-pattern-label';
@@ -65,6 +66,7 @@ export default function ResearchCenter({onNavigate}:{onNavigate:(tab:ResearchTab
  <Periods value={h} onChange={setH}/>
  {best?<><strong className="rc-best">{patternLabel(best.pattern)}</strong><div className="rc-metrics"><div><span>상승 관측률</span><b className="rc-up">{pct(best.positive_return_probability_pct)}</b></div><div><span>중앙 수익률</span><b className={tone(best.median_return_pct)}>{signed(best.median_return_pct)}</b></div><div><span>표본</span><b>{best.sample_count}건</b></div></div><small>{best.distinct_signal_dates}개 신호일 · {best.distinct_stocks}종목 · 최악 종가 수익률 {signed(best.min_return_pct)}</small></>:<p>이 기간에 게시된 단기 추천 조건이 없습니다.</p>}
  <div className="rc-list">{unique.slice(1,3).map(r=><div key={r.pattern}><strong>{patternLabel(r.pattern)}</strong><b>{pct(r.positive_return_probability_pct)}</b><small>중앙 {signed(r.median_return_pct)} · {r.sample_count}건</small></div>)}</div>
+ <DojiWickResearch horizon={h}/>
  </section>
  <details className="rc-section rc-fold"><summary>기간별 성과 히트맵</summary><div className="rc-heading"><small>1·2·3·5·10·20일 비교</small><button type="button" className="rc-link" onClick={()=>onNavigate('ranking')}>상세 순위 ›</button></div>
  <div className="rc-toggle">{([['up','상승 관측률'],['median','중앙 수익률'],['mean','평균 수익률']] as const).map(([v,l])=><button key={v} type="button" aria-pressed={metric===v} onClick={()=>setMetric(v)}>{l}</button>)}</div>
