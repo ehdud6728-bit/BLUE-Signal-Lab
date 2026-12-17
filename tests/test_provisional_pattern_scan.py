@@ -1,10 +1,20 @@
 import unittest
 from test_turso_parallel_pattern_scan import TursoParallelPatternTests
-from provisional_pattern_scan import scan_provisional
+from provisional_pattern_scan import scan_provisional,retain_compact_chart_history
 from corporate_actions import adjust_verified_actions
 from market_scan_r08_diagnostics import scan_r08
 
 class ProvisionalTests(unittest.TestCase):
+    def test_compact_prefix_keeps_cloud_warmup(self):
+        from datetime import date,timedelta
+        bars=[dict(t=(date(2025,1,1)+timedelta(days=i)).isoformat(),o=100,h=105,l=95,c=100,extra="x"*600) for i in range(121)]
+        detail=dict(chart=dict(bars=bars.copy()),stats={})
+        retain_compact_chart_history(detail)
+        self.assertEqual(detail["chart"]["bars"],bars[-60:])
+        self.assertEqual(detail["chart"]["mini_ohlc_prefix_v1"],[{k:b[k] for k in ("t","o","h","l","c")} for b in bars[-106:-60]])
+        small=dict(chart=dict(bars=bars[-10:]),stats={})
+        retain_compact_chart_history(small)
+        self.assertNotIn("mini_ohlc_prefix_v1",small["chart"])
     def test_exact_engine_parity(self):
         raw=TursoParallelPatternTests().fixture()
         target=raw.Date.max()

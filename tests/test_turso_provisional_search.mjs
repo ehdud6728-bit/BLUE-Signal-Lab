@@ -465,4 +465,8 @@ test('published provisional mini context keeps exact KIS anchor separate from EO
  const short=makeProvisionalMiniContext({...raw,bars:bars.slice(-60)},candle,day,reference,100);
  const small=observedCandleWindow(day,100,day,undefined,undefined,undefined,undefined,[],short,false,true);
  assert.ok(contextComparison(short,small.candles).every(p=>p.upper===null));
+ const compact={...raw,bars:bars.slice(-60),mini_ohlc_prefix_v1:bars.slice(0,-60)};
+ const expanded=makeProvisionalMiniContext(compact,candle,day,reference,100);
+ assert.deepEqual(expanded,ctx);
+ assert.equal(makeProvisionalMiniContext({...compact,mini_ohlc_prefix_v1:[...compact.mini_ohlc_prefix_v1,compact.bars[0]]},candle,day,reference,100),null);
 });

@@ -1,0 +1,39 @@
+name: BLUE G80 Display Coverage (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      end_day:
+        description: Last confirmed EOD date (YYYY-MM-DD)
+        required: true
+        type: string
+      sessions:
+        description: Stored audited days
+        type: choice
+        options: ['28','60']
+        default: '28'
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: node --test tools/turso/g80-display-coverage.test.mjs
+      - name: Read only stored coverage
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          END_DAY: ${{ inputs.end_day }}
+          SESSIONS: ${{ inputs.sessions }}
+        run: node tools/turso/g80-display-coverage.mjs "$END_DAY" "$SESSIONS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_G80_DISPLAY_COVERAGE
+          path: output/g80-display/report.json
+          if-no-files-found: error
