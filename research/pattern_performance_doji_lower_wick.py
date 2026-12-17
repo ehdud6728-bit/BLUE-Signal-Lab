@@ -94,8 +94,18 @@ def summarize(events,days,idx,bars,aud,selected,h):
     return dict(signal_days=sorted(selected),mature_days=sorted(mature),audited_signal_days=len(selected&set(aud)),coverage=dict(counts),
       all=metrics(all_rows),bins={k:metrics(v) for k,v in groups.items()},contrasts=contrasts,continuous_path_contrasts=path_contrasts,subgroups=sub)
 
-def analyze(src):
-    days,idx,bars,signals,aud=audit_source(src); events=[]; non=0
+def exact_calendar(stored):
+    import exchange_calendars as xc
+    cal=xc.get_calendar("XKRX",start=stored[0][:4]+"-01-01",end=stored[-1][:4]+"-12-31")
+    days=[d.strftime("%Y-%m-%d") for d in cal.sessions_in_range(stored[0],stored[-1])]
+    return days,{"provider":"XKRX_EXCHANGE_CALENDARS","version":xc.__version__}
+def analyze(src,calendar=None,calendar_proof=None):
+    stored,_,bars,signals,aud=audit_source(src)
+    if calendar is None: calendar,calendar_proof=exact_calendar(stored)
+    days=list(calendar)
+    need(days==sorted(set(days)) and all(map(iso,days)) and days[0]==stored[0] and days[-1]==stored[-1] and set(stored)<=set(days),"CALENDAR_MISMATCH")
+    idx={d:i for i,d in enumerate(days)}
+    events=[]; non=0
     for d,c in signals:
         i=idx[d]; b=bars[d,c]; k=doji_bin(b)
         need((k is not None)==(candle(b)=="DOJI"),"DOJI_CLASSIFICATION_PARITY")
@@ -113,13 +123,14 @@ def analyze(src):
             depth="NO_PENETRATION" if l>=env else band(100*(env-l)/env,(1,3),("LT1","1_3","GE3"))
         events.append(dict(day=d,code=c,i=i,bar=b,bin=k,prior_down=cl<prev["close"] if prev and contiguous([prev,b]) else None,
             atr_ratio=ar,amount_ratio=amt,upper="LE20" if 5*upper<=h-l else "GT20",env_depth=depth,range_pct=band(F(100*(h-l),cl),(3,5),("LT3","3_5","GE5"))))
-    split=len(days)*2//3
+    # Preserve the original split rule on stored dates, but embargo using actual session offsets.
+    split_day=stored[len(stored)*2//3]; split=idx[split_day]
     windows={}
     for h in HORIZONS:
         # No training outcome reaches the holdout signal dates. Warmup only for auxiliary context.
         recent28=days[-28:]; matured5=days[-(h+5):-h]
         windows[str(h)]={name:summarize(events,days,idx,bars,aud,ds,h) for name,ds in (
-          ("all",days),("earlier",days[:split-h]),("later",days[split:]),("recent28",recent28),("recent5_mature",matured5))}
+          ("all",stored),("earlier",[d for d in stored if idx[d]+h<split]),("later",[d for d in stored if d>=split_day]),("recent28",recent28),("recent5_mature",matured5))}
     def criterion(w):
         a,b=(w["contrasts"][k] for k in ("LT70","GE70"))
         enough=all(x["n"]>=30 and x["dates"]>=5 and x["stocks"]>=10 for x in (a,b))
@@ -127,8 +138,8 @@ def analyze(src):
         delta=b["up_pct"]-a["up_pct"]
         return {"status":"NEGATIVE_DIRECTION" if delta<=-5 and b["median_pct"]<a["median_pct"] else "NO_PREDECLARED_NEGATIVE_DIRECTION","up_delta_pp":round(delta,4),"median_delta_pp":round(b["median_pct"]-a["median_pct"],4)}
     primary={k:criterion(windows["3"][k]) for k in ("earlier","later")}
-    return dict(schema="BLUE_ENV20_DOJI_WICK_V1",status="RESEARCH_ONLY",asof=days[-1],sessions=len(days),audit_days=len(aud),excluded_days=src.get("research_excluded_days",[]),unaudited_days=sorted(set(days)-set(aud)),base_signals=len(signals),doji_events=len(events),non_doji=non,split_day=days[split],primary=primary,windows=windows,
-      limits=["Same Turso KRX audit source; independent arithmetic not independent price source.","Stored-session calendar and corporate actions not independently verified; endpoint observations include paths missing or discontinuous; full-path and next-open separate.","Earlier/later chronological separation with horizon embargo, not prospective OOS; hypothesis derived from existing recent observations.","Overlapping stocks and dates are dependent; no inference of statistical significance or trade costs. No automatic exclusions."])
+    return dict(schema="BLUE_ENV20_DOJI_WICK_V2_EXACT_CALENDAR",status="RESEARCH_ONLY",asof=days[-1],sessions=len(stored),calendar_sessions=len(days),calendar_proof=calendar_proof,calendar_sha256=hashlib.sha256(json.dumps(days,separators=(",",":")).encode()).hexdigest(),missing_eod_dates=sorted(set(days)-set(stored)),audit_days=len(aud),excluded_days=src.get("research_excluded_days",[]),unaudited_days=sorted(set(stored)-set(aud)),base_signals=len(signals),doji_events=len(events),non_doji=non,split_day=split_day,primary=primary,windows=windows,
+      limits=["Same Turso KRX audit source; independent arithmetic not independent price source.","D+N uses XKRX library calendar, not stored-row offsets. Exchange official calendar and corporate actions not independently verified. Missing exact endpoints excluded; full-path and next-open separate.","Earlier/later chronological separation with horizon embargo, not prospective OOS; hypothesis derived from existing recent observations.","Overlapping stocks and dates are dependent; no inference of statistical significance or trade costs. No automatic exclusions."])
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--source",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--sessions",type=int,default=120);a=p.parse_args()
@@ -136,9 +147,10 @@ def main():
     need(len(src["eod_days"])==a.sessions,"REQUESTED_SESSIONS_MISMATCH")
     report=analyze(src);report["source_sha256"]=hashlib.sha256(raw).hexdigest()
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+"\n")
-    print("BLUE_DOJI_WICK_SUMMARY",json.dumps({k:report[k] for k in ("asof","sessions","audit_days","base_signals","doji_events","split_day","primary","source_sha256")}))
-    for h in (3,5):
-        for w in ("earlier","later","recent28","recent5_mature"):
+    print("BLUE_DOJI_WICK_SUMMARY",json.dumps({k:report[k] for k in ("asof","sessions","calendar_sessions","calendar_proof","calendar_sha256","audit_days","base_signals","doji_events","split_day","primary","source_sha256")}))
+    print("BLUE_DOJI_CALENDAR_GAPS",json.dumps(dict(missing_count=len(report["missing_eod_dates"]),missing_first=report["missing_eod_dates"][:5],missing_last=report["missing_eod_dates"][-5:],unaudited=report["unaudited_days"])))
+    for h in (1,3,5,10):
+        for w in ("all","earlier","later","recent28","recent5_mature"):
             r=report["windows"][str(h)][w]
             print("BLUE_DOJI_WICK",json.dumps(dict(h=h,window=w,coverage=r["coverage"],bins=r["bins"],contrasts=r["contrasts"])))
 if __name__=="__main__":main()
