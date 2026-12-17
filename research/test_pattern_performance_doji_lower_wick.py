@@ -1,6 +1,6 @@
 import unittest,copy
 from datetime import date,timedelta
-from pattern_performance_doji_lower_wick import analyze,doji_bin,BINS
+from pattern_performance_doji_lower_wick import analyze,doji_bin,BINS,reconcile_calendar
 def fixture():
     days=[(date(2026,7,1)+timedelta(days=i)).isoformat() for i in range(60)]
     bars=[];signals=[]
@@ -12,6 +12,16 @@ def fixture():
             if j in (25,35,45,58): signals.append(dict(day=d,code=c,names=["ENV20_LOWER_TOUCH"]))
     return dict(format="BLUE_TURSO_EXIT_SOURCE_V1",storage="TURSO",audits_readback_verified=True,asof_day=days[-1],eod_days=[dict(day=d,expected=5,actual=5) for d in days],research_audited_days=len(days),research_audited_dates=days,research_excluded_days=[],bars=bars,signals=signals)
 class Test(unittest.TestCase):
+    def test_frozen_krx_holiday_reconciliation(self):
+        stored=["2026-07-16","2026-07-20"]
+        corrected,proof=reconcile_calendar(stored,["2026-07-16","2026-07-17","2026-07-20"])
+        self.assertEqual(corrected,stored)
+        self.assertEqual(proof["library_removed"],["2026-07-17"])
+        corrected,proof=reconcile_calendar(["2026-07-15","2026-07-20"],["2026-07-15","2026-07-20"])
+        self.assertEqual(corrected,["2026-07-15","2026-07-16","2026-07-20"])
+        self.assertEqual(proof["library_added"],["2026-07-16"])
+        with self.assertRaisesRegex(ValueError,"STORED_DATE_CONFLICTS_WITH_CALENDAR"):
+            reconcile_calendar(["2026-07-16","2026-07-17","2026-07-20"],["2026-07-16","2026-07-17","2026-07-20"])
     def test_exact_edges(self):
         for w,expect in zip((0,30,50,70,90),BINS):
             self.assertEqual(doji_bin(dict(open=1000,close=1000,low=1000-w,high=1100-w)),expect)
