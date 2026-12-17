@@ -113,11 +113,34 @@ def summarize(events,days,idx,bars,aud,selected,h):
     return dict(signal_days=sorted(selected),mature_days=sorted(mature),audited_signal_days=len(selected&set(aud)),coverage=dict(counts),
       all=metrics(all_rows),bins={k:metrics(v) for k,v in groups.items()},contrasts=contrasts,continuous_path_contrasts=path_contrasts,extreme90=extreme,subgroups=sub)
 
+def reconcile_calendar(stored, library_days):
+    # Reuse the immutable archived KRX index calendar only within its proven range.
+    # Outside that range the library remains an unverified calendar reference.
+    import sys
+    root=str(Path(__file__).resolve().parents[1])
+    if root not in sys.path: sys.path.insert(0,root)
+    from scripts.turso_history_sessions import FROZEN_START, FROZEN_END, FROZEN_SESSION_LINES_SHA, frozen_sessions
+    ref_start,ref_end=FROZEN_START.isoformat(),FROZEN_END.isoformat()
+    first,last=stored[0],stored[-1]
+    archived={d for d in frozen_sessions() if first<=d<=last}
+    original=set(library_days)
+    need(len(original)==len(library_days) and all(first<=d<=last for d in original),"LIBRARY_CALENDAR_SCOPE")
+    in_scope={d for d in original if ref_start<=d<=ref_end}
+    outside=original-in_scope
+    corrected=sorted(archived|outside)
+    need(set(stored)<=set(corrected),"STORED_DATE_CONFLICTS_WITH_CALENDAR")
+    return corrected,dict(frozen_reference="ARCHIVED_KRX_INDEX_SESSIONS",
+        frozen_reference_start=ref_start,frozen_reference_end=ref_end,
+        frozen_reference_sha256=FROZEN_SESSION_LINES_SHA,
+        library_removed=sorted(in_scope-archived),library_added=sorted(archived-in_scope),
+        outside_reference_sessions=len(outside),outside_reference_independent_proof=False)
+
 def exact_calendar(stored):
     import exchange_calendars as xc
     cal=xc.get_calendar("XKRX",start=stored[0][:4]+"-01-01",end=stored[-1][:4]+"-12-31")
-    days=[d.strftime("%Y-%m-%d") for d in cal.sessions_in_range(stored[0],stored[-1])]
-    return days,{"provider":"XKRX_EXCHANGE_CALENDARS","version":xc.__version__}
+    library_days=[d.strftime("%Y-%m-%d") for d in cal.sessions_in_range(stored[0],stored[-1])]
+    days,proof=reconcile_calendar(stored,library_days)
+    return days,{"provider":"XKRX_EXCHANGE_CALENDARS","version":xc.__version__,**proof}
 def analyze(src,calendar=None,calendar_proof=None):
     stored,_,bars,signals,aud=audit_source(src)
     if calendar is None: calendar,calendar_proof=exact_calendar(stored)
