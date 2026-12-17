@@ -42,7 +42,8 @@ def features(b, history):
             a=b.get("amount")
             if all(type(v) is int and v>=0 for v in [*amounts,a]) and sum(amounts)>0:
                 f[f"amount_ratio_{n}"]=a*n/sum(amounts)
-            f[f"range_ratio_{n}"]=span/mean([v["high"]-v["low"] for v in p]) if any(v["high"]>v["low"] for v in p) else 0.0
+            average_range=mean(v["high"]-v["low"] for v in p)
+            if average_range>0: f[f"range_ratio_{n}"]=span/average_range
     p=prior(21)
     if p:
         tr=[max(v["high"]-v["low"],abs(v["high"]-a["close"]),abs(v["low"]-a["close"])) for a,v in zip(p,p[1:])]
@@ -120,6 +121,8 @@ def analyze(source,sessions=60,calendar=None,calendar_proof=None):
     need(days==sorted(set(days)) and days[0]==stored[0] and days[-1]==stored[-1] and set(stored)<=set(days),"CALENDAR_MISMATCH")
     idx={d:i for i,d in enumerate(days)}
     selected=days[-sessions:]; start=idx[selected[0]]; split=start+len(selected)*7//10
+    audit_set=set(aud)
+    need(len(selected)>=60,"WINDOW_TOO_SHORT")
     groups=defaultdict(list)
     for s in source["signals"]:
         d,c=s["day"],s["code"]; i=idx[d]
@@ -164,7 +167,9 @@ def analyze(source,sessions=60,calendar=None,calendar_proof=None):
                 hold=r.pop("hold_rows"); ho=contrast(hold,r["feature"],r["threshold"],r["operator"])
                 sufficient=enough(ho["group"]) and enough(ho["control"]) and ho["common_dates"]>=MIN_DAYS
                 r["holdout"]=ho
-                r["status"]="HOLDOUT_AGREES_EXPLORATORY" if direction(ho)==dr else "HOLDOUT_DISAGREES" if sufficient else "INSUFFICIENT_HOLDOUT"
+                missing_signal_days=[d for d in days[start:split-h]+days[split:len(days)-h] if d not in audit_set]
+                r["missing_mature_signal_days"]=missing_signal_days
+                r["status"]="INSUFFICIENT_HOLDOUT" if not sufficient else "COVERAGE_LIMITED" if missing_signal_days else "HOLDOUT_AGREES_EXPLORATORY" if direction(ho)==dr else "HOLDOUT_DISAGREES"
                 a,_,_=partition(hold,r["feature"],r["threshold"],r["operator"])
                 ordered=sorted(a,key=lambda v:(v[2][0],v[0],v[1]))
                 r["examples"]=[dict(day=v[0],code=v[1],return_pct=v[2][0],mfe_pct=v[2][2],mae_pct=v[2][3],feature_value=v[3][r["feature"]]) for v in ([ordered[0],ordered[-1]] if len(ordered)>1 else ordered)]
@@ -190,6 +195,30 @@ def self_test():
     # Exact calendar gap: prior features and outcome never bridge missing observations.
     assert "prior_day_return" not in features(b,[b,None])
     assert outcome(b,[b,None,b]) is None
+    # End-to-end synthetic source: 20 stocks, 60 exact dates, two DOJI subgroups.
+    from datetime import date,timedelta
+    days=[(date(2025,1,1)+timedelta(days=i)).isoformat() for i in range(60)]
+    src=dict(format="BLUE_TURSO_EXIT_SOURCE_V1",storage="TURSO",audits_readback_verified=True,
+             asof_day=days[-1],eod_days=[dict(day=d,expected=20,actual=20) for d in days],
+             research_audited_dates=days,research_audited_days=len(days),bars=[],signals=[])
+    for i,d in enumerate(days):
+        for j in range(20):
+            code=f"{j+1:06d}"; price=10000+(i*50 if j<10 else -i*50)
+            low,high=(price-10,price+90) if j<10 else (price-90,price+10)
+            src["bars"].append(dict(day=d,code=code,market="KOSPI",open=price,close=price,high=high,low=low,amount=100))
+            src["signals"].append(dict(day=d,code=code,names=["ENV20_LOWER_TOUCH"]))
+    report=analyze(src,60,days,{"provider":"SYNTHETIC_NOT_KRX"})
+    assert report["split_day"]==days[42]
+    found=[r for r in report["rows"] if r["horizon"]==3 and r["feature"]=="lower_wick_ratio"]
+    assert found and all(r["novelty"]=="KNOWN_DOJI_WICK_REFERENCE" for r in found)
+    assert any(r["status"]=="HOLDOUT_AGREES_EXPLORATORY" for r in found)
+    # Modifying only holdout prices must not alter training-selected thresholds.
+    frozen=[(r["pattern"],r["shape"],r["horizon"],r["feature"],r["threshold"],r["operator"],r["direction"],r["train"]) for r in report["rows"]]
+    for bar in src["bars"]:
+        if bar["day"]>=days[42]:
+            for k in ("open","high","low","close"): bar[k]+=100
+    changed=analyze(src,60,days,{"provider":"SYNTHETIC_NOT_KRX"})
+    assert frozen==[(r["pattern"],r["shape"],r["horizon"],r["feature"],r["threshold"],r["operator"],r["direction"],r["train"]) for r in changed["rows"]]
     print("BLUE_AUTOMATIC_FEATURE_DISCOVERY_SYNTHETIC_TEST_OK")
 
 if __name__=="__main__":
