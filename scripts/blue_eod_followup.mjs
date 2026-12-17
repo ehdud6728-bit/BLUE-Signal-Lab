@@ -52,7 +52,7 @@ async function main(){
  }
  need(mode==='validate','INVALID_FOLLOWUP_MODE');
  const r=validateReceipt(read('input/eod-followup/receipt.json'),parent);
- const kind=process.env.FOLLOWUP_KIND;need(['pattern','r10'].includes(kind),'INVALID_FOLLOWUP_KIND');
+ const kind=process.env.FOLLOWUP_KIND;need(['pattern','r10','rotation'].includes(kind),'INVALID_FOLLOWUP_KIND');
  if(kind==='pattern'){
   if(process.env.PUBLISH_ENABLED==='true'&&alreadyPublished(read('research/adaptive-history/latest.json'),r.day)){output({ready:false});console.log('EOD_PATTERN_ALREADY_PUBLISHED');return;}
   if(process.env.PUBLISH_ENABLED!=='true'){

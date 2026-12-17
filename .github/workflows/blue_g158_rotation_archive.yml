@@ -22,6 +22,8 @@ on:
       - 'collector/src/rotation-archive-industry*'
       - 'collector/src/market-trends*'
       - 'scripts/rotation_archive_krx_proof.py'
+      - 'scripts/blue_eod_followup.mjs'
+      - 'tests/test_blue_eod_followup.mjs'
       - 'scripts/test_rotation_archive_krx_proof.py'
       - 'collector/src/rotation-leaders*'
       - 'collector/src/rotation-outcomes*'
@@ -29,12 +31,24 @@ on:
       - '.github/workflows/blue_g158_rotation_archive.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: blue-market-trends-capture
   cancel-in-progress: false
 jobs:
+  auto_status:
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report opt-in status without DB access
+        env:
+          ARCHIVE_ENABLED: ${{ vars.BLUE_ROTATION_AUTO_ARCHIVE_ENABLED == 'true' }}
+          DAILY_SIGNALS_ENABLED: ${{ vars.BLUE_TURSO_RESEARCH_AUTO_ENABLED == 'true' }}
+          PARENT_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: echo "G158_AUTO_STATUS archive_enabled=$ARCHIVE_ENABLED daily_signals_enabled=$DAILY_SIGNALS_ENABLED parent_conclusion=$PARENT_CONCLUSION"
   archive:
-    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.BLUE_ROTATION_AUTO_ARCHIVE_ENABLED == 'true')
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && vars.BLUE_ROTATION_AUTO_ARCHIVE_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,16 +58,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Locate exact successful EOD receipt
+        id: parent_receipt
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/blue_eod_followup.mjs locate
+      - uses: actions/download-artifact@v4
+        if: steps.parent_receipt.outputs.present == 'true'
+        with:
+          name: BLUE_EOD_FOLLOWUP_RECEIPT
+          path: input/eod-followup
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Validate parent identity and exact trading day
+        id: chain
+        if: steps.parent_receipt.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FOLLOWUP_KIND: rotation
+        run: node scripts/blue_eod_followup.mjs validate
       - run: npm install --prefix collector --no-package-lock --no-audit --no-fund
+        if: github.event_name != 'workflow_run' || steps.chain.outputs.ready == 'true'
       - name: Offline regression
-        run: node --test collector/src/rotation-archive-guard.test.mjs collector/src/rotation-leaders.test.mjs collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs collector/src/market-trends.test.mjs collector/src/market-trends-regime.test.mjs collector/src/rotation-archive-industry.test.mjs
+        if: github.event_name != 'workflow_run' || steps.chain.outputs.ready == 'true'
+        run: node --test tests/test_blue_eod_followup.mjs collector/src/rotation-archive-guard.test.mjs collector/src/rotation-leaders.test.mjs collector/src/rotation-outcomes.test.mjs collector/src/rotation-pattern-research.test.mjs collector/src/market-trends.test.mjs collector/src/market-trends-regime.test.mjs collector/src/rotation-archive-industry.test.mjs
       - uses: actions/setup-python@v5
+        if: github.event_name != 'workflow_run' || steps.chain.outputs.ready == 'true'
         with:
           python-version: '3.12'
       - name: Offline KRX identity proof regression
+        if: github.event_name != 'workflow_run' || steps.chain.outputs.ready == 'true'
         run: python scripts/test_rotation_archive_krx_proof.py
       - name: Confirm scope and build last closed-session calendar
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || steps.chain.outputs.ready == 'true'
         env:
           MODE: ${{ github.event_name == 'workflow_run' && 'apply' || inputs.mode }}
           CONFIRM: ${{ inputs.confirm_write }}
@@ -74,8 +112,11 @@ jobs:
           PY
       - name: Read only EOD, signal and archive preflight
         id: guard
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || steps.chain.outputs.ready == 'true'
         env:
+          PARENT_DAY: ${{ steps.chain.outputs.day }}
+          PARENT_HASH: ${{ steps.chain.outputs.hash }}
+          PARENT_ROWS: ${{ steps.chain.outputs.rows }}
           MODE: ${{ github.event_name == 'workflow_run' && 'apply' || inputs.mode }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
