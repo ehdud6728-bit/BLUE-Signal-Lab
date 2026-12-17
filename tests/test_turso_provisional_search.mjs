@@ -470,3 +470,23 @@ test('published provisional mini context keeps exact KIS anchor separate from EO
  assert.deepEqual(expanded,ctx);
  assert.equal(makeProvisionalMiniContext({...compact,mini_ohlc_prefix_v1:[...compact.mini_ohlc_prefix_v1,compact.bars[0]]},candle,day,reference,100),null);
 });
+
+test('prior rotation reuses one bounded immutable receipt and exact previous close; no future or wrong market match',async()=>{
+ const {readPriorRotation,priorRotationEvidence}=await import('../worker/src/provisional-rotation-reference.ts');
+ const {createHash}=await import('node:crypto');
+ const reference='2026-11-19',day='2026-11-20',at='2026-11-19T12:00:00Z',recorded='2026-11-19T12:01:00Z',scan='2026-11-20T00:29:00Z';
+ const payload={schema:'BLUE_ROTATION_LEADERS_V1',day:reference,receipt_day:reference,observed_at_utc:at,signal_status:'AUDITED',reference_basis:'EXACT_BENCHMARK_DATES',latest_trend_day:reference,mapping_status:'COMPLETE',markets:[{market:'KOSPI',groups:[{code:'1001',name:'반도체',entry:'NEW_ENTRY',rs10:-1,momentum:2,leaders:[{code:'000660',close:100,r5:2,r10:4,amount_ratio:1.4}],followers:[]}]},{market:'KOSDAQ',groups:[]}]};
+ const raw=JSON.stringify(payload),row={receipt_day:reference,source_observed_at:at,recorded_at:recorded,payload_json:raw,payload_sha256:createHash('sha256').update(raw).digest('hex')};
+ let calls=0;
+ const db={async execute(cmd){calls++;assert.match(cmd.sql,/^SELECT.*LIMIT 9$/);assert.deepEqual(cmd.args,[reference,day]);return {rows:[row]}}};
+ const a=await readPriorRotation(db,reference,day,scan);assert.ok(a);assert.equal(calls,1);
+ assert.equal(priorRotationEvidence(a,reference,'000660','KOSPI',100,scan).status,'MATCHED');
+ assert.equal(priorRotationEvidence(a,reference,'000660','KOSDAQ',100,scan).status,'PRICE_OR_MARKET_MISMATCH');
+ assert.equal(priorRotationEvidence(a,reference,'000660','KOSPI',101,scan).status,'PRICE_OR_MARKET_MISMATCH');
+ assert.equal(priorRotationEvidence(a,reference,'005930','KOSPI',100,scan).status,'NOT_LISTED');
+ assert.equal(priorRotationEvidence(a,reference,'000660','KOSPI',100,'2026-11-19T11:00:00Z').status,'UNAVAILABLE');
+ assert.equal(priorRotationEvidence(a,reference,'000660','KOSPI',null,scan).status,'UNAVAILABLE');assert.equal(calls,1);
+ assert.equal(await readPriorRotation({execute:async()=>({rows:[{...row,payload_sha256:'bad'}]})},reference,day,scan),null);
+ assert.equal(await readPriorRotation(db,reference,day,'2026-11-19T11:00:00Z'),null);
+ assert.equal(await readPriorRotation({execute:async()=>{throw Error('missing table')}},reference,day,scan),null);
+});

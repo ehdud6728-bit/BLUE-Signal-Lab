@@ -1,3 +1,4 @@
+import {readPriorRotation,priorRotationEvidence} from './provisional-rotation-reference.ts';
 import {makeProvisionalMiniContext} from './provisional-mini-context.ts';
 import {attachG80} from './g80-overlay.ts';
 import {dojiWickTag} from '../../web/src/doji-wick-observation.ts';
@@ -186,7 +187,7 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
     const featuresByCode=new Map(slice.map(r=>[r.code,r.features]));
     const bestByCode=new Map(slice.map(r=>[r.code,r.best]));
     // Project only display fields and bounded chart OHLC for the selected page.
-    const records=codes.length?await run("SELECT code,json_extract(record_json,'$.code') AS payload_code,"+displayName+" AS name,"+diagnosticJson+" AS diagnostics,json_extract(record_json,'$.date') AS day,json_extract(record_json,'$.close') AS price,json_extract(record_json,'$.signals') AS signals,json_extract(record_json,'$.observed_at_utc') AS observed_at_utc,json_extract(record_json,'$.traded_amount_krw') AS amount,json_extract(record_json,'$.turnover_available') AS turnover,json_extract(record_json,'$.provisional') AS provisional,json_extract(record_json,'$.pattern_confirmed') AS confirmed,json_extract(record_json,'$.source') AS source,json_extract(record_json,'$.kis_candle') AS mini_candle,json_extract(record_json,'$.provisional_research.reference') AS mini_reference,json_extract(record_json,'$.provisional_research.chart') AS mini_chart FROM blue_provisional_pattern_rows_v1 WHERE snapshot_id=? AND code IN ("+codes.map(()=>'?').join(',')+')',[id,...codes]):{rows:[]};
+    const records=codes.length?await run("SELECT code,json_extract(record_json,'$.code') AS payload_code,"+displayName+" AS name,json_extract(record_json,'$.market') AS market,"+diagnosticJson+" AS diagnostics,json_extract(record_json,'$.date') AS day,json_extract(record_json,'$.close') AS price,json_extract(record_json,'$.signals') AS signals,json_extract(record_json,'$.observed_at_utc') AS observed_at_utc,json_extract(record_json,'$.traded_amount_krw') AS amount,json_extract(record_json,'$.turnover_available') AS turnover,json_extract(record_json,'$.provisional') AS provisional,json_extract(record_json,'$.pattern_confirmed') AS confirmed,json_extract(record_json,'$.source') AS source,json_extract(record_json,'$.kis_candle') AS mini_candle,json_extract(record_json,'$.provisional_research.reference') AS mini_reference,json_extract(record_json,'$.provisional_research.chart') AS mini_chart FROM blue_provisional_pattern_rows_v1 WHERE snapshot_id=? AND code IN ("+codes.map(()=>'?').join(',')+')',[id,...codes]):{rows:[]};
     const items=records.rows.map(r=>{
       const code=String(r.code),price=Number(r.price),at=String(r.observed_at_utc);
       const signals=String(r.signals||'').split(',');
@@ -201,15 +202,23 @@ export async function tursoPublishedProvisional(env:Env,p:URLSearchParams,factor
       const best=bestByCode.get(code);
       const historical=historyReady&&best?{r159_pattern_n_10d:best.n,r159_pattern_up_10d:best.up,r159_pattern_label_10d:best.label.slice(0,150),r159_pattern_mean_10d:best.mean,r159_pattern_median_10d:best.median,r159_pattern_signal_days_10d_json:JSON.stringify(best.days)}:{};
       let mini=null;try{if(r.mini_reference===reference&&typeof r.mini_chart==='string'&&typeof r.mini_candle==='string')mini=makeProvisionalMiniContext(JSON.parse(r.mini_chart),JSON.parse(r.mini_candle),day,reference,price);}catch{/* optional display unavailable */}
-      return {code,name:String(r.name||code).slice(0,70),price,signals,observed_at_utc:at,turnover_available:available,traded_amount_krw:amount,
-        extras:{...diagnostics,...historical,traded_amount_krw:amount,provisional_candle_features:featuresByCode.get(code)??null,provisional_research_reference:historyReady?reference:null,provisional_snapshot_id:id,provisional_mini_context_v1:mini},provisional:true,pattern_confirmed:false};
+      return {code,market:String(r.market||''),name:String(r.name||code).slice(0,70),price,signals,observed_at_utc:at,turnover_available:available,traded_amount_krw:amount,
+        extras:{...diagnostics,...historical,traded_amount_krw:amount,provisional_candle_features:featuresByCode.get(code)??null,provisional_research_reference:historyReady?reference:null,provisional_snapshot_id:id,provisional_mini_context_v1:mini,prior_rotation_v1:undefined as ReturnType<typeof priorRotationEvidence>|undefined},provisional:true,pattern_confirmed:false};
     });
     items.sort((a,b)=>codes.indexOf(a.code)-codes.indexOf(b.code));
     check(items.length===codes.length&&items.every((r,i)=>r.code===codes[i]));
     // Only audited prior-day G80, never compute or label today's provisional watermelon.
     const priorG80=items.flatMap(r=>{const ctx=r.extras.provisional_mini_context_v1;const b=ctx?.bars.at(-2);return b&&b.t===reference?[{day:reference,code:r.code,close_price:b.c,extras:{} as Record<string,unknown>}]:[];});
     try{await attachG80(db,priorG80);for(const x of priorG80){const ctx=items.find(r=>r.code===x.code)?.extras.provisional_mini_context_v1;const raw=x.extras.g80_overlay_v1 as {bars?:{t:string;o:number;h:number;l:number;c:number}[]}|undefined;if(ctx&&x.extras.g80_overlay_status==='READY'&&Array.isArray(raw?.bars)&&raw.bars.length===11&&raw.bars.every(b=>ctx.bars.some(c=>c.t===b.t&&c.o===b.o&&c.h===b.h&&c.l===b.l&&c.c===b.c)))ctx.g80_windows=[raw];}}catch{/* display-only prior overlay unavailable */}
-    if(p.get('include_classification')==='1')await attachStockCardClassification(db,items,reference);
+    if(p.get('include_classification')==='1'){
+      // Existing page only. Reuse the validated mini context's previous close.
+      const archive=items.some(r=>r.extras.provisional_mini_context_v1?.bars.at(-2)?.t===reference)?await readPriorRotation(db,reference,day,scan):null;
+      for(const r of items){
+        const b=r.extras.provisional_mini_context_v1?.bars.at(-2);
+        r.extras.prior_rotation_v1=priorRotationEvidence(archive,reference,r.code,r.market,b?.t===reference?b.c:null,r.observed_at_utc);
+      }
+      await attachStockCardClassification(db,items,reference);
+    }
     // EOD takes priority even if it arrived while reading this generation.
     if((await eod()).rows.length)return {...empty,data_status:'VERIFIED_EOD_AVAILABLE'};
     return {...empty,data_status:'KIS_PROVISIONAL_PATTERNS',q,sort,total:pool.length,unfiltered_total:basePool.length,history_ready:historyReady,pattern_filter_applied:appliedPattern,ai_count:aiCount,ai_facets:facets,ai_case_unknown:caseUnknown,ai_context_unknown:contextUnknown,ai_only:appliedAiOnly,ai_evidence_count:evidenceCount,matched_count:matched,
