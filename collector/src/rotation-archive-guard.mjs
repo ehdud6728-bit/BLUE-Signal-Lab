@@ -8,7 +8,7 @@ const day=s=>typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&Number.isFini
 const kst=t=>new Date(t.getTime()+32400000).toISOString().slice(0,10);
 const sha=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const num=x=>x!==null&&x!==undefined&&/^\d+$/.test(String(x))&&Number.isSafeInteger(Number(x))?Number(x):null;
-export async function preflight(db,calendar,now=new Date(),{allowArchived=false}={}){
+export async function preflight(db,calendar,now=new Date(),{allowArchived=false,parent=null}={}){
  const receipt=kst(now);
  ok(Array.isArray(calendar)&&calendar.length>=2&&calendar.length<=400&&calendar.every((x,i)=>day(x.day)&&Number.isFinite(Date.parse(x.close))&&kst(new Date(x.close))===x.day&&(!i||x.day>calendar[i-1].day)),'ROTATION_CALENDAR_INVALID');
  // Require calendar to cover the present date, even around weekends/holidays.
@@ -18,6 +18,10 @@ export async function preflight(db,calendar,now=new Date(),{allowArchived=false}
  let reads=0,alreadyArchived=false;
  const read=async(sql,args=[])=>{reads++;return (await db.execute({sql,args})).rows};
  const done=(status,extra={})=>({status,expected_day:expected,receipt_day:receipt,reads,writes:0,...extra});
+ if(parent){
+  ok(day(parent.day)&&sha(parent.hash)&&Number.isSafeInteger(parent.rows)&&parent.rows>=1700&&parent.rows<=10000,'ROTATION_PARENT_PROOF_INVALID');
+  if(parent.day!==expected)return done('PARENT_NOT_LATEST_CLOSED_SESSION',{parent_day:parent.day});
+ }
  const tables=new Set((await read("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('blue_eod_ingest_audit_v1','blue_eod_daily_v1','blue_research_signal_audit_v1','blue_research_signals_v1','blue_rotation_observations_v1')")).map(r=>r.name));
  if(!['blue_eod_ingest_audit_v1','blue_eod_daily_v1','blue_research_signal_audit_v1','blue_research_signals_v1'].every(x=>tables.has(x)))return done('AUDIT_TABLE_MISSING');
  if(tables.has('blue_rotation_observations_v1')){
@@ -33,6 +37,7 @@ export async function preflight(db,calendar,now=new Date(),{allowArchived=false}
  const e=(await read('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day=?',[expected]))[0];
  if(!e)return done('EOD_NOT_READY');
  const n=num(e.row_count);
+ if(parent)ok(e.day_sha256===parent.hash&&n===parent.rows,'ROTATION_PARENT_EOD_MISMATCH');
  ok(e.trade_day===expected&&n>=1700&&n<=10000&&sha(e.day_sha256)&&['KRX_PYKRX_EXACT_DAY_VERIFIED','KRX_OPENAPI_EXACT_DAY_VERIFIED'].includes(e.source),'ROTATION_EOD_AUDIT');
  const count=(await read('SELECT COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day=?',[expected]))[0];
  ok(num(count?.n)===n,'ROTATION_EOD_COUNT');
@@ -49,7 +54,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   ok(['inspect','verify','apply'].includes(mode),'ROTATION_GUARD_MODE');
   ok(process.env.TURSO_DATABASE_URL&&process.env.TURSO_AUTH_TOKEN,'ROTATION_DB_CONFIG');
   db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});
-  const r=await preflight(db,JSON.parse(await readFile(process.argv[2],'utf8')),new Date(),{allowArchived:mode==='verify'});
+  const parent=process.env.GITHUB_EVENT_NAME==='workflow_run'?{day:process.env.PARENT_DAY,hash:process.env.PARENT_HASH,rows:Number(process.env.PARENT_ROWS)}:null;
+  const r=await preflight(db,JSON.parse(await readFile(process.argv[2],'utf8')),new Date(),{allowArchived:mode==='verify',parent});
   console.log('G158_ROTATION_ARCHIVE_PREFLIGHT',JSON.stringify(r));
   if(process.env.GITHUB_OUTPUT)await appendFile(process.env.GITHUB_OUTPUT,'ready='+(r.status==='READY'&&mode!=='inspect'?'true':'false')+'\n');
   if(r.status==='READY'&&mode!=='inspect'&&process.env.GITHUB_ENV)await appendFile(process.env.GITHUB_ENV,'ROTATION_EXPECTED_DAY='+r.expected_day+'\nROTATION_EXPECTED_RECEIPT='+r.receipt_day+'\n');

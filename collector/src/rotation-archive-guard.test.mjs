@@ -48,3 +48,19 @@ test('archive-only guard rejects wrong day, records immutable original once, and
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM blue_rotation_observations_v1').get().n,1);
  }finally{db.close()}
 });
+
+test('automatic archive requires exact parent session and EOD receipt before collection',async()=>{
+ const {db,client}=fixture();
+ try{
+  const parent={day:d,hash:'a'.repeat(64),rows:1700};
+  assert.equal((await preflight(client,calendar,at,{parent})).status,'READY');
+  let calls=0;
+  const counted={execute:async q=>{calls++;return client.execute(q)}};
+  const wrong=await preflight(counted,calendar,at,{parent:{...parent,day:days[0]}});
+  assert.equal(wrong.status,'PARENT_NOT_LATEST_CLOSED_SESSION');assert.equal(calls,0);
+  await assert.rejects(preflight(client,calendar,at,{parent:{...parent,hash:'c'.repeat(64)}}),/ROTATION_PARENT_EOD_MISMATCH/);
+  await assert.rejects(preflight(client,calendar,at,{parent:{...parent,rows:1701}}),/ROTATION_PARENT_EOD_MISMATCH/);
+  await assert.rejects(preflight(client,calendar,at,{parent:{...parent,day:''}}),/ROTATION_PARENT_PROOF_INVALID/);
+  const late=await preflight(counted,calendar,new Date('2026-12-15T07:00:00Z'),{parent});assert.equal(late.status,'PARENT_NOT_LATEST_CLOSED_SESSION');assert.equal(calls,0);
+ }finally{db.close()}
+});
