@@ -24,8 +24,8 @@ async function main(){
   if(!res.ok)throw Error('GITHUB_API_'+res.status);
   return res.json();
  }
- const asof=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- if(!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(asof))throw Error('INVALID_KST_DATE');
+ const asof=process.env.EOD_TARGET_DAY;
+ if(!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(asof||'')||!Number.isFinite(Date.parse(asof))||new Date(asof).toISOString().slice(0,10)!==asof)throw Error('INVALID_VERIFIED_EOD_TARGET');
  const data=await get('/actions/workflows/blue_wave_r10_forward.yml/runs?branch=main&status=success&per_page=30');
  if(!Array.isArray(data.workflow_runs))throw Error('INVALID_RUN_RESPONSE');
  const runs=data.workflow_runs.filter(r=>String(r.id)!==process.env.GITHUB_RUN_ID);

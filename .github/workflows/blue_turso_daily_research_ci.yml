@@ -9,6 +9,11 @@ on:
       - 'tests/test_turso_daily_research_workflow.py'
       - '.github/workflows/blue_turso_daily_verified_eod_auto.yml'
       - 'scripts/turso_unified_day_guard.py'
+      - 'scripts/blue_eod_followup.mjs'
+      - 'tests/test_blue_eod_followup.mjs'
+      - 'tools/turso/pattern-exit-export*'
+      - '.github/workflows/blue_pattern_performance_audited.yml'
+      - '.github/workflows/blue_wave_r10_forward.yml'
       - 'tests/test_turso_unified_pipeline.py'
       - 'scripts/export_turso_signal_snapshot.py'
       - 'tests/test_turso_signal_snapshot_export.py'
@@ -94,6 +99,8 @@ jobs:
       - name: Install only the isolated Turso client (without scripts)
         working-directory: tools/turso
         run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Test EOD dependency receipt and bounded pattern export
+        run: node --test tests/test_blue_eod_followup.mjs tools/turso/pattern-exit-export.test.mjs
       - name: Test audited EOD prerequisite, exact close and immutable read-back
         run: node --test tools/turso/signal-snapshot-import.test.mjs tools/turso/indicator-snapshot-import.test.mjs tools/turso/g82-stored-eod.test.mjs
       - name: Install Collector runtime dependency (no scripts)
