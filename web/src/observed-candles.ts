@@ -45,7 +45,7 @@ export function validRepeatMiniPath(raw:unknown,discovery:string,baseline:number
   p.hits.find(h=>h.day===discovery)?.price!==baseline)return null;
  return p;
 }
-export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown,latest?:LatestObservation,repeat?:unknown,linePrices:readonly {day:string;price:number}[]=[],context?:unknown){
+export function observedCandleWindow(discovery:unknown,baseline:unknown,today:unknown,prior:unknown,path:unknown,latest?:LatestObservation,repeat?:unknown,linePrices:readonly {day:string;price:number}[]=[],context?:unknown,historical=false){
  if(!day(discovery)||!day(today)||discovery>today||!positive(baseline))return null;
  let archived=archivedDiscoveryCandles(prior,discovery,baseline);
  let anchor=archived.at(-1);
@@ -53,7 +53,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  let afterSlots=0,anchorConflict=false;
  if(path&&typeof path==='object'){
   const p=path as MiniPath;
-  if(p.basis==='AUDITED_STORED_SESSIONS'&&Array.isArray(p.days)&&p.days.length>=1&&p.days.length<=11&&p.days[0]===discovery&&p.days.every((d,i)=>day(d)&&d<=today&&(!i||p.days[i-1]<d))&&Array.isArray(p.bars)&&p.bars.length<=11&&p.bars.every((b,i)=>validMiniCandle(b)&&p.days.includes(b.t)&&(!i||p.bars[i-1].t<b.t))){
+  if(p.basis==='AUDITED_STORED_SESSIONS'&&Array.isArray(p.days)&&p.days.length>=1&&p.days.length<=(historical?21:11)&&p.days[0]===discovery&&p.days.every((d,i)=>day(d)&&d<=today&&(!i||p.days[i-1]<d))&&Array.isArray(p.bars)&&p.bars.length<=(historical?21:11)&&p.bars.every((b,i)=>validMiniCandle(b)&&p.days.includes(b.t)&&(!i||p.bars[i-1].t<b.t))){
    const first=p.bars[0];
    if(first&&first.t===discovery&&first.c===baseline){
     // An independently stored EOD anchor must agree with the archive before merging.
@@ -67,7 +67,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
    }
   }
  }
- const repeated=validRepeatMiniPath(repeat,discovery,baseline,today);
+ const repeated=historical?null:validRepeatMiniPath(repeat,discovery,baseline,today);
  if(!anchor&&!repeated&&!validatedContext(context,discovery,baseline))return null;
  // Aim for ten session slots early; retain three prior bars when available.
  // Missing later sessions stay blank and must not push candles outside the viewBox.
@@ -75,7 +75,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  const before=archived.slice(0,-1).slice(-priorCount);
  const ctx=validatedContext(context,discovery,baseline);
  if(ctx&&!anchor)anchor=ctx.bars.at(-1);
- const limitAfter=Math.min(afterSlots,MINI_AFTER);
+ const limitAfter=Math.min(afterSlots,historical?20:MINI_AFTER);
  const ext=ctx&&anchor&&!anchorConflict?contextBefore(ctx,archived,anchor,limitAfter):null;
  const extended=!!ext;
  const useRepeat=!extended&&!!repeated;
@@ -85,7 +85,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  const leftSlots=ext?ext.leftSlots:useRepeat?currentIndex:before.length;
  if(ext)afterSlots=limitAfter;else if(useRepeat)afterSlots=repeated!.days.length-currentIndex-1;
  // Recent price is a separate observation, never a fabricated audit-session candle.
- const q=latest,source=typeof q?.latest_source==='string'?q.latest_source:'';
+ const q=historical?undefined:latest,source=typeof q?.latest_source==='string'?q.latest_source:'';
  const quote=QUOTE_SOURCES.includes(source),eod=EOD_SOURCES.includes(source);
  const qday=q?.latest_day,price=q?.latest_price,at=q?.latest_at;
  const last=bars.at(-1)!.bar;
@@ -102,7 +102,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  const max=Math.max(baseline*1.005,...overlayPrices,...bars.map(x=>x.bar.h),...(detached?[Number(price),...(provisional?[provisional.h]:[])]:[]));
  if(!Number.isFinite(max-min)||max<=min)return null;
  // Fixed spacing, never stretch a few candles to fill the chart.
- const step=extended||useRepeat?Math.min(21,280/Math.max(1,leftSlots+afterSlots)):21,firstOffset=-leftSlots;
+ const step=extended||useRepeat||historical?Math.min(21,280/Math.max(1,leftSlots+afterSlots)):21,firstOffset=-leftSlots;
  const x=(offset:number)=>20+(offset-firstOffset)*step;
  const priceHeight=extended?117:83;
  const y=(price:number)=>17+priceHeight*(max-price)/(max-min);
@@ -123,7 +123,7 @@ export function observedCandleWindow(discovery:unknown,baseline:unknown,today:un
  return {candles,dateLabels,marker,boundary,viewWidth,scaleMin:min,scaleMax:max,
   zeroY:y(baseline),discoveryX:x(0),before:bars.filter(b=>b.offset<0).length,after:bars.filter(b=>b.offset>0).length,afterSlots,firstDay:bars[0].bar.t,lastDay:bars.at(-1)!.bar.t,
   missing:extended?Math.max(0,leftSlots+afterSlots+1-bars.length):useRepeat?repeated!.days.length-bars.length:Math.max(0,afterSlots-after.length),discoveryDay:discovery,extended,priceHeight,
-  bodyWidth:extended||useRepeat?Math.min(9,step*.58):9,
+  bodyWidth:extended||useRepeat||historical?Math.min(9,step*.58):9,
   repeatHits:repeated?repeated.hits.flatMap((h,i)=>{const b=bars.find(v=>v.bar.t===h.day&&v.bar.c===h.price);return b?[{...h,index:i+1,x:x(b.offset),selected:h.day===discovery}]:[]}):[],
   repeatHistory:repeated?repeated.hits.map((h,i)=>({...h,index:i+1,selected:h.day===discovery})):[],
   repeatStart:repeated?.start,repeatEnd:repeated?.end};
