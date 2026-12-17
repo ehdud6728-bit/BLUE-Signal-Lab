@@ -7,7 +7,9 @@ import {isDojiWickPreset,dojiWickPresetMatch,dojiWickState} from './doji-wick-ob
 export type AiCaseSelection={asof:string;group:string;pattern:string;horizon:number};
 export const SEARCH_PRESETS=[
  {key:'ENV20_BULL',label:'엔벨20 하단 + 일반·장대양봉'},
- {key:'ENV20_DOJI_LT90',label:'엔벨20 도지 · 극단 아래꼬리 제외 (90% 미만)'},
+ {key:'ENV20_DOJI_LT50',label:'엔벨20 도지 · 보수형 (50% 미만)'},
+ {key:'ENV20_DOJI_LT70',label:'엔벨20 도지 · 균형형 (70% 미만)'},
+ {key:'ENV20_DOJI_LT90',label:'엔벨20 도지 · 일반형 (90% 미만)'},
  {key:'ENV20_DOJI_GE90',label:'엔벨20 도지 · 극단 아래꼬리 관찰 (90% 이상)'},
  {key:'RECENT28_D3',label:'최근 28거래일 우수 패턴'},
  {key:'RECENT5_D3',label:'최근 5거래일 우수 패턴'},

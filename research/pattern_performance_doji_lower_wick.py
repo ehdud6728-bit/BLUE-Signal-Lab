@@ -91,6 +91,15 @@ def summarize(events,days,idx,bars,aud,selected,h):
     # Keep the original 70% study unchanged; the user chose 90% as the new comparison.
     extreme={"all":{"ALL":metrics(all_rows),"LT90":metrics([x for x in all_rows if x["bin"]!="GE90"]),"GE90":metrics(groups["GE90"])},
              "prior_down":{"ALL":metrics(down),"LT90":metrics([x for x in down if x["bin"]!="GE90"]),"GE90":metrics([x for x in down if x["bin"]=="GE90"])}}
+    # Add nested thresholds without changing the original groups or 90% warning.
+    for scope,rs in (("all",all_rows),("prior_down",down)):
+        for k,allowed in (("LT50",BINS[:2]),("LT70",BINS[:3])):
+            cohort=[x for x in rs if x["bin"] in allowed]
+            m=metrics(cohort)
+            extreme[scope][k]=m
+            if cohort:
+                exact=sorted(x["exact"] for x in cohort);n=len(exact)
+                need(m["wins"]==sum(x>0 for x in exact) and abs(m["mean_pct"]-float(sum(exact,F(0))/n))<=.000051 and abs(m["median_pct"]-float((exact[(n-1)//2]+exact[n//2])/2))<=.000051,"THRESHOLD_ARITHMETIC")
     for scope in extreme.values():
         for k in ("n","wins","full_path_n"):
             need(scope["ALL"][k]==scope["LT90"][k]+scope["GE90"][k],"EXTREME90_PARTITION")

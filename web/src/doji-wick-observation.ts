@@ -1,7 +1,7 @@
 /** Fixed exploratory rule from the 2026-12-16 audited study; no promotion. */
 export const DOJI_WICK_TAGS=['DOJI_WICK_LT30','DOJI_WICK_30_50','DOJI_WICK_50_70','DOJI_WICK_70_90','DOJI_WICK_GE90'] as const;
 const SHAPES=['FLAT','DOJI','LOWER_WICK','UPPER_WICK','LONG_BULL','LONG_BEAR','BULL','BEAR'];
-export const DOJI_WICK_PRESETS=['ENV20_DOJI_LT90','ENV20_DOJI_GE90'] as const;
+export const DOJI_WICK_PRESETS=['ENV20_DOJI_LT50','ENV20_DOJI_LT70','ENV20_DOJI_LT90','ENV20_DOJI_GE90'] as const;
 export function isDojiWickPreset(p:string){return DOJI_WICK_PRESETS.some(k=>k===p);}
 export function dojiWickTag(o:number,h:number,l:number,c:number){
  if(![o,h,l,c].every(v=>Number.isSafeInteger(v)&&v>0&&v<=1e10)||l>Math.min(o,c)||h<Math.max(o,c))return null;
@@ -21,5 +21,6 @@ export function dojiWickState(signals:readonly string[],raw:unknown):'NOT_APPLIC
 }
 export function dojiWickPresetMatch(p:string,signals:readonly string[],features:unknown){
  const s=dojiWickState(signals,features);
- return p==='ENV20_DOJI_LT90'?s==='LT70'||s==='70_90':p==='ENV20_DOJI_GE90'?s==='GE90':false;
+ if(p==='ENV20_DOJI_LT50')return s==='LT70'&&Array.isArray(features)&&(features.includes('DOJI_WICK_LT30')||features.includes('DOJI_WICK_30_50'));
+ return p==='ENV20_DOJI_LT70'?s==='LT70':p==='ENV20_DOJI_LT90'?s==='LT70'||s==='70_90':p==='ENV20_DOJI_GE90'?s==='GE90':false;
 }

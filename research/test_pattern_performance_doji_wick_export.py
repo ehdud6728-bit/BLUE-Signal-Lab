@@ -12,6 +12,14 @@ class Test(unittest.TestCase):
         self.assertEqual(out["forward"]["5"]["rows"]["ALL"][0],0)
         x=out["recent"]["5"]["extreme90"]["all"]
         self.assertEqual(x["ALL"][0],x["LT90"][0]+x["GE90"][0])
+        for scope,base in (("all","rows"),("prior_down","down")):
+            w=out["recent"]["5"]
+            for k,bins in (("LT50",("LT30","30_50")),("LT70",("LT30","30_50","50_70"))):
+                for i in (0,1,7):self.assertEqual(w["extreme90"][scope][k][i],sum(w[base][b][i] for b in bins))
+        import copy
+        invalid=copy.deepcopy(r)
+        invalid["windows"]["5"]["recent28"]["extreme90"]["all"]["LT50"]["n"]+=1
+        with self.assertRaises(ValueError):build(invalid,s,m,"123")
         self.assertEqual(x["LT90"][0],sum(out["recent"]["5"]["rows"][k][0] for k in ("LT30","30_50","50_70","70_90")))
         self.assertEqual(out["forward"]["5"]["extreme90"]["all"]["LT90"][4],None)
         import copy
