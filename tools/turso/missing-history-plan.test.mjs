@@ -155,3 +155,16 @@ test('missing underlying data table, invalid source sessions and unsafe batch fa
   await assert.rejects(planMissingHistory(mock.client,{calendar}),
     /MISSING_HISTORY_AUDIT_DATA_TABLE_MISSING/);
 });
+
+test('frozen closed dates avoid selection and retain conflicting existing audit evidence',async()=>{
+  const c={...calendar,calendar_basis:'FROZEN_KRX_INDEX_20240102_20261130_PLUS_UNVERIFIED_WEEKDAYS',
+    frozen_session_lines_sha256:'5676e3fbcb883f5e8b7e7c3dc5ec5b4bb9bdd4192e6cf0ba52a998479d72e5b8',
+    start:'2024-12-24',end:'2024-12-26',sessions:['2024-12-24','2024-12-26'],excluded_weekdays:['2024-12-25']};
+  const mock=fixture({eod:{'2024-12-25':eodRow(2660)}});
+  const result=await planMissingHistory(mock.client,{calendar:c,batchSize:2});
+  assert.deepEqual(result.selected.map(x=>x.day),c.sessions);
+  assert.deepEqual(result.excluded_weekdays,['2024-12-25']);
+  assert.ok(result.blocked.some(x=>x.day==='2024-12-25'&&x.reason==='FROZEN_CALENDAR_AUDIT_CONFLICT'));
+  assert.ok(!mock.statements.some(x=>x.sql.includes('COUNT(*)')&&x.args.includes('2024-12-25')));
+  assert.throws(()=>validateHistorySessions({...c,sessions:['2024-12-25']}),/MISSING_HISTORY_CALENDAR_INVALID/);
+});

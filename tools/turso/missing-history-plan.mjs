@@ -37,6 +37,12 @@ export function validateHistorySessions(data){
       fail('MISSING_HISTORY_CALENDAR_INVALID');
     prev=day;
   }
+  if(data.excluded_weekdays!==undefined){
+    const excluded=data.excluded_weekdays;
+    if(data.calendar_basis!=='FROZEN_KRX_INDEX_20240102_20261130_PLUS_UNVERIFIED_WEEKDAYS'||data.frozen_session_lines_sha256!=='5676e3fbcb883f5e8b7e7c3dc5ec5b4bb9bdd4192e6cf0ba52a998479d72e5b8'||!Array.isArray(excluded)||excluded.length>51)fail('MISSING_HISTORY_CALENDAR_INVALID');
+    let prior='';
+    for(const d of excluded){const t=new Date(d+'T00:00:00Z');if(!DAY.test(d)||d<=prior||d<data.start||d>data.end||d<'2024-01-02'||d>'2026-11-30'||Number.isNaN(t.getTime())||t.toISOString().slice(0,10)!==d||[0,6].includes(t.getUTCDay())||data.sessions.includes(d))fail('MISSING_HISTORY_CALENDAR_INVALID');prior=d;}
+  }
   return data.sessions;
 }
 
@@ -134,6 +140,8 @@ export async function planMissingHistory(client,{calendar,batchSize=5,candidateL
   const eod=names.has(TABLES.eodAudit)?await auditMap(client,TABLES.eodAudit,start,end):new Map();
   const signal=names.has(TABLES.signalAudit)?await auditMap(client,TABLES.signalAudit,start,end):new Map();
   const selected=[],blocked=[];
+  // Never silently ignore stored evidence conflicting with an archived closed date.
+  for(const day of calendar.excluded_weekdays??[])if(eod.has(day)||signal.has(day))blocked.push({day,reason:'FROZEN_CALENDAR_AUDIT_CONFLICT',details:['EXISTING_AUDIT_ON_EXCLUDED_DATE']});
   let audited=0,missingAudits=0,queries=1+Number(names.has(TABLES.eodAudit))+Number(names.has(TABLES.signalAudit));
   for(const day of sessions){
     const ea=eod.get(day),sa=signal.get(day);
@@ -170,7 +178,8 @@ export async function planMissingHistory(client,{calendar,batchSize=5,candidateL
   const sourceEvidence=await provisionalEvidence(client,names,detailedDays,eod,signal);
   queries+=Number(names.has(TABLES.kisProvisional)&&detailedDays.length>0);
   return {format:'BLUE_MISSING_HISTORY_PLAN_V1',start,end,
-    weekday_candidates:sessions.length,already_audited:audited,
+    weekday_candidates:sessions.length,calendar_basis:calendar.calendar_basis??'UNVERIFIED_WEEKDAYS',
+    excluded_weekdays:calendar.excluded_weekdays??[],already_audited:audited,
     missing_audit_sessions:missingAudits,selected,blocked,
     source_evidence:sourceEvidence,source_evidence_total_days:evidenceDays.length,
     source_evidence_truncated:evidenceDays.length>detailedDays.length,

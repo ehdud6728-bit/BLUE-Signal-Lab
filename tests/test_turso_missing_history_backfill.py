@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from scripts.turso_missing_history_guard import guard, MANUAL_CONFIRM, SCHEDULE_CONFIRM
-from scripts.turso_history_sessions import weekday_candidates
+from scripts.turso_history_sessions import weekday_candidates, history_candidates, frozen_sessions
 
 
 NOW = datetime(2026, 11, 20, 4, 0, tzinfo=timezone.utc)
@@ -78,6 +78,22 @@ class MissingHistoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'MISSING_HISTORY_SCHEDULE_RANGE_FORBIDDEN'):
             guard('schedule', 'apply', '760', '5', SCHEDULE_CONFIRM, REPO, REF,
                   next_day, 'true', start_day='2026-11-02', end_day='2026-11-20')
+
+    def test_frozen_index_calendar_excludes_all_eight_repeated_failures(self):
+        result = history_candidates(date(2024, 12, 24), date(2025, 3, 4))
+        failures = ['2024-12-25','2024-12-31','2025-01-01','2025-01-27',
+                    '2025-01-28','2025-01-29','2025-01-30','2025-03-03']
+        self.assertEqual(result['excluded_weekdays'], failures)
+        self.assertTrue(all(d not in result['sessions'] for d in failures))
+        self.assertIn('2025-01-31', result['sessions'])
+        self.assertIn('2025-03-04', result['sessions'])
+        self.assertEqual(len(frozen_sessions()), 709)
+        self.assertEqual(result['source_proof'], 'PENDING_KRX_EXACT_DAY')
+
+    def test_unknown_dates_outside_frozen_coverage_remain_candidates(self):
+        result = history_candidates(date(2026, 11, 27), date(2026, 12, 3))
+        self.assertEqual(result['sessions'], ['2026-11-27','2026-11-30','2026-12-01','2026-12-02','2026-12-03'])
+        self.assertEqual(result['outside_frozen_weekdays'], 3)
 
     def test_calendar_range_guard_is_offline_and_bounded(self):
         with self.assertRaisesRegex(ValueError, 'HISTORY_CALENDAR_RANGE_INVALID'):

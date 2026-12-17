@@ -71,7 +71,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'schedule' && vars.BLUE_TURSO_MISSING_HISTORY_AUTO_ENABLED == 'true'))
+       (github.event_name == 'schedule' && vars.BLUE_TURSO_MISSING_HISTORY_AUTO_ENABLED == 'true' && vars.BLUE_TURSO_MISSING_HISTORY_AUTO_CONFIRM == 'blue-turso-missing-history-scheduled'))
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -98,7 +98,7 @@ jobs:
       - name: Install isolated Turso audit/import client
         working-directory: tools/turso
         run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
-      - name: List unverified weekday candidates (KRX will prove each selected day)
+      - name: Exclude frozen KRX index-calendar closures and list remaining proof candidates
         env:
           START: ${{ steps.guard.outputs.start }}
           END: ${{ steps.guard.outputs.end }}
