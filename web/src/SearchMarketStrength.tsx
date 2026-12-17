@@ -25,6 +25,7 @@ export default function SearchMarketStrength({view}:{view:ReturnType<typeof useS
   {news&&<div className="stock-classification-line"><span className="stock-classification-tag stock-strength-tag">{news.label}</span><small>당일 보도 · <a href={news.url} target="_blank" rel="noreferrer">{news.source}</a></small></div>}
   {view.loading?<small>시장 자료 조회 중…</small>:!s?<small>오늘 수신한 시장 자료 미확인</small>:<>
    <small>{new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(s.observedAt))} 수신 · 실제 거래일 미확인{s.partial?' · 일부 응답':''}</small>
+   <div className="stock-classification-line"><small>시장 지수 참고</small>{s.indexes.map(x=><span key={x.market} className="stock-classification-tag">{x.market} {fmt(x.change)}%</span>)}</div>
    {s.rows.length===0?<small>양의 등락률 및 시장 초과 조건을 동시에 충족한 지수 없음</small>:['KOSPI','KOSDAQ'].map(m=><div className="stock-classification-line" key={m}><small>{m}</small>{s.rows.filter(x=>x.market===m).map(x=><span key={x.code} className="stock-classification-tag stock-strength-tag">{x.name} {fmt(x.change)}%</span>)}</div>)}
    <small>수신된 지수 중 시장 초과강도 상위 3개씩 · 시장 테마 전체 순위 아님</small>
   </>}
