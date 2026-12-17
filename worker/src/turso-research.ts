@@ -1,3 +1,4 @@
+import {dojiWickTag} from '../../web/src/doji-wick-observation.ts';
 import {attachG81Prior} from './g81-mini-prior.ts';
 import {attachG80,requireG80Scope,G80_FILTER_SQL,blueStateFilterSql} from './g80-overlay.ts';
 import {BLUE_STATE_MODES,type BlueStateMode} from '../../web/src/blue-state-filter.ts';
@@ -491,6 +492,7 @@ export async function tursoResearchSearch(env:ResearchEnv,p:URLSearchParams,fact
         const span=h-l,body=span?Math.abs(c-o)/span:0,lower=span?(Math.min(o,c)-l)/span:0,upper=span?(h-Math.max(o,c))/span:0,pos=span?(c-l)/span:0;
         const shape=!span?'FLAT':body<=0.1?'DOJI':lower>=0.6&&upper<=0.15?'LOWER_WICK':upper>=0.6&&lower<=0.15?'UPPER_WICK':body>=0.7?(c>o?'LONG_BULL':'LONG_BEAR'):(c>o?'BULL':'BEAR');
         const features=[shape];
+        if(shape==='DOJI'){const tag=dojiWickTag(o,h,l,c);if(tag)features.push(tag);}
         if(shape==='BULL')features.push(body<0.3?'BODY_10_30':body<0.5?'BODY_30_50':'BODY_50_70',pos<0.33?'CLOSE_LOW':pos<0.67?'CLOSE_MID':'CLOSE_HIGH');
         candleFeatures.set(String(b.trade_day)+':'+String(b.code),features);
         if(c>o&&String(row.signal_names).split(',').includes('ENV20_LOWER_TOUCH')&&body>0.1&&body<0.7&&!(lower>=0.6&&upper<=0.15)&&!(upper>=0.6&&lower<=0.15)&&pos>=0.33&&pos<0.67)

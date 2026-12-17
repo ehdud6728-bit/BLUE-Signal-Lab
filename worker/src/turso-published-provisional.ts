@@ -1,3 +1,4 @@
+import {dojiWickTag} from '../../web/src/doji-wick-observation.ts';
 /** Read-only, same-day published KIS pattern snapshot. Not verified EOD or research. */
 import {createClient} from '@libsql/client/web';
 import {parseResultPatterns} from '../../web/src/result-pattern-filter.ts';
@@ -25,6 +26,7 @@ export function provisionalCandleFeatures(raw:unknown,price:number):string[]|nul
   const span=h-l,body=span?Math.abs(c-o)/span:0,lower=span?(Math.min(o,c)-l)/span:0,upper=span?(h-Math.max(o,c))/span:0,pos=span?(c-l)/span:0;
   const shape=!span?'FLAT':body<=0.1?'DOJI':lower>=0.6&&upper<=0.15?'LOWER_WICK':upper>=0.6&&lower<=0.15?'UPPER_WICK':body>=0.7?(c>o?'LONG_BULL':'LONG_BEAR'):(c>o?'BULL':'BEAR');
   const features=[shape];
+  if(shape==='DOJI'){const tag=dojiWickTag(o,h,l,c);if(tag)features.push(tag);}
   if(shape==='BULL')features.push(body<0.3?'BODY_10_30':body<0.5?'BODY_30_50':'BODY_50_70',pos<0.33?'CLOSE_LOW':pos<0.67?'CLOSE_MID':'CLOSE_HIGH');
   return features;
 }

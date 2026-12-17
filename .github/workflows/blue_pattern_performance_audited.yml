@@ -113,6 +113,23 @@ jobs:
           cd ../..
           node tools/turso/pattern-exit-export.mjs --mode=study --sessions="$SESSIONS" --out=output/pattern/source.json
           python3 research/pattern_performance_parallel.py --source output/pattern/source.json --out output/pattern --workers 2
+      - name: Monitor frozen doji wick groups using same exported source (no new DB reads)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          test -s output/pattern/source.json
+          python3 -m pip install 'exchange_calendars==4.13.3'
+          python3 research/test_pattern_performance_doji_lower_wick.py
+          python3 research/pattern_performance_doji_lower_wick.py --source output/pattern/source.json --output output/pattern/doji-wick-monitor.json --sessions "${{ inputs.sessions || '60' }}"
+      - name: Preserve doji wick monitoring aggregate (separate, never published)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_DOJI_WICK_MONITOR
+          path: output/pattern/doji-wick-monitor.json
+          if-no-files-found: warn
       - name: Independent full-market technical signal research (manual)
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
         continue-on-error: true

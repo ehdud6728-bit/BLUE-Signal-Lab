@@ -94,3 +94,28 @@ test('corner labels reuse exact preset membership and retain overlaps without ex
   }
  }finally{RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved);}
 });
+
+test('ENV20 doji wick fixed boundaries, unknowns and comparison presets remain separate from AI recommendation',async()=>{
+ const {dojiWickTag,dojiWickState}=await import('../web/src/doji-wick-observation.ts');
+ const {RECENT_ASOF}=await import('../web/src/recent-pattern-data.ts');
+ const {caseParams,selectedCase,matchesSelectedCase,buildAiFacets,readAiFacets,selectedCaseUnknown,facetSelectionCount,publishedCase}=await import('../web/src/ai-case-selection.ts');
+ const day='2026-12-17',signals=['ENV20_LOWER_TOUCH'];
+ const preset=pattern=>({asof:RECENT_ASOF,group:'search_preset',pattern,horizon:3});
+ const small=preset('ENV20_DOJI_LT70'),long=preset('ENV20_DOJI_GE70'),extreme=preset('ENV20_DOJI_GE90');
+ assert.equal(dojiWickTag(1000,1031,931,1000),'DOJI_WICK_50_70');
+ assert.equal(dojiWickTag(1000,1030,930,1000),'DOJI_WICK_70_90');
+ assert.equal(dojiWickTag(1000,1010,910,1000),'DOJI_WICK_GE90');
+ assert.equal(dojiWickTag(1000,1000,1000,1000),null);
+ assert.equal(dojiWickTag(1000,1100,900,1050),null);
+ assert.equal(dojiWickTag(1000,1010,900,1010),'DOJI_WICK_GE90');
+ const rows=[['DOJI','DOJI_WICK_50_70'],['DOJI','DOJI_WICK_70_90'],['DOJI','DOJI_WICK_GE90'],['DOJI'],['DOJI','DOJI_WICK_GE90','DOJI_WICK_LT30'],['BULL'],null].map((features,i)=>({code:String(i),day,signals,features}));
+ const facets=buildAiFacets(day,rows,true,null);
+ for(const [s,n] of [[small,1],[long,2],[extreme,1]]){
+   assert.deepEqual(selectedCase(caseParams(s),true),s);assert.equal(publishedCase(s),null);
+   assert.equal(facetSelectionCount(facets,s),n);assert.equal(facets.preset_options.find(x=>x.selection.pattern===s.pattern).unknown_count,3);
+   assert.equal(rows.filter(r=>matchesSelectedCase(s,day,signals,r.features)).length,n);
+   assert.equal(selectedCaseUnknown(s,signals,['DOJI']),true);
+   assert.equal(matchesSelectedCase(s,day,['ENV20'],rows[2].features),false);
+ }
+ assert.equal(dojiWickState(signals,['DOJI','DOJI_WICK_GE90']),'GE90');assert.ok(readAiFacets(facets,day));
+});
