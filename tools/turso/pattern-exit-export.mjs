@@ -17,7 +17,7 @@ function validDay(value){if(typeof value!=='string'||!DATE.test(value))return fa
 function n(value,min,max){const x=Number(value);
   assert(Number.isSafeInteger(x)&&x>=min&&x<=max,'INVALID_EXIT_EXPORT_COUNT');return x;}
 
-export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={}){
+export async function exportPatternExitSource(client,{sessions=60,mode='plan',expected=null}={}){
   assert(WINDOWS.has(sessions)&&['plan','study'].includes(mode),'INVALID_EXIT_EXPORT_MODE');
   if(mode==='plan')return {status:'PLAN_ONLY',storage:'TURSO',turso_sql_queries:0,
     d1_sql_queries:0,requested_sessions:sessions};
@@ -31,6 +31,15 @@ export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={
   for(const d of eod){assert(validDay(d.day)&&d.day>prior&&d.source.startsWith('KRX_')&&
     /^[a-f0-9]{64}$/.test(d.hash),'EXIT_EXPORT_BAD_EOD_AUDIT');prior=d.day;}
   const start=eod[0].day,end=eod.at(-1).day;
+  if(expected){
+    assert(validDay(expected.day)&&/^[a-f0-9]{64}$/.test(expected.hash)&&Number.isSafeInteger(expected.rows)&&expected.rows>=1700&&expected.rows<=10000,'EXIT_EXPORT_INVALID_TARGET');
+    // Only cheap keyed audit reads before any multi-day price scan.
+    if(end!==expected.day)return {status:'WAIT_EXACT_EOD_TARGET',asof_day:end,target:expected.day};
+    const latest=eod.at(-1);
+    assert(latest.hash===expected.hash&&latest.expected===expected.rows,'EXIT_EXPORT_TARGET_RECEIPT_MISMATCH');
+    const target=await client.execute({sql:'SELECT trade_day,observed_stocks FROM blue_research_signal_audit_v1 WHERE trade_day=?',args:[end]});
+    if(target.rows.length!==1||Number(target.rows[0].observed_stocks)!==latest.expected)return {status:'WAIT_EXACT_SIGNAL_AUDIT',asof_day:end,target:expected.day};
+  }
   const actualEod=await client.execute({sql:`SELECT trade_day,COUNT(*) AS n
     FROM blue_eod_daily_v1 WHERE trade_day BETWEEN ? AND ? GROUP BY trade_day`,args:[start,end]});
   const counts=new Map(actualEod.rows.map(r=>[String(r.trade_day),n(r.n,0,10000)]));
@@ -59,6 +68,7 @@ export async function exportPatternExitSource(client,{sessions=60,mode='plan'}={
     }
     researchDays.set(day,{matched,events,hash});
   }
+  if(expected)assert(researchDays.has(end),'EXIT_EXPORT_TARGET_SIGNAL_CHANGED');
   const excludedSet=new Set(excludedResearchDays.map(r=>r.day));
   const research=await client.execute({sql:`SELECT s.trade_day,s.code,s.signal_names,
     s.source_payload_sha256,e.name AS stock_name
@@ -169,7 +179,10 @@ async function main(){
   assert(/^(libsql|https):\/\//.test(url)&&authToken,'EXIT_EXPORT_MISSING_CONFIG');
   const client=createClient({url,authToken,intMode:'string'});
   try{
-    const result=await exportPatternExitSource(client,{sessions,mode});
+    const arg=k=>args.find(s=>s.startsWith('--expected-'+k+'='))?.slice(k.length+12);
+    const expected=args.some(s=>s.startsWith('--expected-'))?{day:arg('day'),hash:arg('hash'),rows:Number(arg('rows'))}:null;
+    const result=await exportPatternExitSource(client,{sessions,mode,expected});
+    if(result.status?.startsWith('WAIT_')){console.log('BLUE_PATTERN_EXIT_WAIT',JSON.stringify(result));return;}
     await mkdir(dirname(out),{recursive:true});
     await writeFile(out,JSON.stringify(result)+'\n','utf8');
     console.log('BLUE_PATTERN_EXIT_SOURCE',`asof=${result.asof_day}`,

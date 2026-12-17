@@ -196,3 +196,21 @@ test('breadth remains complete when there are no eligible signals; invalid unsel
   await assert.rejects(()=>exportPatternExitSource(f.client,{mode:'study',sessions:5}),/EXIT_EXPORT_BAD_MARKET_BREADTH/);
  }finally{f.close();}
 });
+
+test('automatic exact-date guard avoids expensive reads on stale EOD or missing target signals',async()=>{
+ const a=fixture();try{
+  const expected={day:'2026-11-18',hash:'a'.repeat(64),rows:1700};
+  assert.equal((await exportPatternExitSource(a.client,{mode:'study',sessions:5,expected})).status,'WAIT_EXACT_EOD_TARGET');
+  assert.equal(a.calls.length,1);
+  await assert.rejects(()=>exportPatternExitSource(a.client,{mode:'study',sessions:5,expected:{...expected,day:'2026-11-19',hash:'c'.repeat(64)}}),/TARGET_RECEIPT_MISMATCH/);
+ }finally{a.close()}
+ const b=fixture({researchMismatch:true});try{
+  const result=await exportPatternExitSource(b.client,{mode:'study',sessions:5,expected:{day:'2026-11-19',hash:'a'.repeat(64),rows:1700}});
+  assert.equal(result.status,'WAIT_EXACT_SIGNAL_AUDIT');assert.equal(b.calls.length,2);assert.equal(b.pages.length,0);
+ }finally{b.close()}
+ const c=fixture();try{
+  const expected={day:'2026-11-19',hash:'a'.repeat(64),rows:1700};
+  const result=await exportPatternExitSource(c.client,{mode:'study',sessions:5,expected});
+  assert.equal(result.asof_day,expected.day);assert.equal(result.research_audited_dates.at(-1),expected.day);
+ }finally{c.close()}
+});
