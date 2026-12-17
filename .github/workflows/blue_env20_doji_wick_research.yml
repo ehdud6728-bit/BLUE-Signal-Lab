@@ -23,6 +23,9 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         with:
           node-version: '22'
+      - name: Install pinned independent XKRX calendar
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        run: python3 -m pip install 'exchange_calendars==4.13.3'
       - name: Read existing audited Turso 120-session source and compute research only
         if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         env:
