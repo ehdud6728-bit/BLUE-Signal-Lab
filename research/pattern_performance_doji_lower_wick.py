@@ -88,11 +88,21 @@ def summarize(events,days,idx,bars,aud,selected,h):
     # Same continuous-path population comparison, so a missing path cannot silently improve risk.
     path_contrasts={k:metrics([x for x in eligible if (x["bin"] in BINS[3:])==(k=="GE70")]) for k in ("LT70","GE70")}
     down=[x for x in all_rows if x["prior_down"] is True]
+    # Keep the original 70% study unchanged; the user chose 90% as the new comparison.
+    extreme={"all":{"ALL":metrics(all_rows),"LT90":metrics([x for x in all_rows if x["bin"]!="GE90"]),"GE90":metrics(groups["GE90"])},
+             "prior_down":{"ALL":metrics(down),"LT90":metrics([x for x in down if x["bin"]!="GE90"]),"GE90":metrics([x for x in down if x["bin"]=="GE90"])}}
+    for scope in extreme.values():
+        for k in ("n","wins","full_path_n"):
+            need(scope["ALL"][k]==scope["LT90"][k]+scope["GE90"][k],"EXTREME90_PARTITION")
+    for rs in ([x for x in all_rows if x["bin"]!="GE90"],down,[x for x in down if x["bin"]!="GE90"]):
+        if rs:
+            exact=sorted(x["exact"] for x in rs);m=metrics(rs);n=len(exact)
+            need(m["wins"]==sum(x>0 for x in exact) and abs(m["mean_pct"]-float(sum(exact,F(0))/n))<=.000051 and abs(m["median_pct"]-float((exact[(n-1)//2]+exact[n//2])/2))<=.000051,"EXTREME90_ARITHMETIC")
     sub={"prior_down":{b:metrics([x for x in down if x["bin"]==b]) for b in BINS}}
     for field,labels in (("atr_ratio",("LT1","1_2","GE2","UNKNOWN")),("amount_ratio",("LT_HALF","HALF_1","GE1","UNKNOWN")),("upper",("LE20","GT20")),("env_depth",("NO_PENETRATION","LT1","1_3","GE3","UNKNOWN")),("range_pct",("LT3","3_5","GE5"))):
         sub[field]={v:{k:metrics([x for x in all_rows if x[field]==v and (x["bin"] in BINS[3:])==(k=="GE70")]) for k in ("LT70","GE70")} for v in labels}
     return dict(signal_days=sorted(selected),mature_days=sorted(mature),audited_signal_days=len(selected&set(aud)),coverage=dict(counts),
-      all=metrics(all_rows),bins={k:metrics(v) for k,v in groups.items()},contrasts=contrasts,continuous_path_contrasts=path_contrasts,subgroups=sub)
+      all=metrics(all_rows),bins={k:metrics(v) for k,v in groups.items()},contrasts=contrasts,continuous_path_contrasts=path_contrasts,extreme90=extreme,subgroups=sub)
 
 def exact_calendar(stored):
     import exchange_calendars as xc
@@ -149,6 +159,7 @@ def main():
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+"\n")
     print("BLUE_DOJI_WICK_SUMMARY",json.dumps({k:report[k] for k in ("asof","sessions","calendar_sessions","calendar_proof","calendar_sha256","audit_days","base_signals","doji_events","split_day","primary","source_sha256")}))
     print("BLUE_DOJI_FORWARD",json.dumps({"asof":report["asof"],"frozen_after":"2026-12-16","scope":"AVAILABLE_SOURCE_WINDOW_ONLY","horizons":{str(h):{"coverage":report["windows"][str(h)]["forward_since_2026_12_17"]["coverage"],"contrasts":report["windows"][str(h)]["forward_since_2026_12_17"]["contrasts"],"bins":report["windows"][str(h)]["forward_since_2026_12_17"]["bins"]} for h in HORIZONS}}))
+    print("BLUE_DOJI_EXTREME90",json.dumps({"asof":report["asof"],"horizons":{str(h):{w:report["windows"][str(h)][w]["extreme90"] for w in ("all","recent28","forward_since_2026_12_17")} for h in HORIZONS}}))
     print("BLUE_DOJI_CALENDAR_GAPS",json.dumps(dict(missing_count=len(report["missing_eod_dates"]),missing_first=report["missing_eod_dates"][:5],missing_last=report["missing_eod_dates"][-5:],unaudited=report["unaudited_days"])))
     for h in (1,3,5,10):
         for w in ("all","earlier","later","recent28","recent5_mature"):

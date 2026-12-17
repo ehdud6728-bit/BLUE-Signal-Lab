@@ -2,10 +2,10 @@ import {useState} from 'react';
 import {DOJI_WICK_CENTER_DATA} from './doji-wick-center-data';
 import {RECENT_ASOF} from './recent-pattern-data';
 type Row=[number,number,number|null,number|null,number|null,number|null,number|null,number,number,number];
-type Window={days:number;coverage:Record<string,number>;rows:Record<string,Row>;down:Record<string,Row>};
+type Window={days:number;coverage:Record<string,number>;rows:Record<string,Row>;down:Record<string,Row>;extreme90?:Record<'all'|'prior_down',Record<'ALL'|'LT90'|'GE90',Row>>};
 type Data={schema:string;asof:string;source_sha256:string;calendar_sha256:string;run_id:string;recent_start:string;forward_start:string;recent:Record<string,Window>;forward:Record<string,Window>|null};
 const bins=['LT30','30_50','50_70','70_90','GE90'];
-const names:Record<string,string>={ALL:'도지 전체',LT70:'70% 미만',GE70:'70% 이상',LT30:'30% 미만','30_50':'30~50%','50_70':'50~70%','70_90':'70~90%',GE90:'90% 이상'};
+const names:Record<string,string>={ALL:'도지 전체',LT90:'90% 이상 제외',LT70:'70% 미만',GE70:'70% 이상',LT30:'30% 미만','30_50':'30~50%','50_70':'50~70%','70_90':'70~90%',GE90:'90% 이상'};
 const fmt=(v:number|null,signed=false)=>v==null?'—':(signed&&v>0?'+':'')+v.toFixed(2)+'%';
 function validRow(r:unknown):r is Row{
  if(!Array.isArray(r)||r.length!==10)return false;
@@ -22,6 +22,20 @@ function validWindow(w:Window|undefined){
  const sum=(ks:string[],i:0|1|7)=>ks.reduce((a,k)=>a+w.rows[k][i],0);
  return [0,1,7].every(i=>sum(bins,i as 0|1|7)===w.rows.ALL[i as 0|1|7]&&sum(['LT70','GE70'],i as 0|1|7)===w.rows.ALL[i as 0|1|7])&&bins.every(k=>w.down[k][0]<=w.rows[k][0])&&w.coverage.endpoint_available===w.rows.ALL[0];
 }
+// Old snapshot has disjoint bin counts but no pooled median. Reuse counts only
+// until an exact event-level aggregate has been published; never average medians.
+function extremeRows(w:Window,down:boolean){
+ const base=down?w.down:w.rows;
+ const exact=w.extreme90?.[down?'prior_down':'all'];
+ const keys=['ALL','LT90','GE90'] as const;
+ if(exact&&keys.every(k=>validRow(exact[k]))&&[0,1,7].every(i=>exact.ALL[i as 0|1|7]===exact.LT90[i as 0|1|7]+exact.GE90[i as 0|1|7]&&exact.LT90[i as 0|1|7]===bins.slice(0,4).reduce((a,k)=>a+base[k][i as 0|1|7],0)&&exact.GE90[i as 0|1|7]===base.GE90[i as 0|1|7]))return keys.map(k=>({key:k,n:exact[k][0],wins:exact[k][1],up:exact[k][2],median:exact[k][4],mean:exact[k][3],mae:exact[k][5],mfe:exact[k][6],path:exact[k][7]}));
+ return keys.map(k=>{
+  const direct=k==='GE90'?base.GE90:k==='ALL'&&!down?w.rows.ALL:null;
+  const group=k==='LT90'?bins.slice(0,4):k==='GE90'?['GE90']:bins;
+  const n=group.reduce((a,k)=>a+base[k][0],0),wins=group.reduce((a,k)=>a+base[k][1],0);
+  return {key:k,n,wins,up:n?100*wins/n:null,median:direct?.[4]??null,mean:direct?.[3]??null,mae:direct?.[5]??null,mfe:direct?.[6]??null,path:group.reduce((a,k)=>a+base[k][7],0)};
+ });
+}
 export default function DojiWickResearch({horizon}:{horizon:number}){
  const [down,setDown]=useState(false),[forward,setForward]=useState(false);
  const d=DOJI_WICK_CENTER_DATA as unknown as Data;
@@ -29,13 +43,16 @@ export default function DojiWickResearch({horizon}:{horizon:number}){
  const w=valid?(forward?d.forward:d.recent)?.[String(horizon)]:undefined;
  const ready=validWindow(w);
  return <div className="rc-note" aria-label="엔벨20 도지 아래꼬리 비교">
- <h3>엔벨20 도지 · 아래꼬리 성과</h3>
+ <h3>엔벨20 도지 · 극단 아래꼬리 90% 비교</h3>
+ <small>당일 최고가~최저가 전체 폭 중 아래꼬리 비율. 70~90% 미만은 주의 대상 아님.</small>
  <small>{valid?d.asof+' 기준 · '+(d.asof!==RECENT_ASOF?'기존 핵심 조건과 기준일 다름 · ':'')+(forward?'12/17 이후 신규 표본 · 현재 저장 범위':'최근 28개 XKRX 거래일 · '+d.recent_start+'부터'):'검증된 연구 미게시'}</small>
  <div className="rc-toggle"><button type="button" aria-pressed={!forward} onClick={()=>setForward(false)}>최근 28일</button><button type="button" aria-pressed={forward} onClick={()=>setForward(true)}>12/17 이후</button></div>
  <div className="rc-toggle"><button type="button" aria-pressed={!down} onClick={()=>setDown(false)}>전체 도지</button><button type="button" aria-pressed={down} onClick={()=>setDown(true)}>전일 대비 하락</button></div>
  {![1,3,5,10].includes(horizon)?<p>이 연구는 1·3·5·10일만 검증했습니다. 위 기간을 변경해 주세요.</p>:!ready||!w?<p>{forward?'신규 표본 집계 미게시 또는 검증 미완료':'해당 기간 검증 결과 미확인'}</p>:<>
  <small>D+{horizon} · 신호 감사 {w.days}일 · {down?bins.reduce((a,k)=>a+w.down[k][0],0):w.rows.ALL[0]}건 성숙 표본{!down?' · 미성숙 '+(w.coverage.pending??0)+'건 · 종료가 미확인 '+(w.coverage.missing_endpoint??0)+'건':''}</small>
- {!down&&<div className="rc-metrics">{['LT70','GE70'].map(k=><div key={k}><span>{names[k]} · {w.rows[k][0]}건</span><b>{fmt(w.rows[k][2])}</b><small>중앙 {fmt(w.rows[k][4],true)}</small></div>)}</div>}
+ <div className="rc-metrics">{extremeRows(w,down).map(r=><div key={r.key}><span>{names[r.key]} · {r.n}건</span><b>{fmt(r.up)}</b><small>중앙 {fmt(r.median,true)}</small></div>)}</div>
+ <small>90% 이상 제외 전후 비교 · 합산 중앙값은 원시 사례 재계산 결과가 있을 때만 표시합니다.</small>
+ <details><summary>90% 제외 전후 평균 · 최대 상승/하락폭</summary><div className="rc-table-scroll"><table className="rc-heat"><thead><tr><th>조건</th><th>평균</th><th>중앙 MFE</th><th>중앙 MAE</th></tr></thead><tbody>{extremeRows(w,down).map(r=><tr key={r.key}><th>{names[r.key]}</th><td>{fmt(r.mean,true)}</td><td>{fmt(r.mfe,true)}</td><td>{fmt(r.mae,true)}</td></tr>)}</tbody></table></div></details>
  <div className="rc-table-scroll"><table className="rc-heat"><thead><tr><th scope="col">아래꼬리</th><th scope="col">상승률</th><th scope="col">중앙</th><th scope="col">표본</th></tr></thead><tbody>{bins.map(k=>{const r=(down?w.down:w.rows)[k];return <tr key={k}><th scope="row">{names[k]}</th><td>{fmt(r[2])}</td><td>{fmt(r[4],true)}</td><td>{r[0]}{r[0]<30||r[8]<5||r[9]<10?'*':''}</td></tr>})}</tbody></table></div>
  <details><summary>평균 수익률 · 최대 상승/하락폭</summary><div className="rc-table-scroll"><table className="rc-heat"><thead><tr><th>아래꼬리</th><th>평균</th><th>중앙 MFE</th><th>중앙 MAE</th><th>경로</th></tr></thead><tbody>{bins.map(k=>{const r=(down?w.down:w.rows)[k];return <tr key={k}><th>{names[k]}</th><td>{fmt(r[3],true)}</td><td>{fmt(r[6],true)}</td><td>{fmt(r[5],true)}</td><td>{r[7]}</td></tr>})}</tbody></table></div></details>
  <small>* 표본 30건·신호일 5일·10종목 미만 중 하나 해당. MFE/MAE는 연속 경로 확인 사례만. 최초 D+3 가설 미충족 · D+1/5 탐색 · 자동 제외/추천 아님.</small>
