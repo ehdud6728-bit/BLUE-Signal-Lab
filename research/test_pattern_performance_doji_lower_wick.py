@@ -26,6 +26,7 @@ class Test(unittest.TestCase):
         self.assertLess(max(e["signal_days"]),min(l["signal_days"]));self.assertEqual(e["all"]["n"],10);self.assertEqual(l["all"]["n"],5)
         self.assertEqual(r["primary"]["earlier"]["status"],"INSUFFICIENT_SAMPLE")
         self.assertEqual(len(r["windows"]["3"]["recent5_mature"]["signal_days"]),5)
+        self.assertEqual(r["windows"]["3"]["forward_since_2026_12_17"]["all"]["n"],0)
     def test_invalid_and_missing(self):
         src=fixture();bad=copy.deepcopy(src);bad["bars"].append(bad["bars"][0])
         with self.assertRaisesRegex(ValueError,"BAR_INVALID"):analyze(bad, [x['day'] for x in bad['eod_days']], {'provider':'SYNTHETIC_TEST'})

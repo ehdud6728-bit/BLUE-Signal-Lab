@@ -3,9 +3,13 @@ import {matchedRecent,AUDITED_CONTEXT_MARKER,PROVISIONAL_CONTEXT_MARKER} from '.
 import {WEEKLY_PATTERN_DATA} from './weekly-pattern-data.ts';
 import {validatedWeeklySnapshot,previousWeeklyPeriod} from './weekly-pattern-match.ts';
 import {verifiedCandleFeatures,exactConditionMatch} from './stock-research-reference.ts';
+import {isDojiWickPreset,dojiWickPresetMatch,dojiWickState} from './doji-wick-observation.ts';
 export type AiCaseSelection={asof:string;group:string;pattern:string;horizon:number};
 export const SEARCH_PRESETS=[
  {key:'ENV20_BULL',label:'엔벨20 하단 + 일반·장대양봉'},
+ {key:'ENV20_DOJI_LT70',label:'엔벨20 도지 · 긴 아래꼬리 제외 (<70%)'},
+ {key:'ENV20_DOJI_GE70',label:'엔벨20 도지 · 긴 아래꼬리 관찰 (70% 이상)'},
+ {key:'ENV20_DOJI_GE90',label:'엔벨20 도지 · 극단 아래꼬리 관찰 (90% 이상)'},
  {key:'RECENT28_D3',label:'최근 28거래일 우수 패턴'},
  {key:'RECENT5_D3',label:'최근 5거래일 우수 패턴'},
  {key:'IMPROVING_D3',label:'최근 성과 개선 중인 관찰 패턴'}
@@ -19,7 +23,7 @@ function presetWeekly(){
 }
 function presetReady(s:AiCaseSelection){
  if(!isSearchPreset(s))return false;
- if(s.pattern==='ENV20_BULL')return true;
+ if(s.pattern==='ENV20_BULL'||isDojiWickPreset(s.pattern))return true;
  if(s.pattern==='RECENT28_D3')return RECENT_SESSIONS===28;
  return RECENT_SESSIONS===28&&!!presetWeekly();
 }
@@ -29,6 +33,7 @@ function presetCases(s:AiCaseSelection):AiCaseSelection[]{
 }
 function presetMatch(s:AiCaseSelection,day:string,signals:string[],input:unknown){
  if(!presetReady(s))return false;
+ if(isDojiWickPreset(s.pattern))return dojiWickPresetMatch(s.pattern,signals,input);
  const f=verifiedCandleFeatures(input);
  if(!f.CANDLE)return false;
  if(s.pattern==='ENV20_BULL')return signals.includes('ENV20_LOWER_TOUCH')&&(f.CANDLE==='BULL'||f.CANDLE==='LONG_BULL');
@@ -72,6 +77,7 @@ export const sameAiCase=(a:unknown,b:AiCaseSelection)=>!!a&&typeof a==='object'&
 export function selectedCaseUnknown(s:AiCaseSelection,signals:string[],input:unknown,day=RECENT_ASOF):boolean{
  if(isSearchPreset(s)){
   if(!presetReady(s)||presetMatch(s,day,signals,input))return false;
+  if(isDojiWickPreset(s.pattern))return dojiWickState(signals,input)==='UNKNOWN';
   if(s.pattern==='ENV20_BULL')return signals.includes('ENV20_LOWER_TOUCH')&&!verifiedCandleFeatures(input).CANDLE;
   const cases=presetCases(s).filter(x=>signals.includes(x.pattern.split('|')[0]));
   if(!verifiedCandleFeatures(input).CANDLE)return cases.length>0;

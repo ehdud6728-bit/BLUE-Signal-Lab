@@ -130,7 +130,7 @@ def analyze(src,calendar=None,calendar_proof=None):
         # No training outcome reaches the holdout signal dates. Warmup only for auxiliary context.
         recent28=days[-28:]; matured5=days[-(h+5):-h]
         windows[str(h)]={name:summarize(events,days,idx,bars,aud,ds,h) for name,ds in (
-          ("all",stored),("earlier",[d for d in stored if idx[d]+h<split]),("later",[d for d in stored if d>=split_day]),("recent28",recent28),("recent5_mature",matured5))}
+          ("all",stored),("earlier",[d for d in stored if idx[d]+h<split]),("later",[d for d in stored if d>=split_day]),("recent28",recent28),("recent5_mature",matured5),("forward_since_2026_12_17",[d for d in days if d>="2026-12-17"]))}
     def criterion(w):
         a,b=(w["contrasts"][k] for k in ("LT70","GE70"))
         enough=all(x["n"]>=30 and x["dates"]>=5 and x["stocks"]>=10 for x in (a,b))
@@ -148,6 +148,7 @@ def main():
     report=analyze(src);report["source_sha256"]=hashlib.sha256(raw).hexdigest()
     a.output.parent.mkdir(parents=True,exist_ok=True);a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False)+"\n")
     print("BLUE_DOJI_WICK_SUMMARY",json.dumps({k:report[k] for k in ("asof","sessions","calendar_sessions","calendar_proof","calendar_sha256","audit_days","base_signals","doji_events","split_day","primary","source_sha256")}))
+    print("BLUE_DOJI_FORWARD",json.dumps({"asof":report["asof"],"frozen_after":"2026-12-16","scope":"AVAILABLE_SOURCE_WINDOW_ONLY","horizons":{str(h):{"coverage":report["windows"][str(h)]["forward_since_2026_12_17"]["coverage"],"contrasts":report["windows"][str(h)]["forward_since_2026_12_17"]["contrasts"],"bins":report["windows"][str(h)]["forward_since_2026_12_17"]["bins"]} for h in HORIZONS}}))
     print("BLUE_DOJI_CALENDAR_GAPS",json.dumps(dict(missing_count=len(report["missing_eod_dates"]),missing_first=report["missing_eod_dates"][:5],missing_last=report["missing_eod_dates"][-5:],unaudited=report["unaudited_days"])))
     for h in (1,3,5,10):
         for w in ("all","earlier","later","recent28","recent5_mature"):
