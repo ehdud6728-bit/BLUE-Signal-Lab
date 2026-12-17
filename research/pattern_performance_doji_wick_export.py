@@ -21,13 +21,16 @@ def window(w):
     need(all(down[k][0]<=rows[k][0] and down[k][1]<=rows[k][1] for k in BINS),"DOWN_SUBSET")
     cov={k:w["coverage"].get(k,0) for k in ("signals","endpoint_available","full_path","pending","missing_endpoint","missing_or_discontinuous_path")}
     need(all(type(v) is int and v>=0 for v in cov.values()) and cov["endpoint_available"]==rows["ALL"][0] and cov["full_path"]==rows["ALL"][7] and cov["signals"]==cov["endpoint_available"]+cov["pending"]+cov["missing_endpoint"],"COVERAGE")
-    extreme={s:{k:row(w["extreme90"][s][k]) for k in ("ALL","LT90","GE90")} for s in ("all","prior_down")}
+    extreme={s:{k:row(w["extreme90"][s][k]) for k in ("ALL","LT50","LT70","LT90","GE90")} for s in ("all","prior_down")}
     for scope,base in (("all",rows),("prior_down",down)):
         x=extreme[scope]
         need(x["GE90"]==base["GE90"],"EXTREME90_EXACT")
-        if scope=="all":need(x["ALL"]==rows["ALL"],"EXTREME90_ALL")
+        if scope=="all":
+            need(x["ALL"]==rows["ALL"],"EXTREME90_ALL")
+            need(x["LT70"]==rows["LT70"] and x["LT50"]==row(w["contrasts"]["LT50"]),"THRESHOLD_EXACT")
         for i in (0,1,7):
             need(x["ALL"][i]==sum(base[k][i] for k in BINS)==x["LT90"][i]+x["GE90"][i] and x["LT90"][i]==sum(base[k][i] for k in BINS[:-1]),"EXTREME90_PARTITION")
+            need(x["LT50"][i]==sum(base[k][i] for k in BINS[:2]) and x["LT70"][i]==sum(base[k][i] for k in BINS[:3]),"THRESHOLD_PARTITION")
     return {"days":w["audited_signal_days"],"coverage":cov,"rows":rows,"down":down,"extreme90":extreme}
 def build(report,snapshot,manifest,run_id):
     need(report["schema"]=="BLUE_ENV20_DOJI_WICK_V2_EXACT_CALENDAR" and report["status"]=="RESEARCH_ONLY" and report["asof"]==snapshot["asof"]==manifest["asof"] and report["source_sha256"]==manifest["source_sha256"] and manifest["source_unchanged"] is True and report["calendar_proof"]["provider"]=="XKRX_EXCHANGE_CALENDARS" and report["calendar_proof"]["version"]=="4.13.3","SOURCE_MISMATCH")
