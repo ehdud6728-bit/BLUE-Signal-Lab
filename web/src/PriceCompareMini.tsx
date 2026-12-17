@@ -27,7 +27,7 @@ export const quoteWarning=(status:string|null|undefined,reason:string|null|undef
  if(status==='RETRY')return issueLabel[reason||'']||'시세 수집 재시도 예정';
  return null;
 };
-export default function PriceCompareMini({data,baseline,day,prior,lineSeed,cloudSeed,emaSeed,g80,g80Status,loading=false,compact=false,onRequest,requesting=false,requestDisabled=false,requestLabel='↻ 시세 갱신'}: {data?:PriceCompare;baseline?:number|null;day:string;prior?:unknown;lineSeed?:unknown;cloudSeed?:unknown;emaSeed?:unknown;g80?:unknown;g80Status?:unknown;loading?:boolean;compact?:boolean;onRequest?:()=>void;requesting?:boolean;requestDisabled?:boolean;requestLabel?:string}){
+export default function PriceCompareMini({data,baseline,day,prior,lineSeed,cloudSeed,emaSeed,g80,g80Status,loading=false,compact=false,onRequest,requesting=false,requestDisabled=false,requestLabel='↻ 시세 갱신',provisional=false,provisionalContext,observedAt}: {data?:PriceCompare;baseline?:number|null;day:string;prior?:unknown;lineSeed?:unknown;cloudSeed?:unknown;emaSeed?:unknown;g80?:unknown;g80Status?:unknown;loading?:boolean;compact?:boolean;onRequest?:()=>void;requesting?:boolean;requestDisabled?:boolean;requestLabel?:string;provisional?:boolean;provisionalContext?:unknown;observedAt?:string|null}){
  const hasLatest=typeof data?.latest_price==='number'&&data.latest_price>0&&!!data.latest_day;
  const sameDayLatest=hasLatest&&data!.latest_day===data!.day;
  const kstParts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23',weekday:'short'}).formatToParts(new Date());
@@ -41,6 +41,7 @@ export default function PriceCompareMini({data,baseline,day,prior,lineSeed,cloud
  const queueWarning=quoteWarning(data?.quote_status,data?.quote_error);
  const recentReturn=hasLatest&&!sameDayLatest?difference(data!.latest_price,baseline):null;
  const drawdown=hasLatest&&high.price!==null&&high.price>=data!.latest_price!&&!sameDayLatest?difference(data!.latest_price,high.price):null;
+ if(provisional)return <div className={'r1593-compare price-summary-v11'+(compact?' r1593-compare-compact':'')}><small className="price-summary-basis">{received(observedAt)||'수신시각 미확인'} · KIS 잠정 · 확정 수익률 미산정</small><ObservedPriceMiniChart baseline={baseline} today={today} day={day} provisional provisionalContext={provisionalContext}/></div>;
  return <div className={'r1593-compare price-summary-v11'+(compact?' r1593-compare-compact':'')}>
   <small className="price-summary-basis">발견가 대비 수익률 · 저장 시세</small>
   <div className="price-summary-grid">
