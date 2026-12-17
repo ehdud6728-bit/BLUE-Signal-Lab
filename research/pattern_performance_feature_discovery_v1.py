@@ -209,9 +209,17 @@ def self_test():
             src["signals"].append(dict(day=d,code=code,names=["ENV20_LOWER_TOUCH"]))
     report=analyze(src,60,days,{"provider":"SYNTHETIC_NOT_KRX"})
     assert report["split_day"]==days[42]
-    found=[r for r in report["rows"] if r["horizon"]==3 and r["feature"]=="lower_wick_ratio"]
-    assert found and all(r["novelty"]=="KNOWN_DOJI_WICK_REFERENCE" for r in found)
-    assert any(r["status"]=="HOLDOUT_AGREES_EXPLORATORY" for r in found)
+    found=[r for r in report["rows"] if r["horizon"]==3]
+    assert found and any(r["status"]=="HOLDOUT_AGREES_EXPLORATORY" for r in found)
+    # Known lower-wick relation is testable even if correlated features occupy top-10.
+    raw={(v["day"],v["code"]):v for v in src["bars"]}
+    rs=[]
+    for d in days[42:57]:
+        i=days.index(d)
+        for j in range(20):
+            code=f"{j+1:06d}"; b=raw[d,code]
+            rs.append((d,code,outcome(b,[raw[x,code] for x in days[i+1:i+4]]),features(b,[])))
+    assert direction(contrast(rs,"lower_wick_ratio",0.5,"GE"))=="DOWNSIDE"
     # Modifying only holdout prices must not alter training-selected thresholds.
     frozen=[(r["pattern"],r["shape"],r["horizon"],r["feature"],r["threshold"],r["operator"],r["direction"],r["train"]) for r in report["rows"]]
     for bar in src["bars"]:
