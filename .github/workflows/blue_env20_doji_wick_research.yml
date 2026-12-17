@@ -1,0 +1,45 @@
+name: BLUE ENV20 DOJI Lower Wick (RESEARCH ONLY)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'research/pattern_performance_doji_lower_wick.py'
+      - 'research/test_pattern_performance_doji_lower_wick.py'
+      - '.github/workflows/blue_env20_doji_wick_research.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-env20-doji-wick-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact candle buckets and mature paths
+        run: python3 research/test_pattern_performance_doji_lower_wick.py
+      - uses: actions/setup-node@v4
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        with:
+          node-version: '22'
+      - name: Read existing audited Turso 120-session source and compute research only
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd tools/turso
+          npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+          cd ../..
+          private_dir=$(mktemp -d "$RUNNER_TEMP/blue-doji-wick.XXXXXX")
+          trap 'rm -rf "$private_dir"' EXIT
+          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$private_dir/source.json"
+          python3 research/pattern_performance_doji_lower_wick.py --source "$private_dir/source.json" --output output/doji-wick/report.json --sessions 120
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+        with:
+          name: BLUE_ENV20_DOJI_WICK
+          path: output/doji-wick/report.json
+          if-no-files-found: error
