@@ -145,3 +145,12 @@ test('rejects inconsistent quote rejection totals while retaining legacy compati
  d.result.quote_coverage.joinedRaw=5;
  assert.throws(()=>validateSnapshot(d.result,d.quotes),/INVALID_PROVISIONAL_REJECTION_COVERAGE/);
 });
+
+test('bounded compact OHLC prefix is validated before immutable publication',()=>{
+ const data=fixture(),v=data.result.items[0],q=data.quotes[0];
+ const bars=Array.from({length:106},(_,i)=>({t:new Date(Date.parse(day)-(105-i)*86400000).toISOString().slice(0,10),o:q.open,h:q.high,l:q.low,c:q.close}));
+ v.provisional_research={reference,chart:{asof:day,pattern_confirmed:false,data_frequency:'PROVISIONAL_DAILY',bars:bars.slice(-60),mini_ohlc_prefix_v1:bars.slice(0,-60)},stats:{asof:day,history_end:reference,setups:[]}};
+ assert.equal(JSON.parse(validateSnapshot(data.result,data.quotes).rows[0].raw).provisional_research.chart.mini_ohlc_prefix_v1.length,46);
+ v.provisional_research.chart.mini_ohlc_prefix_v1[45]={...bars[46]};
+ assert.throws(()=>validateSnapshot(data.result,data.quotes),/INVALID_PROVISIONAL_MINI_PREFIX/);
+});

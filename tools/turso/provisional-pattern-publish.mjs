@@ -114,6 +114,10 @@ export function validateSnapshot(result,quotes){
         chart.bars.at(-1).t===r.day&&chart.bars.at(-1).c===close&&
         stats?.asof===r.day&&stats.history_end<=q.reference&&Array.isArray(stats.setups)&&stats.setups.length<=12,
         'INVALID_PROVISIONAL_RESEARCH');
+      if(chart.mini_ohlc_prefix_v1!==undefined){
+        const prefix=chart.mini_ohlc_prefix_v1;
+        check(Array.isArray(prefix)&&prefix.length>=1&&prefix.length<=46&&chart.bars.length===60&&prefix.length+chart.bars.length<=106&&prefix.every((b,i)=>b&&Object.keys(b).sort().join(',')==='c,h,l,o,t'&&validDay(b.t)&&b.t<chart.bars[0].t&&(!i||b.t>prefix[i-1].t)&&[b.o,b.h,b.l,b.c].every(x=>typeof x==='number'&&Number.isFinite(x))&&0<b.l&&b.l<=Math.min(b.o,b.c)&&Math.max(b.o,b.c)<=b.h),'INVALID_PROVISIONAL_MINI_PREFIX');
+      }
       for(const setup of stats.setups){
         for(const h of ['5','10','20']){
           const x=setup.horizons?.[h];

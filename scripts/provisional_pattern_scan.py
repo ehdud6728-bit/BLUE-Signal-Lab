@@ -11,6 +11,18 @@ from market_scan import normalise
 from turso_parallel_pattern_scan import scan_r08_parallel
 from chart_research_r10 import backtest,chart_rows
 
+def retain_compact_chart_history(detail, limit=42000):
+    """Preserve exact OHLC needed by the mini chart when rich detail is trimmed."""
+    chart=detail["chart"]
+    size=lambda:len(json.dumps(detail,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode())
+    if size()>limit and len(chart["bars"])>60:
+        # Only the leading compact prefix is extra: reuse the unchanged rich tail.
+        tail=chart["bars"][-106:]
+        prefix=[{k:b[k] for k in ("t","o","h","l","c")} for b in tail[:-60]]
+        chart["bars"]=tail[-60:]
+        chart["mini_ohlc_prefix_v1"]=prefix
+    return detail
+
 def scan_provisional(history, quotes, day, reference, now, workers=1):
     target=pd.Timestamp(day)
     clock=pd.Timestamp(now)
@@ -78,8 +90,7 @@ def scan_provisional(history, quotes, day, reference, now, workers=1):
                 for horizon in setup["horizons"].values():
                     horizon["cases"]=horizon.get("cases",[])[-examples:] if examples else []
             if len(json.dumps(detail,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode())<=42000:break
-        if len(json.dumps(detail,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode())>42000:
-            chart["bars"]=chart["bars"][-60:]
+        retain_compact_chart_history(detail)
         r["provisional_research"]=detail
     return dict(day=day,status="KIS_PROVISIONAL",observed=len(quotes),eligible=audit["eligible_stocks"],excluded=excluded,items=matches,audit=audit,**coverage)
 
