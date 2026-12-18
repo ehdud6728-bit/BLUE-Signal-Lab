@@ -276,28 +276,10 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         local.seconds>=REGULAR_END&&local.seconds<POST_CLOSE_END:
         local.seconds>=9*3600&&local.seconds<REGULAR_END);
     };
-    // Opt-in shadow collection: consume existing quote slots, never increase the provider cap.
     const indexRows=[];
     let indexAttempts=0;
-    if(!afterClose && String(env.BLUE_ENV20_F_INDEX_CAPTURE)==='true' && selected.rows.length>2){
-      for(const market of ['KOSPI','KOSDAQ']){
-        if(!withinWindow(clock())||(requestBudget&&requestBudget.available()===0))break;
-        if(indexAttempts&&!deps.noPacing)await (deps.sleep||sleep)(450);
-        if(!withinWindow(clock()))break;
-        indexAttempts++;
-        try{
-          const row=await (deps.indexQuote||getKisIndexQuote)(env,found.token,market,requestBudget?.normal);
-          if(withinWindow(clock())&&row.market===market&&row.source==='KIS_INDEX_UNVERIFIED'&&Number.isFinite(row.value)&&row.value>0)
-            indexRows.push(row);
-        }catch(e){
-          if(e?.message==='KIS_RATE_LIMIT'){rateLimited=true;break;}
-          if(e?.message==='LOCAL_EXTERNAL_REQUEST_BUDGET'){budgetLimited=true;break;}
-        }
-      }
-      if(indexAttempts&&!rateLimited&&!deps.noPacing)await (deps.sleep||sleep)(450);
-    }
     const reasons={};
-    for(const r of (rateLimited||budgetLimited?[]:selected.rows.slice(0,selected.rows.length-indexAttempts))){
+    for(const r of selected.rows){
       const code=String(r.code||''),close=Number(r.close);
       if(!CODE.test(code)||!Number.isSafeInteger(close)||close<=0){
         rejected++;reasons.INVALID_REFERENCE_SYMBOL=(reasons.INVALID_REFERENCE_SYMBOL||0)+1;continue;
@@ -341,6 +323,22 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         }
       }
     }
+    if(!rateLimited && !budgetLimited && !cutoffReached && requestBudget && requestBudget.available()>=3 && !afterClose && String(env.BLUE_ENV20_F_INDEX_CAPTURE)==='true' && quotes.length>0){
+      for(const market of ['KOSPI','KOSDAQ']){
+        if(!withinWindow(clock())||(requestBudget&&requestBudget.available()===0))break;
+        if(!deps.noPacing)await (deps.sleep||sleep)(450);
+        if(!withinWindow(clock()))break;
+        indexAttempts++;
+        try{
+          const row=await (deps.indexQuote||getKisIndexQuote)(env,found.token,market,requestBudget?.normal);
+          if(withinWindow(clock())&&row.market===market&&row.source==='KIS_INDEX_UNVERIFIED'&&Number.isFinite(row.value)&&row.value>0)
+            indexRows.push(row);
+        }catch(e){
+          if(e?.message==='KIS_RATE_LIMIT'){rateLimited=true;break;}
+          if(e?.message==='LOCAL_EXTERNAL_REQUEST_BUDGET'){budgetLimited=true;break;}
+        }
+      }
+    }
     // Only this path may use reserved slots, after provider collection stops.
     persistence=true;
     stage='PACING_WRITE';
@@ -370,7 +368,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
             args:[kst.date,r.market,r.received_at_utc,r.value,r.source,day]}))
         ],'write');
         indexSaved=indexRows.length;
-      }catch{/* Optional shadow evidence is unavailable. */}
+      }catch{reasons.INDEX_STORAGE_UNAVAILABLE=1;}
     }
     if(!quotes.length)return {status:rateLimited?'KIS_RATE_LIMIT_BACKOFF':cutoffReached?'COLLECTION_WINDOW_ENDED':budgetLimited?'REQUEST_BUDGET_DEFERRED':'NO_VALID_QUOTES',asof:day,page,
       attempted:previous,rejected,rate_limited:rateLimited,window_ended:cutoffReached,budget_limited:budgetLimited,reasons};
