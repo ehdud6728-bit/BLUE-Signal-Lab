@@ -1071,13 +1071,19 @@ function App(){
   const patternCorner=(r:Signal)=>{
     if(storageMode!=='turso'||searchSource!=='patterns'||r.unionSources&&!r.unionSources.includes('technical')||r.provisional&&activeProvisional?.day!==r.day||!r.provisional&&patternBackend!=='turso')return null;
     const labels=weeklyEligible(r)?patternCornerLabels(r.day,r.signals,researchFeatures(r)):[];
+    const horizonMatches=searchAiMatches(r.day,r.signals,researchFeatures(r),!r.provisional).filter(x=>[1,3,5].includes(x.horizon_trading_days));
+    const groups=[1,3,5].map(h=>({h,rows:horizonMatches.filter(x=>x.horizon_trading_days===h)})).filter(x=>x.rows.length);
     const wick=dojiWickState(r.signals,researchFeatures(r));
     const warning=wick==='GE90'?'극단 아래꼬리 ≥90% 주의':null;
     const styleLabel=wick==='LT70'?(dojiWickPresetMatch('ENV20_DOJI_LT50',r.signals,researchFeatures(r))?'도지 보수형 <50%':'도지 균형형 50~70% 미만'):wick==='70_90'?'도지 일반형 70~90% 미만':null;
-    if(!labels.length&&!warning&&!styleLabel)return null;
+    if(!labels.length&&!warning&&!styleLabel&&!groups.length)return null;
     const scope=r.provisional?'KIS 잠정 조건 일치':r.day<=RECENT_ASOF?'현재 연구 조건의 과거 일치':'기존 연구 조건 일치';
     return <div className="blue-pattern-corner" role="note" aria-label={[...labels.map(x=>x.text),warning,styleLabel].filter(Boolean).join(' · ')+' · '+scope} title={(labels.length?RECENT_ASOF+' 연구 · D+3 종가 관측 · '+scope:'')+(warning?' · 2026-12-16 탐색 연구 위험 관찰 · '+(r.provisional?'KIS 잠정':'확정')+' · 제외 자동 적용 아님':'')}>
       {labels.map(x=><span className={'blue-pattern-corner-'+x.key} key={x.key}>{x.text}</span>)}
+      {groups.map(({h,rows})=><details key={h} style={{width:'100%',minWidth:0,fontSize:'0.75rem'}} onClick={e=>e.stopPropagation()}>
+        <summary style={{cursor:'pointer',color:'#a47b29',overflowWrap:'anywhere'}}>D+{h} · {patternLabel(rows[0].pattern)} · {rows[0].positive_return_probability_pct.toFixed(1)}%{rows.length>1?' 외 '+(rows.length-1)+'개':''}</summary>
+        <div style={{color:'inherit',textAlign:'left',overflowWrap:'anywhere'}}>{rows.map(x=><div key={x.group+'|'+x.pattern} style={{marginTop:4}}>{patternLabel(x.pattern)} · 상승 {x.positive_return_probability_pct.toFixed(1)}% · 평균 {x.mean_return_pct.toFixed(2)}% · 중앙 {x.median_return_pct.toFixed(2)}% · {x.sample_count}건</div>)}<small>{RECENT_ASOF} 연구 · {scope} · 미래 확률 아님</small></div>
+      </details>)}
       {styleLabel&&<span>{styleLabel}{r.provisional?' · 잠정':''}</span>}
       {warning&&<span style={{color:'#3979bd'}}>{warning}{r.provisional?' · 잠정':''}</span>}
     </div>;
