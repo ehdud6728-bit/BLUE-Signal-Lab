@@ -11,8 +11,6 @@ on:
         type: boolean
         default: false
         description: Store today's confirmed risk observation
-  schedule:
-    - cron: '30 11 * * 1-5'
 permissions:
   contents: read
 concurrency:
@@ -26,7 +24,7 @@ jobs:
       - run: python3 research/env20_f_shadow.py --test
       - run: python3 research/test_pattern_performance_short_cases.py
   frozen-research:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.BLUE_ENV20_F_AUTO == 'true'))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     needs: synthetic
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -54,7 +52,7 @@ jobs:
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
           DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
           PYTHONPATH: scripts
-          CAPTURE: ${{ inputs.capture || github.event_name == 'schedule' }}
+          CAPTURE: ${{ inputs.capture }}
         run: |
           set -euo pipefail
           umask 077
@@ -63,7 +61,7 @@ jobs:
           if [[ "$CAPTURE" == true ]]; then args+=(--capture "$RUNNER_TEMP/blue-env20-private/capture.json"); fi
           python3 research/env20_f_shadow.py --source "$RUNNER_TEMP/blue-env20-private/source.json" --out output/env20-risk-value/aggregate.json "${args[@]}"
       - name: Store private same-day capture
-        if: inputs.capture || github.event_name == 'schedule'
+        if: inputs.capture
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
