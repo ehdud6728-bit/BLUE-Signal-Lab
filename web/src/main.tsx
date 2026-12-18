@@ -1076,7 +1076,11 @@ function App(){
     const wick=dojiWickState(r.signals,researchFeatures(r));
     const warning=wick==='GE90'?'극단 아래꼬리 ≥90% 주의':null;
     const styleLabel=wick==='LT70'?(dojiWickPresetMatch('ENV20_DOJI_LT50',r.signals,researchFeatures(r))?'도지 보수형 <50%':'도지 균형형 50~70% 미만'):wick==='70_90'?'도지 일반형 70~90% 미만':null;
-    if(!labels.length&&!warning&&!styleLabel&&!groups.length)return null;
+    const fRatio=num(r,'amount_ratio20');
+    const fEligible=r.provisional&&r.signals.includes('ENV20_LOWER_TOUCH')&&fRatio!==null&&fRatio>=0.5&&fRatio<1;
+    const fRisk=r.extras?.env20_f_observation_v1 as {basis?:string;day?:string;observed_at?:string;chart_risk?:boolean|null;market_risk?:boolean|null}|undefined;
+    const fValid=fEligible&&fRisk?.basis==='KIS_PROVISIONAL'&&fRisk.day===r.day&&fRisk.observed_at===r.observed_at_utc;
+    if(!labels.length&&!warning&&!styleLabel&&!groups.length&&!fEligible)return null;
     const scope=r.provisional?'KIS 잠정 조건 일치':r.day<=RECENT_ASOF?'현재 연구 조건의 과거 일치':'기존 연구 조건 일치';
     const shortName=(p:string)=>patternLabel(p).replace(/엔벨20 하단 터치/g,'엔벨20 하단').replace(/일반 (양봉|음봉)/g,'$1').replace(/직전 (5|10|20)일 평균 거래대금 대비/g,'거래대금$1');
     return <div style={{display:'grid',gap:3,width:'100%',minWidth:0,fontSize:'0.75rem',textAlign:'left',margin:'6px 0'}} role="note">
@@ -1086,6 +1090,7 @@ function App(){
       </div>)}
       {styleLabel&&<span>{styleLabel}{r.provisional?' · 잠정':''}</span>}
       {warning&&<span style={{color:'#3979bd'}}>{warning}{r.provisional?' · 잠정':''}</span>}
+      {fEligible&&<div style={{color:'#3979bd'}}>{fValid&&fRisk?.chart_risk===true&&<div>차트 정돈도 위험 · 잠정</div>}{fValid&&fRisk?.market_risk===true&&<div>시황 과열 위험 · 잠정</div>}{(!fValid||fRisk?.chart_risk==null||fRisk?.market_risk==null)&&<div>F 위험 판정 일부 또는 전체 미확인</div>}</div>}
       {!!groups.length&&<details onClick={e=>e.stopPropagation()}><summary style={{cursor:'pointer'}}>AI 패턴 상세 보기 ({horizonMatches.length}개)</summary>{groups.map(({h,rows})=><div key={h}>{rows.map(x=><div key={x.group+'|'+x.pattern} style={{marginTop:4,overflowWrap:'anywhere'}}>D+{h} · {patternLabel(x.pattern)} · 상승 {x.positive_return_probability_pct.toFixed(1)}% · 평균 {x.mean_return_pct.toFixed(2)}% · 중앙 {x.median_return_pct.toFixed(2)}% · {x.sample_count}건</div>)}</div>)}<small>{RECENT_ASOF} 연구 · {scope} · 미래 확률 아님</small></details>}
     </div>;
   };
