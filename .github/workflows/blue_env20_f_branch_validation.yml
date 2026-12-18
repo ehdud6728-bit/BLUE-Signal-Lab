@@ -1,0 +1,37 @@
+name: BLUE ENV20 F Branch Validation
+on:
+  pull_request:
+    paths:
+      - 'collector/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'tools/turso/**'
+      - '.github/workflows/blue_env20_f_branch_validation.yml'
+  push:
+    branches: [research/env20-f-immutable-capture]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check changed source syntax
+        run: |
+          node --check collector/src/core.mjs
+          node --check collector/src/turso-provisional.mjs
+          node --check tools/turso/provisional-input-export.mjs
+          python -m py_compile scripts/env20_f_context.py scripts/env20_f_provisional.py scripts/provisional_pattern_scan.py
+      - name: Run F risk unit tests
+        run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_env20_f_provisional.py -v
+      - name: Install collector dependencies
+        run: npm --prefix collector install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Run collector tests
+        run: npm --prefix collector test
