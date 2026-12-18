@@ -1078,14 +1078,15 @@ function App(){
     const styleLabel=wick==='LT70'?(dojiWickPresetMatch('ENV20_DOJI_LT50',r.signals,researchFeatures(r))?'도지 보수형 <50%':'도지 균형형 50~70% 미만'):wick==='70_90'?'도지 일반형 70~90% 미만':null;
     if(!labels.length&&!warning&&!styleLabel&&!groups.length)return null;
     const scope=r.provisional?'KIS 잠정 조건 일치':r.day<=RECENT_ASOF?'현재 연구 조건의 과거 일치':'기존 연구 조건 일치';
-    return <div className="blue-pattern-corner" role="note" aria-label={[...labels.map(x=>x.text),warning,styleLabel].filter(Boolean).join(' · ')+' · '+scope} title={(labels.length?RECENT_ASOF+' 연구 · D+3 종가 관측 · '+scope:'')+(warning?' · 2026-12-16 탐색 연구 위험 관찰 · '+(r.provisional?'KIS 잠정':'확정')+' · 제외 자동 적용 아님':'')}>
-      {labels.map(x=><span className={'blue-pattern-corner-'+x.key} key={x.key}>{x.text}</span>)}
-      {groups.map(({h,rows})=><details key={h} style={{width:'100%',minWidth:0,fontSize:'0.75rem'}} onClick={e=>e.stopPropagation()}>
-        <summary style={{cursor:'pointer',color:'#a47b29',overflowWrap:'anywhere'}}>D+{h} · {patternLabel(rows[0].pattern)} · {rows[0].positive_return_probability_pct.toFixed(1)}%{rows.length>1?' 외 '+(rows.length-1)+'개':''}</summary>
-        <div style={{color:'inherit',textAlign:'left',overflowWrap:'anywhere'}}>{rows.map(x=><div key={x.group+'|'+x.pattern} style={{marginTop:4}}>{patternLabel(x.pattern)} · 상승 {x.positive_return_probability_pct.toFixed(1)}% · 평균 {x.mean_return_pct.toFixed(2)}% · 중앙 {x.median_return_pct.toFixed(2)}% · {x.sample_count}건</div>)}<small>{RECENT_ASOF} 연구 · {scope} · 미래 확률 아님</small></div>
-      </details>)}
+    const shortName=(p:string)=>patternLabel(p).replace(/엔벨20 하단 터치/g,'엔벨20 하단').replace(/일반 (양봉|음봉)/g,'$1').replace(/직전 (5|10|20)일 평균 거래대금 대비/g,'거래대금$1');
+    return <div style={{display:'grid',gap:3,width:'100%',minWidth:0,fontSize:'0.75rem',textAlign:'left',margin:'6px 0'}} role="note">
+      {!!labels.length&&<div style={{color:'#a47b29'}}>{labels.map(x=>x.text).join(' · ')}</div>}
+      {groups.map(({h,rows})=><div key={h} style={{display:'grid',gridTemplateColumns:'34px minmax(0,1fr) auto',gap:4,alignItems:'center'}}>
+        <span style={{color:'#a47b29'}}>D+{h}</span><span title={patternLabel(rows[0].pattern)} style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{shortName(rows[0].pattern)}</span><span style={{color:'#a47b29',whiteSpace:'nowrap'}}>{rows[0].positive_return_probability_pct.toFixed(1)}%</span>
+      </div>)}
       {styleLabel&&<span>{styleLabel}{r.provisional?' · 잠정':''}</span>}
       {warning&&<span style={{color:'#3979bd'}}>{warning}{r.provisional?' · 잠정':''}</span>}
+      {!!groups.length&&<details onClick={e=>e.stopPropagation()}><summary style={{cursor:'pointer'}}>AI 패턴 상세 보기 ({horizonMatches.length}개)</summary>{groups.map(({h,rows})=><div key={h}>{rows.map(x=><div key={x.group+'|'+x.pattern} style={{marginTop:4,overflowWrap:'anywhere'}}>D+{h} · {patternLabel(x.pattern)} · 상승 {x.positive_return_probability_pct.toFixed(1)}% · 평균 {x.mean_return_pct.toFixed(2)}% · 중앙 {x.median_return_pct.toFixed(2)}% · {x.sample_count}건</div>)}</div>)}<small>{RECENT_ASOF} 연구 · {scope} · 미래 확률 아님</small></details>}
     </div>;
   };
   const weeklySignalRows=(r:Signal)=>weeklyEligible(r)?weeklyStrongSignals(WEEKLY_PATTERN_DATA,RECENT_ASOF,r.day,r.signals):new Map();
@@ -1260,7 +1261,6 @@ function App(){
   const renderStockResults=(cardRows:Signal[],union=false)=><>
           <div className="desktop-results blue-desktop-results" aria-label="PC 종목 검색 결과">
             {cardRows.length?cardRows.map((r,i)=><article key={`${r.code}-${r.day}-${i}`} className={'clickable'+stockHighlight(r)}>
-              {patternCorner(r)}
               <div className="blue-pc-stock-main">
                 <section className="blue-pc-stock-id">
                   <div className="blue-pc-stock-heading">
@@ -1275,14 +1275,15 @@ function App(){
                    {inBasket(r)?<CheckCircle2 size={16}/>:<ShoppingBasket size={16}/>}
                  </button>
                   </div>
-                  <div className="blue-pc-stock-amount">{amountLabel(r)}{unionValues(r)}</div>
+                  {patternCorner(r)}<div className="blue-pc-stock-amount">{amountLabel(r)}{unionValues(r)}</div>
                   <div className="r15125-amount-change">{amountChange(r)}{sortedPercent(r)&&<span> · {sortedPercent(r)}</span>}</div>
                   <div className="blue-pc-stock-signals">{unionTags(r)}{r.signals.map(s=>weeklySignalTag(r,s))}{supplyTag(r)}</div>
                   {goldEvidenceBlock(r)}
                 </section>
                 <section className="blue-pc-stock-price r1593-price-cell" aria-label="가격 정보">
                   <strong>{money(r.close_price)}원</strong><small> · {r.provisional?'KIS 관측가':'검색일 종가'}</small>
-                {r.provisional?<PriceCompareMini compact provisional observedAt={r.observed_at_utc} baseline={r.close_price} day={r.day} provisionalContext={r.extras?.provisional_mini_context_v1}/>:<PriceCompareMini data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} cloudSeed={r.extras?.observed_cloud_seed_v1} emaSeed={r.extras?.observed_ema224_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
+                {patternCorner(r)}
+              {r.provisional?<PriceCompareMini compact provisional observedAt={r.observed_at_utc} baseline={r.close_price} day={r.day} provisionalContext={r.extras?.provisional_mini_context_v1}/>:<PriceCompareMini data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} cloudSeed={r.extras?.observed_cloud_seed_v1} emaSeed={r.extras?.observed_ema224_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                   onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
                   requestLabel={patternBackend==='turso'?'↻ KIS 최신가 조회':'↻ 시세 갱신'}
                   requestDisabled={!!r1595Requesting||r1595Timers.current.size>=3}/>}
@@ -1319,7 +1320,6 @@ function App(){
               <div className="stock-card" role="button" tabIndex={0} onClick={()=>openDetail(r)}
                 onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openDetail(r);}}}
                 aria-label={`${displayName(r)} 상세 분석 보기`}>
-              {patternCorner(r)}
               <div className="stock-top"><div className="stock-identity"><strong>{displayName(r)}</strong><span>{r.code} <span className="stock-dot">·</span> {r.day}</span>{r.unionNameAsOf&&<small>이름 기준 {r.unionNameAsOf}</small>}<StockCardClassification code={r.code} name={displayName(r)} day={r.day} extras={r.extras} strength={marketStrengthView.snapshot} compact/>{storageMode==='turso'&&<RotationSearchCard day={r.day} code={r.code} close={r.close_price} extras={r.extras} meta={rotationMeta} provisional={r.provisional} compact/>}</div><div className="stock-price"><b>{money(r.close_price)}<small>원</small></b><span>{r.provisional?'KIS 관측가':'발견일 종가'}</span></div><ChevronRight size={19} className="stock-chevron"/></div>
               {r.provisional?<PriceCompareMini compact provisional observedAt={r.observed_at_utc} baseline={r.close_price} day={r.day} provisionalContext={r.extras?.provisional_mini_context_v1}/>:<PriceCompareMini compact data={r1593Prices[comparisonKey(r)]} baseline={r.close_price} day={r.day} prior={r.extras?.observed_discovery_candles_v1} lineSeed={r.extras?.observed_line_seed_v1} cloudSeed={r.extras?.observed_cloud_seed_v1} emaSeed={r.extras?.observed_ema224_seed_v1} g80={r.extras?.g80_overlay_v1} g80Status={r.extras?.g80_overlay_status} loading={r1593Busy&&!r1593Prices[comparisonKey(r)]}
                 onRequest={()=>{void requestMissingQuote(r);}} requesting={r1595Requesting===comparisonKey(r)}
