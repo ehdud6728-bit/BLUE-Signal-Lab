@@ -120,11 +120,23 @@ jobs:
         with:
           path: output/provisional/marcap-cache
           key: blue-marcap-raw-v1-${{ steps.marcap.outputs.year }}-${{ steps.marcap.outputs.revision }}
+      - name: Prepare optional F prior index context
+        if: steps.evidence.outputs.ready == 'true' && vars.BLUE_ENV20_F_CONTEXT == 'true'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          REF=$(python -c 'import json; print(json.load(open("output/provisional/quotes.meta.json"))["reference"])')
+          timeout 60s python scripts/env20_f_context.py --day "$DAY" --reference "$REF" --out output/provisional/f-context.json || { rm -f output/provisional/f-context.json; echo F_CONTEXT_UNAVAILABLE; }
       - name: Scan provisional patterns
         if: steps.evidence.outputs.ready == 'true'
         run: |
           python -c 'import json; assert json.load(open("output/provisional/quotes.meta.json"))["eligible"]>0,"NO_VALID_KIS_QUOTES"'
-          python scripts/provisional_pipeline.py --history output/provisional/history.csv --quote-prefix output/provisional/quotes --day "$DAY" --now "$(date -u +%FT%TZ)" --output output/provisional/result.json
+          F_ARGS=()
+          if [[ -s output/provisional/f-context.json ]]; then F_ARGS+=(--risk-context output/provisional/f-context.json); fi
+          python scripts/provisional_pipeline.py --history output/provisional/history.csv --quote-prefix output/provisional/quotes --day "$DAY" --now "$(date -u +%FT%TZ)" --output output/provisional/result.json "${F_ARGS[@]}"
       - name: Validate and optionally publish provisional snapshot
         if: steps.evidence.outputs.ready == 'true'
         env:
