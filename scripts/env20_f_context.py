@@ -3,6 +3,7 @@ import argparse,json,sys
 from pathlib import Path
 from datetime import date,timedelta
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"research"))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from pattern_performance_env20_amount20_downside import load_index
 
 def build(day,reference,loader=load_index):
