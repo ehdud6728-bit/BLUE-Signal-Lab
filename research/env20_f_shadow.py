@@ -46,7 +46,7 @@ def replay(source,index,capture=None):
             row[str(h)]=100*(path[-1]["close"]/b["close"]-1) if len(path)==h+1 and contiguous(path,m) else None
         rows.append(row)
     if capture is not None:
-        need(source['asof_day'] in source['research_audited_days'],'CAPTURE_SIGNAL_AUDIT')
+        need(source['asof_day'] in source['research_audited_dates'],'CAPTURE_SIGNAL_AUDIT')
         capture.extend({k:v for k,v in r.items() if k not in map(str,H)} for r in rows if r['day']==source['asof_day'])
     report={}
     for h in H:
