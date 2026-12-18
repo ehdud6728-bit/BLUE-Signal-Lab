@@ -15,7 +15,6 @@ def geometry(history, market):
     changes=[pct(y,x) for x,y in zip(c,c[1:])]
     path=sum(abs(y-x) for x,y in zip(c,c[1:]))
     signs=[1 if x>0 else -1 for x in changes if x]
-    bodies=[max(0,pct(x["open"],x["close"])) for x in history[:-1]]
     # Use open as denominator for bearish body, not candle range/wick.
     bear=[max(0,100*(x["open"]-x["close"])/x["open"]) for x in history]
     j=max(range(21),key=lambda i:(bear[i],i))
@@ -30,7 +29,7 @@ def geometry(history, market):
         ma_spread_pct=100*(max(ma5,ma10,ma20)-min(ma5,ma10,ma20))/ma20,
         return20=pct(c[-1],c[0]),drawdown20=pct(c[-1],max(highs)),
         range_position20=100*(c[-1]-min(lows))/(max(highs)-min(lows)) if max(highs)>min(lows) else None,
-        prior_runup_pct=pct(max(c[:-1]),min(c[:11])),
+        prior_runup_pct=max(pct(c[j],min(c[:j])) for j in range(1,20)),
         max_bear_body_pct=bear[j],max_bear_age=20-j if bear[j]>0 else None,
         max_bear_position_pct=100*(history[j]["open"]-min(lows))/(max(highs)-min(lows)) if bear[j]>0 and max(highs)>min(lows) else None,
         signal_bear_body_pct=bear[-1],pivot_highs=sum(k=="H" for _,k in pivots),
@@ -167,8 +166,8 @@ def collect_finance(pairs):
     except Stop as e:status="DART_BLOCKED_OR_BUDGET_"+str(e)
     # Public aggregate: do not expose names, code/day pairs, receipts or URLs.
     groups={}
-    for label,pos in (("LOSS10",0),("MATCHED_WIN",1)):
-        members=[cache.get((p[pos]["day"],p[pos]["code"]),{}) for p in pairs if p[pos] is not None]
+    for label,pos in (("LOSS10",0),("MATCHED_LOSS10",0),("MATCHED_WIN",1)):
+        members=[cache.get((p[pos]["day"],p[pos]["code"]),{}) for p in pairs if p[pos] is not None and (label=="LOSS10" or p[1] is not None)]
         ok=[r for r in members if "financial" in r]
         # No mixing CFS/OFS or treating missing as zero.
         groups[label]={"requested":len(members),"financial_n":len(ok),"business_section_n":sum(r.get("business_review")=="HUMAN_REVIEW_REQUIRED" for r in members),
@@ -199,6 +198,7 @@ def main():
     if a.test:self_test();return
     need(all((a.source,a.snapshot,a.out,a.private)),"ARGS")
     raw=a.source.read_bytes();snap=a.snapshot.read_bytes()
+    need(hashlib.sha256(snap).hexdigest()=="02adc26b48fae6e134cf613e602c91ba1c4dbd7eea2af5dce581c49634776242","FROZEN_SNAPSHOT_HASH")
     rows,baseline,bundle,index_hash=extract(json.loads(raw),json.loads(snap))
     hashes={"source_sha256":hashlib.sha256(raw).hexdigest(),"snapshot_sha256":hashlib.sha256(snap).hexdigest()}
     bundle.update(hashes)
