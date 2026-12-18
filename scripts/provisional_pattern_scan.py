@@ -10,6 +10,7 @@ from corporate_actions import adjust_verified_actions
 from market_scan import normalise
 from turso_parallel_pattern_scan import scan_r08_parallel
 from chart_research_r10 import backtest,chart_rows
+from env20_f_provisional import observe
 
 def retain_compact_chart_history(detail, limit=42000):
     """Preserve exact OHLC needed by the mini chart when rich detail is trimmed."""
@@ -23,7 +24,7 @@ def retain_compact_chart_history(detail, limit=42000):
         chart["mini_ohlc_prefix_v1"]=prefix
     return detail
 
-def scan_provisional(history, quotes, day, reference, now, workers=1):
+def scan_provisional(history, quotes, day, reference, now, workers=1, risk_context=None):
     target=pd.Timestamp(day)
     clock=pd.Timestamp(now)
     if clock.tzinfo is None or clock.tz_convert("Asia/Seoul").date()!=target.date() or target.weekday()>=5:
@@ -77,6 +78,14 @@ def scan_provisional(history, quotes, day, reference, now, workers=1):
             r["traded_amount_krw"]=None
             r["amount_ratio20"]=None
         h=groups[r["code"]]
+        # Optional audited context only; never infer an official calendar from MARCAP.
+        ratio=r.get("amount_ratio20")
+        if "ENV20_LOWER_TOUCH" in r.get("signals",[]) and isinstance(ratio,(int,float)) and .5<=ratio<1:
+            ctx=risk_context or {}
+            market=str(h.iloc[-1]["market"])
+            bars=[dict(day=pd.Timestamp(b.date).date().isoformat(),market=str(b.market),open=float(b.open),high=float(b.high),low=float(b.low),close=float(b.close)) for b in h.sort_values("date").tail(41).itertuples()]
+            risk=observe(bars,ctx.get("sessions",[]),market,day,times[r["code"]],ctx.get("indices",{}).get(market))
+            r["env20_f_observation_v1"]=risk
         stats=backtest(h,day,outcome_cutoff=reference)
         stats["limitations"]=stats.get("limitations",[])+["Current setup uses provisional KIS candle; completed outcomes end at prior reference; MARCAP history/calendar parity not independently certified."]
         chart=chart_rows(h,day,points=121)
