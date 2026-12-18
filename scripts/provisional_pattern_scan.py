@@ -79,7 +79,15 @@ def scan_provisional(history, quotes, day, reference, now, workers=1, risk_conte
             r["amount_ratio20"]=None
         h=groups[r["code"]]
         # Optional audited context only; never infer an official calendar from MARCAP.
-        ratio=r.get("amount_ratio20")
+        # Use unrounded turnover from the original verified history, excluding D0.
+        # Corporate-action adjustments must not change the monetary denominator.
+        raw=clean.loc[clean.code.eq(r["code"])].sort_values("date").tail(20)
+        ratio=None
+        current=next((q.get("amount") for q in quotes if q["code"]==r["code"]),None)
+        if len(raw)==20 and type(current) is int and current>0:
+            amounts=raw["amount"]
+            if amounts.notna().all() and (amounts>0).all():
+                ratio=current/float(amounts.mean())
         if "ENV20_LOWER_TOUCH" in str(r.get("signals","")).split(",") and isinstance(ratio,(int,float)) and .5<=ratio<1:
             ctx=risk_context or {}
             market=str(h.iloc[-1]["market"])
