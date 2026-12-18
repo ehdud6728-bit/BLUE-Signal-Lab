@@ -1,0 +1,42 @@
+"""Pure provisional F observation. No I/O, no ranking changes.
+Calendar and index observations must be supplied by an audited caller.
+"""
+from math import isfinite
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+def observe(bars, sessions, market, day, observed_at, index=None):
+    out=dict(state="UNKNOWN",chart_risk=None,market_risk=None,
+             efficiency20=None,range_ratio=None,index_pre5=None,
+             basis="KIS_PROVISIONAL",day=day,observed_at=observed_at)
+    def num(x): return type(x) in (int,float) and isfinite(x) and x>0
+    def stamp(x):
+        t=datetime.fromisoformat(x.replace("Z","+00:00"))
+        if t.tzinfo is None: raise ValueError("NAIVE_CLOCK")
+        return t
+    try:
+        at=stamp(observed_at)
+        if at.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat()!=day: return out
+        if market not in ("KOSPI","KOSDAQ") or sessions!=sorted(set(sessions)) or not sessions or sessions[-1]!=day:return out
+        if len(sessions)>=41 and len(bars)==41 and [b["day"] for b in bars]==sessions[-41:]:
+            valid=all(b["market"]==market and all(num(b[k]) for k in ("open","high","low","close")) and b["low"]<=min(b["open"],b["close"])<=max(b["open"],b["close"])<=b["high"] for b in bars)
+            if valid and all(abs(b["open"]/a["close"]-1)<.4 for a,b in zip(bars,bars[1:])):
+                def window(bs):
+                    cs=[b["close"] for b in bs]
+                    path=sum(abs(y-x) for x,y in zip(cs,cs[1:]))
+                    return abs(cs[-1]-cs[0])/path if path else 0,sum((b["high"]-b["low"])/b["close"] for b in bs)/len(bs)
+                e,a=window(bars[-20:]);_,b=window(bars[-40:-20])
+                out["efficiency20"]=e
+                if b>0:
+                    out["range_ratio"]=a/b
+                    out["chart_risk"]=e<.25 and a/b>1.2
+        if index and len(sessions)>=6 and index["market"]==market and index["day"]==day and index["reference_day"]==sessions[-6] and index["source"]=="KIS_INDEX_VERIFIED" and num(index["value"]) and num(index["reference_close"]):
+            it=stamp(index["observed_at"])
+            if it.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat()==day and 0<=(at-it).total_seconds()<=300:
+                ret=100*(index["value"]/index["reference_close"]-1)
+                out.update(index_pre5=ret,market_risk=ret>=3)
+    except (KeyError,TypeError,ValueError,AttributeError,ZeroDivisionError):
+        pass
+    c,m=out["chart_risk"],out["market_risk"]
+    out["state"]="RISK" if c is True or m is True else "CLEAR" if c is False and m is False else "UNKNOWN"
+    return out
