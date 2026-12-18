@@ -35,7 +35,7 @@ def observe(bars, sessions, market, day, observed_at, index=None):
             if it.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat()==day and 0<=(at-it).total_seconds()<=300:
                 ret=100*(index["value"]/index["reference_close"]-1)
                 out.update(index_pre5=ret,market_risk=ret>=3)
-    except (KeyError,TypeError,ValueError,AttributeError,ZeroDivisionError):
+    except (KeyError,TypeError,ValueError,AttributeError,ZeroDivisionError,IndexError):
         pass
     c,m=out["chart_risk"],out["market_risk"]
     out["state"]="RISK" if c is True or m is True else "CLEAR" if c is False and m is False else "UNKNOWN"
