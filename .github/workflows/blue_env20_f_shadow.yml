@@ -5,6 +5,8 @@ on:
       - 'research/env20_f_shadow.py'
       - '.github/workflows/blue_env20_f_shadow.yml'
       - 'tools/turso/env20-f-capture.mjs'
+      - 'scripts/env20_f_provisional.py'
+      - 'tests/test_env20_f_provisional.py'
   workflow_dispatch:
     inputs:
       capture:
@@ -21,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: PYTHONPATH=scripts python3 -m unittest discover -s tests -p test_env20_f_provisional.py
       - run: python3 research/env20_f_shadow.py --test
       - run: python3 research/test_pattern_performance_short_cases.py
   frozen-research:
