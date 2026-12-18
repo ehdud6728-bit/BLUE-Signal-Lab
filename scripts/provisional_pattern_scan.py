@@ -80,7 +80,7 @@ def scan_provisional(history, quotes, day, reference, now, workers=1, risk_conte
         h=groups[r["code"]]
         # Optional audited context only; never infer an official calendar from MARCAP.
         ratio=r.get("amount_ratio20")
-        if "ENV20_LOWER_TOUCH" in r.get("signals",[]) and isinstance(ratio,(int,float)) and .5<=ratio<1:
+        if "ENV20_LOWER_TOUCH" in str(r.get("signals","")).split(",") and isinstance(ratio,(int,float)) and .5<=ratio<1:
             ctx=risk_context or {}
             market=str(h.iloc[-1]["market"])
             bars=[dict(day=pd.Timestamp(b.date).date().isoformat(),market=str(b.market),open=float(b.open),high=float(b.high),low=float(b.low),close=float(b.close)) for b in h.sort_values("date").tail(41).itertuples()]
@@ -106,7 +106,8 @@ def scan_provisional(history, quotes, day, reference, now, workers=1, risk_conte
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     for k in ("history","quotes","day","reference","now","output"):p.add_argument("--"+k,required=True)
+    p.add_argument("--risk-context")
     a=p.parse_args()
     history=pd.read_csv(a.history,dtype={"Code":str})
-    result=scan_provisional(history,json.loads(Path(a.quotes).read_text()),a.day,a.reference,a.now)
+    result=scan_provisional(history,json.loads(Path(a.quotes).read_text()),a.day,a.reference,a.now,risk_context=json.loads(Path(a.risk_context).read_text()) if a.risk_context else None)
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,default=str,allow_nan=False))
