@@ -1,0 +1,62 @@
+name: BLUE ENV20 Full Cohort (RESEARCH ONLY)
+on:
+  pull_request:
+    paths:
+      - 'research/pattern_performance_env20_full_cohort.py'
+      - '.github/workflows/blue_env20_full_cohort.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-env20-full-cohort-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 research/pattern_performance_env20_full_cohort.py --test
+      - run: python3 research/test_pattern_performance_short_cases.py
+  frozen-research:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Single reuse of audited source export
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+          umask 077
+          mkdir -p "$RUNNER_TEMP/blue-env20-private"
+          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$RUNNER_TEMP/blue-env20-private/source.json"
+          test -s "$RUNNER_TEMP/blue-env20-private/source.json"
+      - name: Exact frozen cohort, chart risk and point-in-time DART pilot
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+          PYTHONPATH: scripts
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -m pip install 'pykrx==1.2.9'
+          python3 research/pattern_performance_env20_full_cohort.py --source "$RUNNER_TEMP/blue-env20-private/source.json" --snapshot research/adaptive-history/2026-12-16.json --out output/env20-risk-value/aggregate.json
+      - name: Preserve aggregate only
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_ENV20_FULL_COHORT
+          path: output/env20-risk-value/aggregate.json
+          if-no-files-found: error
+      - name: Delete private temporary input and evidence
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/blue-env20-private"
