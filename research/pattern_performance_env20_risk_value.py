@@ -29,7 +29,7 @@ def geometry(history, market):
         ma_spread_pct=100*(max(ma5,ma10,ma20)-min(ma5,ma10,ma20))/ma20,
         return20=pct(c[-1],c[0]),drawdown20=pct(c[-1],max(highs)),
         range_position20=100*(c[-1]-min(lows))/(max(highs)-min(lows)) if max(highs)>min(lows) else None,
-        prior_runup_pct=max(pct(c[j],min(c[:j])) for j in range(1,20)),
+        prior_runup_pct=max(0,max(pct(c[j],min(c[:j])) for j in range(1,20))),
         max_bear_body_pct=bear[j],max_bear_age=20-j if bear[j]>0 else None,
         max_bear_position_pct=100*(history[j]["open"]-min(lows))/(max(highs)-min(lows)) if bear[j]>0 and max(highs)>min(lows) else None,
         signal_bear_body_pct=bear[-1],pivot_highs=sum(k=="H" for _,k in pivots),
@@ -156,11 +156,15 @@ def collect_finance(pairs):
                 if f is None:
                     f=api.js("fnlttSinglAcntAll.json",corp_code=corp,bsns_year=year,reprt_code=report,fs_div="OFS");basis="OFS"
                 need(f and isinstance(f.get("list"),list),"FINANCIAL_UNAVAILABLE")
-                r.update(financial=extract_financial(f["list"],receipt,corp,year,report),basis=basis,financial_sha256=sha(json.dumps(f,sort_keys=True,ensure_ascii=False).encode()),status="FINANCIAL_COLLECTED")
+                r.update(financial=extract_financial(f["list"],receipt,corp,year,report),basis=basis,report_period=year+"-"+month,financial_sha256=sha(json.dumps(f,sort_keys=True,ensure_ascii=False).encode()),status="FINANCIAL_COLLECTED")
                 # Official business section evidence only; no technology or commercialization score.
                 try:
                     raw=api.zipped("document.xml",rcept_no=receipt);_,body=business_section(raw)
-                    r.update(business_source_sha256=sha(raw),business_section_sha256=sha(body.encode()),business_section_chars=len(body),business_review="HUMAN_REVIEW_REQUIRED")
+                    terms={"research":r"연구개발|연구 개발|R&D","patent":r"특허|지식재산권","commercial":r"상용화|사업화|양산","sales":r"매출실적|매출 실적|수주잔고|수주 잔고|공급계약"}
+                    evidence={}
+                    for kind,pattern in terms.items():
+                        evidence[kind]=[body[max(0,m.start()-120):min(len(body),m.end()+180)] for m in list(re.finditer(pattern,body))[:3]]
+                    r.update(business_source_sha256=sha(raw),business_section_sha256=sha(body.encode()),business_section_chars=len(body),business_review="HUMAN_REVIEW_REQUIRED",candidate_evidence=evidence)
                 except Reject:r["business_review"]="SOURCE_REJECTED"
             except (Reject,ValueError,KeyError):r["status"]="FINANCIAL_OR_ID_REJECTED" if "financial" not in r else r["status"]
     except Stop as e:status="DART_BLOCKED_OR_BUDGET_"+str(e)
@@ -171,7 +175,7 @@ def collect_finance(pairs):
         ok=[r for r in members if "financial" in r]
         # No mixing CFS/OFS or treating missing as zero.
         groups[label]={"requested":len(members),"financial_n":len(ok),"business_section_n":sum(r.get("business_review")=="HUMAN_REVIEW_REQUIRED" for r in members),
-         "by_basis":{basis:{k:{"n":len(v),"median":median(v) if v else None} for k in (*ACCOUNTS,"op_margin_pct","debt_equity_pct") for v in [[r["financial"][k] for r in ok if r["basis"]==basis and r["financial"][k] is not None]]} for basis in ("CFS","OFS")}}
+         "by_basis_period":{basis+"|"+period:{k:{"n":len(v),"median":median(v) if v else None} for k in (*ACCOUNTS,"op_margin_pct","debt_equity_pct") for v in [[r["financial"][k] for r in ok if r["basis"]==basis and r["report_period"]==period and r["financial"][k] is not None]]} for basis,period in sorted({(r["basis"],r["report_period"]) for r in ok})}}
     return dict(status=status,calls=api.calls if api else 0,groups=groups,technology_assessment="NOT_VALIDATED",commercialization_assessment="NOT_VALIDATED"),records
 
 def self_test():
@@ -206,7 +210,7 @@ def main():
     (a.private/"cases.json").write_text(json.dumps(bundle,ensure_ascii=False,allow_nan=False),encoding="utf-8")
     pairs=matched_pairs(rows)
     finance,records=collect_finance(pairs)
-    (a.private/"research-evidence.json").write_text(json.dumps({"rows":rows,"financial_records":records},ensure_ascii=False,allow_nan=False),encoding="utf-8")
+    (a.private/"research-evidence.json").write_text(json.dumps({"schema":"BLUE_PRIVATE_ENV20_RISK_VALUE_V1","asof":ASOF,"pattern":PATTERN,"rows":rows,"financial_records":records,**hashes},ensure_ascii=False,allow_nan=False),encoding="utf-8")
     need(raw==a.source.read_bytes() and snap==a.snapshot.read_bytes(),"SOURCE_CHANGED")
     result=dict(status="RESEARCH_ONLY",asof=ASOF,pattern=PATTERN,baseline=baseline,full_path_n=len(rows),
       index_sha256=index_hash,chart=compare(rows),finance=finance,matched_pairs=sum(b is not None for _,b in pairs),
