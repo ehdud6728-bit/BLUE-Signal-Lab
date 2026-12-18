@@ -99,7 +99,7 @@ def main():
     if a.test:
         assert direction([100,120,140])=="UP" and direction([-30,-15,-3])=="UP" and direction([100,101,99])=="STABLE"
         assert direction([100,None,90])=="UNKNOWN"
-        assert analyze([dict(day="x",ret=10),dict(day="x",ret=-25)])["B_CHART"]["winner_retention"]==1
+        assert analyze([dict(code="000001",day="2026-11-10",ret=10),dict(code="000002",day="2026-11-10",ret=-25)])["B_CHART"]["winner_retention"]==1
         return
     raw=a.source.read_bytes();snap=a.snapshot.read_bytes()
     need(hashlib.sha256(snap).hexdigest()=="02adc26b48fae6e134cf613e602c91ba1c4dbd7eea2af5dce581c49634776242","FROZEN_HASH")
