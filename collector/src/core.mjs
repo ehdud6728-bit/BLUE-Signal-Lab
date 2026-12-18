@@ -151,6 +151,31 @@ export function parseQuote(candidate, market, phase, json, received, day){
     exchange_tick_time_verified:false,market_phase_verified:false,
     source:'KIS_REST_INQUIRE_PRICE',research_only:true};
 }
+// KIS official domestic index API (v1_국내주식-063).
+// Receipt alone is not proof of a current trading session.
+export async function getKisIndexQuote(env,token,market,fetchFn=(input,init)=>globalThis.fetch(input,init)){
+  const code={KOSPI:'0001',KOSDAQ:'1001'}[market];
+  if(!code)throw Error('KIS_INDEX_INPUT_INVALID');
+  const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-index-price',KIS_BASE);
+  url.searchParams.set('FID_COND_MRKT_DIV_CODE','U');
+  url.searchParams.set('FID_INPUT_ISCD',code);
+  const controller=new AbortController();const abort=setTimeout(()=>controller.abort(),12000);
+  try{
+    const response=await fetchFn(url,{method:'GET',headers:{
+      authorization:'Bearer '+token,appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET,
+      tr_id:'FHPUP02100000',custtype:'P',accept:'application/json'
+    },signal:controller.signal});
+    if(response.status===429)throw Error('KIS_RATE_LIMIT');
+    if(!response.ok)throw Error('KIS_INDEX_HTTP_UNAVAILABLE');
+    const data=await response.json();
+    if(data?.msg_cd==='EGW00201')throw Error('KIS_RATE_LIMIT');
+    if(data?.rt_cd!=='0'||!data.output||Array.isArray(data.output))throw Error('KIS_INDEX_RESPONSE_INVALID');
+    const raw=String(data.output.bstp_nmix_prpr??'');
+    if(!/^\d+(\.\d+)?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<=0)
+      throw Error('KIS_INDEX_VALUE_INVALID');
+    return {market,code,value:Number(raw),source:'KIS_INDEX_UNVERIFIED',received_at_utc:new Date().toISOString()};
+  }finally{clearTimeout(abort);}
+}
 export async function getKisQuote(env, token, market, code,fetchFn=(input,init)=>globalThis.fetch(input,init)){
   const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-price',KIS_BASE);
   url.searchParams.set('FID_COND_MRKT_DIV_CODE',market);
