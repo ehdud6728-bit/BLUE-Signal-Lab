@@ -5,6 +5,36 @@ from math import isfinite
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+def select_index(observations, market, day, observed_at, reference_day):
+    """Select the latest eligible observation, never a future or stale receipt."""
+    if isinstance(observations, dict):
+        observations = [observations]
+    if not isinstance(observations, list):
+        return None
+    try:
+        at = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+        if at.tzinfo is None:
+            return None
+    except (ValueError, TypeError, AttributeError):
+        return None
+    candidates = []
+    for row in observations:
+        try:
+            if row["market"] != market or row["day"] != day or row["reference_day"] != reference_day or row["source"] != "KIS_INDEX_VERIFIED":
+                continue
+            if not all(type(row[k]) in (int, float) and isfinite(row[k]) and row[k] > 0 for k in ("value", "reference_close")):
+                continue
+            t = datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00"))
+            if t.tzinfo is not None and t.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat() == day and 0 <= (at-t).total_seconds() <= 300:
+                candidates.append((t, row))
+        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+            continue
+    if not candidates:
+        return None
+    latest = max(t for t, _ in candidates)
+    rows = [r for t, r in candidates if t == latest]
+    return rows[0] if all(r == rows[0] for r in rows) else None
+
 def observe(bars, sessions, market, day, observed_at, index=None):
     out=dict(state="UNKNOWN",chart_risk=None,market_risk=None,
              efficiency20=None,range_ratio=None,index_pre5=None,
@@ -30,6 +60,7 @@ def observe(bars, sessions, market, day, observed_at, index=None):
                 if b>0:
                     out["range_ratio"]=a/b
                     out["chart_risk"]=e<.25 and a/b>1.2
+        index=select_index(index,market,day,observed_at,sessions[-6]) if len(sessions)>=6 else None
         if index and len(sessions)>=6 and index["market"]==market and index["day"]==day and index["reference_day"]==sessions[-6] and index["source"]=="KIS_INDEX_VERIFIED" and num(index["value"]) and num(index["reference_close"]):
             it=stamp(index["observed_at"])
             if it.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat()==day and 0<=(at-it).total_seconds()<=300:
