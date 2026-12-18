@@ -129,7 +129,7 @@ jobs:
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
         run: |
           REF=$(python -c 'import json; print(json.load(open("output/provisional/quotes.meta.json"))["reference"])')
-          timeout 60s python scripts/env20_f_context.py --day "$DAY" --reference "$REF" --out output/provisional/f-context.json || { rm -f output/provisional/f-context.json; echo F_CONTEXT_UNAVAILABLE; }
+          timeout 60s python scripts/env20_f_context.py --day "$DAY" --reference "$REF" --receipts output/provisional/quotes.indices.json --out output/provisional/f-context.json || { rm -f output/provisional/f-context.json; echo F_CONTEXT_UNAVAILABLE; }
       - name: Scan provisional patterns
         if: steps.evidence.outputs.ready == 'true'
         run: |
@@ -153,6 +153,8 @@ jobs:
           path: |
             output/provisional/*.meta.json
             output/provisional/result.json
+            output/provisional/f-context.json
+            output/provisional/quotes.indices.json
             output/provisional/publish.log
           if-no-files-found: ignore
           retention-days: 3
