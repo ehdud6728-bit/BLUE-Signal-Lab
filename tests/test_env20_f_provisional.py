@@ -16,4 +16,14 @@ class F(unittest.TestCase):
     d=ds[-1];at=d+"T15:10:00+09:00"
     self.assertEqual(observe(bars,ds,"KOSPI",d,at)["state"],"RISK")
     self.assertEqual(observe(bars[:-1],ds,"KOSPI",d,at)["state"],"UNKNOWN")
+ def test_index_asof_selection(self):
+    ds=[(date(2026,10,1)+timedelta(days=i)).isoformat() for i in range(41)]
+    d=ds[-1];at=d+"T15:10:00+09:00"
+    base=dict(market="KOSPI",day=d,reference_day=ds[-6],source="KIS_INDEX_VERIFIED",reference_close=100)
+    def ix(t,v,**kw):return dict(base,observed_at=d+"T"+t+"+09:00",value=v,**kw)
+    old=ix("15:06:00",100);latest=ix("15:09:00",104);future=ix("15:11:00",100)
+    self.assertEqual(observe([],ds,"KOSPI",d,at,[future,latest,old])["state"],"RISK")
+    self.assertEqual(observe([],ds,"KOSPI",d,at,[future,ix("15:04:59",104)])["state"],"UNKNOWN")
+    self.assertEqual(observe([],ds,"KOSPI",d,at,[latest,ix("15:09:00",100)])["state"],"UNKNOWN")
+    self.assertEqual(observe([],ds,"KOSPI",d,at,[ix("15:05:00",104)])["state"],"RISK")
 if __name__=="__main__":unittest.main()
