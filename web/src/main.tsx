@@ -1076,10 +1076,12 @@ function App(){
     const wick=dojiWickState(r.signals,researchFeatures(r));
     const warning=wick==='GE90'?'극단 아래꼬리 ≥90% 주의':null;
     const styleLabel=wick==='LT70'?(dojiWickPresetMatch('ENV20_DOJI_LT50',r.signals,researchFeatures(r))?'도지 보수형 <50%':'도지 균형형 50~70% 미만'):wick==='70_90'?'도지 일반형 70~90% 미만':null;
-    const fRatio=num(r,'amount_ratio20');
+    const fRisk=r.extras?.env20_f_observation_v1 as {basis?:string;day?:string;observed_at?:string;chart_risk?:boolean|null;market_risk?:boolean|null;amount_ratio20_exact?:number}|undefined;
+    const fBound=fRisk?.basis==='KIS_PROVISIONAL'&&fRisk.day===r.day&&fRisk.observed_at===r.observed_at_utc;
+    const fExact=fBound&&typeof fRisk?.amount_ratio20_exact==='number'&&Number.isFinite(fRisk.amount_ratio20_exact)?fRisk.amount_ratio20_exact:null;
+    const fRatio=fExact??num(r,'amount_ratio20');
     const fEligible=r.provisional&&r.signals.includes('ENV20_LOWER_TOUCH')&&fRatio!==null&&fRatio>=0.5&&fRatio<1;
-    const fRisk=r.extras?.env20_f_observation_v1 as {basis?:string;day?:string;observed_at?:string;chart_risk?:boolean|null;market_risk?:boolean|null}|undefined;
-    const fValid=fEligible&&fRisk?.basis==='KIS_PROVISIONAL'&&fRisk.day===r.day&&fRisk.observed_at===r.observed_at_utc;
+    const fValid=fEligible&&fBound&&fExact!==null;
     if(!labels.length&&!warning&&!styleLabel&&!groups.length&&!fEligible)return null;
     const scope=r.provisional?'KIS 잠정 조건 일치':r.day<=RECENT_ASOF?'현재 연구 조건의 과거 일치':'기존 연구 조건 일치';
     const shortName=(p:string)=>patternLabel(p).replace(/엔벨20 하단 터치/g,'엔벨20 하단').replace(/일반 (양봉|음봉)/g,'$1').replace(/직전 (5|10|20)일 평균 거래대금 대비/g,'거래대금$1');

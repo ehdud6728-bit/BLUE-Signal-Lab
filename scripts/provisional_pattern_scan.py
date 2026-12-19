@@ -10,7 +10,7 @@ from corporate_actions import adjust_verified_actions
 from market_scan import normalise
 from turso_parallel_pattern_scan import scan_r08_parallel
 from chart_research_r10 import backtest,chart_rows
-from env20_f_provisional import observe
+from env20_f_provisional import observe,amount20_ratio
 
 def retain_compact_chart_history(detail, limit=42000):
     """Preserve exact OHLC needed by the mini chart when rich detail is trimmed."""
@@ -72,27 +72,31 @@ def scan_provisional(history, quotes, day, reference, now, workers=1, risk_conte
     adjusted,_=adjust_verified_actions(combined,target.date())
     matches,audit=scan_r08_parallel(adjusted,day,workers=workers)
     groups={code:g for code,g in normalise(adjusted).loc[lambda x:x.code.isin({r["code"] for r in matches})].groupby("code",sort=False)}
+    quote_by_code={q['code']:q for q in quotes}
     for r in matches:
         r.update(provisional=True,pattern_confirmed=False,observed_at_utc=times[r["code"]],source="KIS_PROVISIONAL",data_frequency="PROVISIONAL_DAILY",turnover_available=r["code"] not in missing_amount)
         if not r["turnover_available"]:
             r["traded_amount_krw"]=None
             r["amount_ratio20"]=None
         h=groups[r["code"]]
-        # Optional audited context only; never infer an official calendar from MARCAP.
-        # Use unrounded turnover from the original verified history, excluding D0.
-        # Corporate-action adjustments must not change the monetary denominator.
-        raw=clean.loc[clean.code.eq(r["code"])].sort_values("date").tail(20)
-        ratio=None
-        current=next((q.get("amount") for q in quotes if q["code"]==r["code"]),None)
-        if len(raw)==20 and type(current) is int and current>0:
-            amounts=raw["amount"]
-            if amounts.notna().all() and (amounts>0).all():
-                ratio=current/float(amounts.mean())
-        if "ENV20_LOWER_TOUCH" in str(r.get("signals","")).split(",") and isinstance(ratio,(int,float)) and .5<=ratio<1:
-            ctx=risk_context or {}
-            market=str(h.iloc[-1]["market"])
-            bars=[dict(day=pd.Timestamp(b.date).date().isoformat(),market=str(b.market),open=float(b.open),high=float(b.high),low=float(b.low),close=float(b.close)) for b in h.sort_values("date").tail(41).itertuples()]
-            risk=observe(bars,ctx.get("sessions",[]),market,day,times[r["code"]],ctx.get("indices",{}).get(market))
+        # Research only: use the original raw OHLC/turnover to match the
+        # frozen confirmed rule; never use corporate-action-transformed amounts.
+        ctx=risk_context or {}
+        sessions=ctx.get("sessions",[])
+        raw=clean.loc[clean.code.eq(r["code"])].sort_values("date")
+        prior=raw.tail(20)
+        current=quote_by_code[r["code"]]
+        amounts=list(prior["amount"])
+        # Exact 20 preceding KRX sessions; no missing-session substitution.
+        ratio=amount20_ratio(current.get("amount"),amounts,
+                            [pd.Timestamp(d).date().isoformat() for d in prior.date],
+                            sessions,day,reference) if ctx.get("calendar_basis")=="KRX_PRIOR_INDEX_PLUS_PROVISIONAL_DAY" and ctx.get("reference_day")==reference else None
+        if "ENV20_LOWER_TOUCH" in str(r.get("signals","")).split(",") and ratio is not None and .5<=ratio<1:
+            market=str(ref.loc[r["code"],"market"])
+            bars=[dict(day=pd.Timestamp(b.date).date().isoformat(),market=str(b.market),open=float(b.open),high=float(b.high),low=float(b.low),close=float(b.close)) for b in raw.tail(40).itertuples()]
+            bars.append(dict(day=day,market=market,**{k:current[k] for k in ("open","high","low","close")}))
+            risk=observe(bars,sessions,market,day,times[r["code"]],ctx.get("indices",{}).get(market))
+            risk["amount_ratio20_exact"]=ratio
             r["env20_f_observation_v1"]=risk
         stats=backtest(h,day,outcome_cutoff=reference)
         stats["limitations"]=stats.get("limitations",[])+["Current setup uses provisional KIS candle; completed outcomes end at prior reference; MARCAP history/calendar parity not independently certified."]
@@ -119,3 +123,4 @@ if __name__=="__main__":
     history=pd.read_csv(a.history,dtype={"Code":str})
     result=scan_provisional(history,json.loads(Path(a.quotes).read_text()),a.day,a.reference,a.now,risk_context=json.loads(Path(a.risk_context).read_text()) if a.risk_context else None)
     Path(a.output).write_text(json.dumps(result,ensure_ascii=False,default=str,allow_nan=False))
+

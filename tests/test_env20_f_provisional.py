@@ -1,6 +1,6 @@
 import unittest
 from datetime import date,timedelta
-from env20_f_provisional import observe
+from env20_f_provisional import observe,amount20_ratio
 class F(unittest.TestCase):
  def test_missing_and_market(self):
     ds=[(date(2026,10,1)+timedelta(days=i)).isoformat() for i in range(41)]
@@ -26,4 +26,13 @@ class F(unittest.TestCase):
     self.assertEqual(observe([],ds,"KOSPI",d,at,[future,ix("15:04:59",104)])["state"],"UNKNOWN")
     self.assertEqual(observe([],ds,"KOSPI",d,at,[latest,ix("15:09:00",100)])["state"],"UNKNOWN")
     self.assertEqual(observe([],ds,"KOSPI",d,at,[ix("15:05:00",104)])["state"],"RISK")
+ def test_exact_amount_boundary_and_missing_session(self):
+    ds=[(date(2026,10,1)+timedelta(days=i)).isoformat() for i in range(21)]
+    self.assertEqual(amount20_ratio(50,[100]*20,ds[:-1],ds,ds[-1],ds[-2]),0.5)
+    self.assertEqual(amount20_ratio(100,[100]*20,ds[:-1],ds,ds[-1],ds[-2]),1.0)
+    self.assertIsNone(amount20_ratio(60,[100]*20,ds[1:],ds,ds[-1],ds[-2]))
+    self.assertIsNone(amount20_ratio(60,[100]*19+[float("nan")],ds[:-1],ds,ds[-1],ds[-2]))
+    self.assertIsNone(amount20_ratio(60,[100]*20,ds[:-1],ds[:-1],ds[-1],ds[-2]))
+    self.assertIsNone(amount20_ratio(60,[0]*20,ds[:-1],ds,ds[-1],ds[-2]))
 if __name__=="__main__":unittest.main()
+

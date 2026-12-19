@@ -5,6 +5,22 @@ from math import isfinite
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+def amount20_ratio(current,amounts,days,sessions,day,reference):
+    """Exact raw monetary eligibility against independently acquired session dates."""
+    if (type(current) is not int or current<=0 or not isinstance(sessions,list)
+        or len(sessions)<21 or sessions!=sorted(set(sessions))
+        or sessions[-1]!=day or sessions[-2]!=reference or days!=sessions[-21:-1]
+        or len(amounts)!=20):
+        return None
+    try:
+        values=[int(v) for v in amounts]
+        if any(not isfinite(v) or v!=i or i<0 for v,i in zip(amounts,values)):
+            return None
+    except (ValueError,TypeError,OverflowError):
+        return None
+    total=sum(values)
+    return 20*current/total if total>0 else None
+
 def select_index(observations, market, day, observed_at, reference_day):
     """Select the latest eligible observation, never a future or stale receipt."""
     if isinstance(observations, dict):
@@ -71,3 +87,4 @@ def observe(bars, sessions, market, day, observed_at, index=None):
     c,m=out["chart_risk"],out["market_risk"]
     out["state"]="RISK" if c is True or m is True else "CLEAR" if c is False and m is False else "UNKNOWN"
     return out
+

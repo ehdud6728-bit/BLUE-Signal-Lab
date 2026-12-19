@@ -7,12 +7,23 @@ on:
       - 'tools/turso/env20-f-capture.mjs'
       - 'scripts/env20_f_provisional.py'
       - 'tests/test_env20_f_provisional.py'
+  schedule:
+    # KST weekdays 22:35; requires explicit repository opt-in.
+    - cron: '35 13 * * 1-5'
   workflow_dispatch:
     inputs:
       capture:
         type: boolean
         default: false
         description: Store today's confirmed risk observation
+      track_outcomes:
+        type: boolean
+        default: false
+        description: Read immutable captures and verify forward outcomes
+      apply_outcomes:
+        type: boolean
+        default: false
+        description: Explicitly persist verified outcomes when tracking is selected
 permissions:
   contents: read
 concurrency:
@@ -20,6 +31,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   synthetic:
+    if: github.event_name != 'schedule' || vars.BLUE_ENV20_F_AUTO == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +39,7 @@ jobs:
       - run: python3 research/env20_f_shadow.py --test
       - run: python3 research/test_pattern_performance_short_cases.py
   frozen-research:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (!inputs.track_outcomes || inputs.capture)) || (github.event_name == 'schedule' && vars.BLUE_ENV20_F_AUTO == 'true'))
     needs: synthetic
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -36,18 +48,47 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install Turso reader
+        run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Check exact-day EOD and signal receipts for capture
+        id: capture_gate
+        env:
+          CAPTURE: ${{ inputs.capture || github.event_name == 'schedule' }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          if [[ "$CAPTURE" != true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cd tools/turso
+          node --input-type=module <<'JS'
+          import {createClient} from '@libsql/client';
+          import {appendFileSync} from 'node:fs';
+          const d=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+          const db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN});
+          try {
+            const r=(await db.execute({sql:"SELECT e.row_count,a.observed_stocks,e.source,e.day_sha256 FROM blue_eod_ingest_audit_v1 e JOIN blue_research_signal_audit_v1 a ON a.trade_day=e.trade_day WHERE e.trade_day=?",args:[d]})).rows;
+            const n=Number(r[0]?.row_count);
+            const ok=r.length===1&&Number.isSafeInteger(n)&&n>=1700&&n===Number(r[0].observed_stocks)&&String(r[0].source).startsWith('KRX_')&&/^[a-f0-9]{64}$/.test(String(r[0].day_sha256));
+            appendFileSync(process.env.GITHUB_OUTPUT,'ready='+ok+'\n');
+            console.log('F_CAPTURE_GATE',ok?'READY':'NO_EXACT_DAY_AUDIT');
+            if(!ok&&process.env.GITHUB_EVENT_NAME==='workflow_dispatch')process.exitCode=1;
+          } catch {console.error('F_CAPTURE_GATE_FAILED');process.exitCode=1} finally {db.close()}
+          JS
       - name: Single reuse of audited source export
+        if: steps.capture_gate.outputs.ready == 'true'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: |
           set -euo pipefail
-          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
           umask 077
           mkdir -p "$RUNNER_TEMP/blue-env20-private"
           node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$RUNNER_TEMP/blue-env20-private/source.json"
           test -s "$RUNNER_TEMP/blue-env20-private/source.json"
       - name: Fixed F rule shadow replay
+        if: steps.capture_gate.outputs.ready == 'true'
         env:
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
@@ -55,7 +96,7 @@ jobs:
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
           DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
           PYTHONPATH: scripts
-          CAPTURE: ${{ inputs.capture }}
+          CAPTURE: ${{ inputs.capture || github.event_name == 'schedule' }}
         run: |
           set -euo pipefail
           umask 077
@@ -64,12 +105,13 @@ jobs:
           if [[ "$CAPTURE" == true ]]; then args+=(--capture "$RUNNER_TEMP/blue-env20-private/capture.json"); fi
           python3 research/env20_f_shadow.py --source "$RUNNER_TEMP/blue-env20-private/source.json" --out output/env20-risk-value/aggregate.json "${args[@]}"
       - name: Store private same-day capture
-        if: inputs.capture
+        if: steps.capture_gate.outputs.ready == 'true' && (inputs.capture || github.event_name == 'schedule')
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: node tools/turso/env20-f-capture.mjs "$RUNNER_TEMP/blue-env20-private/capture.json"
       - name: Preserve aggregate only
+        if: steps.capture_gate.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: BLUE_ENV20_F_SHADOW
@@ -78,3 +120,55 @@ jobs:
       - name: Delete private temporary input and evidence
         if: always()
         run: rm -rf "$RUNNER_TEMP/blue-env20-private"
+
+  track-immutable-outcomes:
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.BLUE_ENV20_F_AUTO == 'true') || (github.event_name == 'workflow_dispatch' && inputs.track_outcomes))
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Resolve earliest actually frozen capture (read only)
+        id: earliest
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          FIRST=$(node tools/turso/env20-f-outcome-runner.mjs --start)
+          CUTOFF=$(TZ=Asia/Seoul date +%F)
+          if [[ "$(TZ=Asia/Seoul date +%H)" < "20" ]]; then CUTOFF=$(TZ=Asia/Seoul date -d yesterday +%F); fi
+          if [[ "$FIRST" == NONE || "$FIRST" > "$CUTOFF" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "F_OUTCOME_NO_MATURE_CAPTURE"
+          else
+            [[ "$FIRST" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]]
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "first=$FIRST" >> "$GITHUB_OUTPUT"
+            echo "cutoff=$CUTOFF" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Acquire official KRX index trading sessions
+        if: steps.earliest.outputs.ready == 'true'
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          FIRST: ${{ steps.earliest.outputs.first }}
+          CUTOFF: ${{ steps.earliest.outputs.cutoff }}
+        run: |
+          python -m pip install 'pykrx==1.2.9'
+          python scripts/env20_f_outcome_calendar.py --first "$FIRST" --cutoff "$CUTOFF" --out "$RUNNER_TEMP/f-sessions.json"
+      - name: Verify and optionally persist immutable forward outcomes
+        if: steps.earliest.outputs.ready == 'true'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          MODE: ${{ (github.event_name == 'schedule' || inputs.apply_outcomes) && 'apply' || 'dry_run' }}
+        run: node tools/turso/env20-f-outcome-runner.mjs "$RUNNER_TEMP/f-sessions.json" "$MODE"

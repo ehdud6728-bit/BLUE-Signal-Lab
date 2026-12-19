@@ -146,6 +146,12 @@ jobs:
         run: |
           set -o pipefail
           node tools/turso/provisional-pattern-publish.mjs output/provisional/result.json output/provisional/quotes.quotes.json "$PUBLISH_MODE" 2>&1 | tee output/provisional/publish.log
+      - name: Freeze first published F observation (research only)
+        if: steps.evidence.outputs.ready == 'true' && vars.BLUE_ENV20_F_AUTO == 'true' && (github.event_name == 'schedule' || inputs.mode == 'apply' || inputs.mode == 'recovery')
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/env20-f-provisional-capture.mjs output/provisional/result.json output/provisional/quotes.quotes.json output/provisional/publish.log
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'workflow_dispatch' && inputs.mode != 'recovery' && steps.gate.outputs.ready == 'true'
         with:
@@ -158,3 +164,4 @@ jobs:
             output/provisional/publish.log
           if-no-files-found: ignore
           retention-days: 3
+
