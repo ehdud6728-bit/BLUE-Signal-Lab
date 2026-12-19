@@ -120,11 +120,26 @@ jobs:
         with:
           path: output/provisional/marcap-cache
           key: blue-marcap-raw-v1-${{ steps.marcap.outputs.year }}-${{ steps.marcap.outputs.revision }}
+      - name: Prepare optional F prior index context
+        if: steps.evidence.outputs.ready == 'true' && vars.BLUE_ENV20_F_CONTEXT == 'true'
+        env:
+          VERIFIED_MINUTES: ${{ vars.BLUE_ENV20_F_INDEX_VERIFIED == 'true' }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          REF=$(python -c 'import json; print(json.load(open("output/provisional/quotes.meta.json"))["reference"])')
+          INDEX_ARGS=()
+          if [[ "$VERIFIED_MINUTES" == true ]]; then INDEX_ARGS+=(--verified-minutes); fi
+          timeout 60s python scripts/env20_f_context.py --day "$DAY" --reference "$REF" --receipts output/provisional/quotes.indices.json --out output/provisional/f-context.json "${INDEX_ARGS[@]}" || { rm -f output/provisional/f-context.json; echo F_CONTEXT_UNAVAILABLE; }
       - name: Scan provisional patterns
         if: steps.evidence.outputs.ready == 'true'
         run: |
           python -c 'import json; assert json.load(open("output/provisional/quotes.meta.json"))["eligible"]>0,"NO_VALID_KIS_QUOTES"'
-          python scripts/provisional_pipeline.py --history output/provisional/history.csv --quote-prefix output/provisional/quotes --day "$DAY" --now "$(date -u +%FT%TZ)" --output output/provisional/result.json
+          F_ARGS=()
+          if [[ -s output/provisional/f-context.json ]]; then F_ARGS+=(--risk-context output/provisional/f-context.json); fi
+          python scripts/provisional_pipeline.py --history output/provisional/history.csv --quote-prefix output/provisional/quotes --day "$DAY" --now "$(date -u +%FT%TZ)" --output output/provisional/result.json "${F_ARGS[@]}"
       - name: Validate and optionally publish provisional snapshot
         if: steps.evidence.outputs.ready == 'true'
         env:
@@ -134,6 +149,12 @@ jobs:
         run: |
           set -o pipefail
           node tools/turso/provisional-pattern-publish.mjs output/provisional/result.json output/provisional/quotes.quotes.json "$PUBLISH_MODE" 2>&1 | tee output/provisional/publish.log
+      - name: Freeze first published F observation (research only)
+        if: steps.evidence.outputs.ready == 'true' && vars.BLUE_ENV20_F_AUTO == 'true' && (github.event_name == 'schedule' || inputs.mode == 'apply' || inputs.mode == 'recovery')
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/env20-f-provisional-capture.mjs output/provisional/result.json output/provisional/quotes.quotes.json output/provisional/publish.log
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name == 'workflow_dispatch' && inputs.mode != 'recovery' && steps.gate.outputs.ready == 'true'
         with:
@@ -141,6 +162,9 @@ jobs:
           path: |
             output/provisional/*.meta.json
             output/provisional/result.json
+            output/provisional/f-context.json
+            output/provisional/quotes.indices.json
             output/provisional/publish.log
           if-no-files-found: ignore
           retention-days: 3
+

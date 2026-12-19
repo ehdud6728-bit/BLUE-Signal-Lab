@@ -19,7 +19,7 @@ def classify(history,market,index,day):
     mr=ret>=3 if ret is not None else None
     return dict(chart_risk=cr,market_risk=mr,state="RISK" if cr is True or mr is True else "CLEAR" if cr is False and mr is False else "UNKNOWN",index_pre5=ret,**v)
 
-def replay(source,index):
+def replay(source,index,capture=None):
     need(source.get("format")=="BLUE_TURSO_EXIT_SOURCE_V1" and source.get("audits_readback_verified") is True,"SOURCE")
     days=[x["day"] for x in source["eod_days"]]
     need(days==sorted(set(days)) and all(x["expected"]==x["actual"] for x in source["eod_days"]),"AUDIT")
@@ -45,6 +45,9 @@ def replay(source,index):
             path=[bars.get((t,c)) for t in calendar[i:i+h+1]]
             row[str(h)]=100*(path[-1]["close"]/b["close"]-1) if len(path)==h+1 and contiguous(path,m) else None
         rows.append(row)
+    if capture is not None:
+        need(source['asof_day'] in source['research_audited_dates'],'CAPTURE_SIGNAL_AUDIT')
+        capture.extend({k:v for k,v in r.items() if k not in map(str,H)} for r in rows if r['day']==source['asof_day'])
     report={}
     for h in H:
         mature=[dict(r,ret=r[str(h)]) for r in rows if r[str(h)] is not None]
@@ -53,7 +56,7 @@ def replay(source,index):
     return dict(status="SHADOW_REPLAY_NOT_IMMUTABLE",n=len(rows),states=dict(Counter(r["state"] for r in rows)),horizons=report,limits=["NO_LIVE_CAPTURE","NO_CORPORATE_ACTION_PROOF","NO_PRODUCTION_PROMOTION"])
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--test",action="store_true");p.add_argument("--source",type=Path);p.add_argument("--out",type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--test",action="store_true");p.add_argument("--source",type=Path);p.add_argument("--out",type=Path);p.add_argument("--capture",type=Path);a=p.parse_args()
     if a.test:
         ds=[(date(2026,1,1)+timedelta(days=i)).isoformat() for i in range(41)]
         idx={"KOSPI":dict.fromkeys(ds,100.)};idx["KOSPI"][ds[-1]]=104.
@@ -62,6 +65,13 @@ def main():
         assert classify([],"KOSPI",idx,ds[-1])["state"]=="UNKNOWN"
         return
     raw=a.source.read_bytes();s=json.loads(raw);end=s["asof_day"];start=(date.fromisoformat(s["eod_days"][0]["day"])-timedelta(days=10)).isoformat()
-    result=replay(s,load_index(start,end));result["source_sha256"]=hashlib.sha256(raw).hexdigest();result["asof"]=end
+    index=load_index(start,end); capture=[] if a.capture else None
+    result=replay(s,index,capture);result["source_sha256"]=hashlib.sha256(raw).hexdigest();result["asof"]=end
+    if a.capture:
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo
+        now=datetime.now(timezone.utc)
+        need(end==now.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat(),"CAPTURE_NOT_TODAY")
+        a.capture.write_text(json.dumps(dict(day=end,source_sha256=result["source_sha256"],index_sha256=hashlib.sha256(json.dumps(index,sort_keys=True).encode()).hexdigest(),rows=capture),allow_nan=False))
     a.out.parent.mkdir(parents=True,exist_ok=True);a.out.write_text(json.dumps(result,allow_nan=False,indent=2))
 if __name__=="__main__":main()

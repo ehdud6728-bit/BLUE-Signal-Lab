@@ -6,7 +6,7 @@
  * No token issuance, D1 reads/writes, orders, or minute bars.
  */
 import {createClient} from '@libsql/client/web';
-import {ageDays,getKisQuote,getKisChartDailyQuote,kstParts,marketsFor,parseQuote} from './core.mjs';
+import {ageDays,getKisQuote,getKisIndexQuote,getKisChartDailyQuote,kstParts,marketsFor,parseQuote} from './core.mjs';
 import {tursoDirectCachedToken} from './turso-direct.mjs';
 import {buildTursoMirrorStatements} from './turso-mirror.mjs';
 
@@ -276,6 +276,8 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         local.seconds>=REGULAR_END&&local.seconds<POST_CLOSE_END:
         local.seconds>=9*3600&&local.seconds<REGULAR_END);
     };
+    const indexRows=[];
+    let indexAttempts=0;
     const reasons={};
     for(const r of selected.rows){
       const code=String(r.code||''),close=Number(r.close);
@@ -321,6 +323,24 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         }
       }
     }
+    if(!rateLimited && !budgetLimited && !cutoffReached && requestBudget && requestBudget.available()>=3 && !afterClose && String(env.BLUE_ENV20_F_INDEX_CAPTURE)==='true' && quotes.length>0){
+      for(const market of ['KOSPI','KOSDAQ']){
+        if(!withinWindow(clock())||(requestBudget&&requestBudget.available()===0))break;
+        if(!deps.noPacing)await (deps.sleep||sleep)(450);
+        if(!withinWindow(clock()))break;
+        indexAttempts++;
+        try{
+          const row=await (deps.indexQuote||getKisIndexQuote)(env,found.token,market,requestBudget?.normal,clock);
+          if(withinWindow(clock())&&row.market===market&&row.source==='KIS_INDEX_MINUTE_PROOF'&&Number.isFinite(row.value)&&row.value>0)
+            indexRows.push(row);
+        }catch(e){
+          if(e?.message==='KIS_RATE_LIMIT'){rateLimited=true;break;}
+          if(e?.message==='LOCAL_EXTERNAL_REQUEST_BUDGET'){budgetLimited=true;break;}
+          const reason=/^KIS_INDEX_[A-Z_]+$/.test(e?.message||'')?e.message:'KIS_INDEX_UNKNOWN';
+          reasons[reason]=(reasons[reason]||0)+1;
+        }
+      }
+    }
     // Only this path may use reserved slots, after provider collection stops.
     persistence=true;
     stage='PACING_WRITE';
@@ -333,6 +353,25 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         ON CONFLICT(trade_day) DO UPDATE SET batch_cap=excluded.batch_cap,
         cooldown_until_utc=excluded.cooldown_until_utc`,
         args:[kst.date,nextCap,cooldown]});
+    }
+    // Shadow receipts are append-only and cannot authorize F market risk.
+    // Optional persistence failure must not block existing stock publication.
+    let indexSaved=0;
+    if(indexRows.length){
+      try{
+        await client.batch([
+          {sql:`CREATE TABLE IF NOT EXISTS blue_kis_index_receipts_v2 (
+            trade_day TEXT NOT NULL,market TEXT NOT NULL,observed_at_utc TEXT NOT NULL,
+            value REAL NOT NULL,source TEXT NOT NULL,reference_day TEXT NOT NULL,
+            tick_at_utc TEXT NOT NULL,previous_close REAL NOT NULL,market_name TEXT NOT NULL,market_code TEXT NOT NULL,
+            PRIMARY KEY(trade_day,market,observed_at_utc))`,args:[]},
+          ...indexRows.map(r=>({sql:`INSERT INTO blue_kis_index_receipts_v2
+            (trade_day,market,observed_at_utc,value,source,reference_day,tick_at_utc,previous_close,market_name,market_code)
+            VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
+            args:[kst.date,r.market,r.received_at_utc,r.value,r.source,day,r.tick_at_utc,r.previous_close,r.market_name,r.code]}))
+        ],'write');
+        indexSaved=indexRows.length;
+      }catch{reasons.INDEX_STORAGE_UNAVAILABLE=1;}
     }
     if(!quotes.length)return {status:rateLimited?'KIS_RATE_LIMIT_BACKOFF':cutoffReached?'COLLECTION_WINDOW_ENDED':budgetLimited?'REQUEST_BUDGET_DEFERRED':'NO_VALID_QUOTES',asof:day,page,
       attempted:previous,rejected,rate_limited:rateLimited,window_ended:cutoffReached,budget_limited:budgetLimited,reasons};
@@ -353,7 +392,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     await client.batch(statements,'write');
     return {status:rateLimited?'SAVED_WITH_KIS_COOLDOWN':'SAVED',mode,asof:day,trade_day:kst.date,
       phase:afterClose?'KRX_POST_CLOSE':'KRX_REGULAR',sweep_mode:sweepMode,
-      page,pages,attempted:previous,saved:quotes.length,rejected,
+      page,pages,attempted:previous,saved:quotes.length,rejected,index_attempted:indexAttempts,index_saved:indexSaved,
       rate_limited:rateLimited,window_ended:cutoffReached,budget_limited:budgetLimited,batch_cap:batchCap,turnover_valid:turnoverValid,turnover_missing:turnoverMissing,reasons};
   }catch(error){
     // Allowlisted codes only: no error message, SQL, URL, token or quote payload.
@@ -389,3 +428,4 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     throw error;
   }finally{client.close();}
 }
+
