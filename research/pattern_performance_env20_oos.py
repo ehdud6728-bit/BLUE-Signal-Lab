@@ -4,6 +4,10 @@ import hashlib
 import json
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+from contextlib import redirect_stdout, redirect_stderr
+from io import StringIO
+from time import sleep
+import logging
 from decimal import Decimal
 from pathlib import Path
 from statistics import mean
@@ -104,11 +108,76 @@ def select(source, index):
         ch=chart(hc) if len(hc)==41 and all(hc) and contiguous(hc,m) else {}
         pre=100*(index[m][d]/index[m][cal[i-5]]-1) if i>=5 and m in index else None
         f,bear=flags(ch,g,pre)
-        rows.append(dict(day=d,code=c,ret=ret,f=f,bear=bear,
+        rows.append(dict(day=d,code=c,market=m,ret=ret,f=f,bear=bear,market5=pre,
+                         chart_known=ch.get("range_ratio") is not None,
                          mae=min(0,min(100*(z["low"]/start-1) for z in path[1:])),
                          mfe=max(0,max(100*(z["high"]/start-1) for z in path[1:]))))
     need(len(rows)==counts["target_band"]-counts["target_missing_exact_d5_or_ohlc_discontinuity"],"TARGET_PARTITION")
     return rows,dict(counts)
+
+def recover_chart(rows, source, index, loader=None, wait=sleep):
+    """Only missing chart history; do not change membership, prices or outcome labels."""
+    if loader is None:
+        from pykrx import stock
+        def loader(code, start, end):
+            with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                old=logging.root.manager.disable
+                logging.disable(logging.CRITICAL)
+                try:
+                    frame=stock.get_market_ohlcv_by_date(start.replace("-",""),end.replace("-",""),code,adjusted=False)
+                finally:
+                    logging.disable(old)
+            columns=dict(open="시가",high="고가",low="저가",close="종가")
+            need(set(columns.values())<=set(frame.columns),"KRX_OHLC_SCHEMA")
+            result={}
+            for stamp,row in frame.iterrows():
+                d=stamp.strftime("%Y-%m-%d")
+                need(start<=d<=end and d not in result,"KRX_OHLC_DATE")
+                values={k:int(row[v]) for k,v in columns.items()}
+                need(all(values[k]==row[v] for k,v in columns.items()),"KRX_OHLC_INTEGER")
+                result[d]=values
+            return result
+    cal=list(index["KOSPI"]); ix={d:i for i,d in enumerate(cal)}
+    bars={(b["day"],b["code"]):b for b in source["bars"]}
+    work=defaultdict(list); stats=Counter()
+    for r in rows:
+        if not r["chart_known"]:work[r["code"]].append(r)
+    stats["missing_chart_initial"]=sum(map(len,work.values()))
+    failures=0
+    for code, group in sorted(work.items()):
+        if failures>=10:
+            stats["not_attempted_consecutive_failures"]+=len(group);continue
+        start=min(cal[max(0,ix[r["day"]]-40)] for r in group)
+        end=max(r["day"] for r in group)
+        try:
+            wait(1.2)
+            recovered=loader(code,start,end)
+            need(bool(recovered),"KRX_EMPTY")
+            stats["successful_requests"]+=1; failures=0
+        except Exception:
+            stats["failed_requests"]+=1;stats["request_failed_events"]+=len(group);failures+=1;continue
+        for r in group:
+            i=ix[r["day"]]; dates=cal[max(0,i-40):i+1]; m=r["market"]
+            # KRX raw bars must independently agree with every available audited
+            # overlapping bar (at least 21); never patch a price mismatch.
+            fields=("open","high","low","close")
+            common=[d for d in dates if (d,code) in bars]
+            if len(dates)!=41 or any(d not in recovered for d in dates):
+                stats["incomplete_krx_history"]+=1;continue
+            if len(common)<21 or any(not valid(bars[d,code],m) or any(bars[d,code][k]!=recovered[d][k] for k in fields) for d in common):
+                stats["overlap_mismatch_or_short"]+=1;continue
+            hist=[dict(recovered[d],market=m) for d in dates]
+            if not contiguous(hist,m):
+                stats["discontinuity_or_invalid_ohlc"]+=1;continue
+            ch=chart(hist)
+            if ch.get("range_ratio") is None:
+                stats["undefined_range"]+=1;continue
+            f,_=flags(ch,{},r["market5"])
+            need(r["f"] is None or r["f"]==f,"RECOVERY_CHANGED_KNOWN_F")
+            r["chart_known"]=True;r["f"]=f;stats["recovered_events"]+=1
+    stats["remaining_missing_chart"]=sum(not r["chart_known"] for r in rows)
+    need(stats["missing_chart_initial"]==stats["remaining_missing_chart"]+stats["recovered_events"],"RECOVERY_PARTITION")
+    return dict(stats)
 
 def report(rows,counts):
     all_result=compare(rows)
@@ -143,6 +212,12 @@ def self_test():
     r,c=select(src,idx)
     assert len(r)==1 and r[0]["ret"]==-10 and c["target_band"]==1
     assert report(r,c)["readiness"]=="INSUFFICIENT_SAMPLE"
+    r[0]["chart_known"]=False; r[0]["f"]=None
+    m={b["day"]:{k:b[k] for k in ("open","high","low","close")} for b in bars}
+    assert recover_chart(r,src,idx,loader=lambda *a:m,wait=lambda _:None)["recovered_events"]==1
+    r[0]["chart_known"]=False; r[0]["f"]=None
+    bad={k:dict(v) for k,v in m.items()};bad[ds[45]]["close"]=99
+    assert recover_chart(r,src,idx,loader=lambda *a:bad,wait=lambda _:None)["overlap_mismatch_or_short"]==1
     assert report([], {})["all_observed"]["f"]["winner_retention"] is None
     src["bars"]=[x for x in bars if x["day"]!=ds[48]]
     r,c=select(src,idx)
@@ -151,6 +226,7 @@ def self_test():
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--test",action="store_true")
+    p.add_argument("--recover-krx-chart",action="store_true")
     for k in ("source","snapshot","out"):p.add_argument("--"+k,type=Path)
     a=p.parse_args()
     if a.test:self_test(); print("OOS self-test passed");return
@@ -160,6 +236,13 @@ def main():
     index=load_index((date.fromisoformat(earliest)-timedelta(days=100)).isoformat(),CUTOFF)
     rows,counts=select(source,index)
     out=report(rows,counts)
+    if a.recover_krx_chart:
+        before=out
+        recovery=recover_chart(rows,source,index)
+        out=report(rows,counts)
+        out["original_audited_only"]=before
+        out["krx_recovery"]=recovery
+        out["limitations"].append("KRX_RAW_HISTORY_OVERLAP_CHECK_NOT_FULL_CORPORATE_ACTION_AUDIT")
     out.update(source_sha256=hashlib.sha256(raw).hexdigest(),snapshot_sha256=SNAPSHOT_SHA,
                index_sha256=hashlib.sha256(json.dumps(index,sort_keys=True,separators=(",",":")).encode()).hexdigest(),
                audited_session_count=len(source["eod_days"]),source_asof=source["asof_day"])
