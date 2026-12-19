@@ -76,4 +76,33 @@ class ProvisionalTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"invalid quote day"):
             scan_provisional(history,[dict(quotes[0],day=ref)],day,ref,now)
 
+    def test_f_risk_context_preserves_engine_output(self):
+        raw=TursoParallelPatternTests().fixture()
+        target=raw.Date.max()
+        day=str(target.date())
+        history=raw[raw.Date.lt(target)]
+        ref=str(history.Date.max().date())
+        now=day+"T15:20:00+09:00"
+        quotes=[dict(code=r.Code,day=day,reference_day=ref,observed_at_utc=now,source="KIS_REST_INQUIRE_PRICE_PROVISIONAL",market=r.Market,name=r.Name,open=int(r.Open),high=int(r.High),low=int(r.Low),close=int(r.Close),volume=int(r.Volume),amount=int(r.Amount)) for r in raw[raw.Date.eq(target)].itertuples()]
+        # Synthetic dates only: independent explicit calendar for this fixture.
+        sessions=sorted({str(t.date()) for t in raw.Date})
+        q=next(q for q in quotes if q["code"]=="225190")
+        q["amount"]=75022500  # 75% of fixture's exact prior 20-day turnover.
+        baseline=scan_provisional(history,quotes,day,ref,now)
+        ix=dict(market="KOSDAQ",day=day,reference_day=sessions[-6],source="KIS_INDEX_VERIFIED",value=104,reference_close=100,observed_at=day+"T15:19:30+09:00",tick_at=day+"T15:19:00+09:00")
+        ctx=dict(sessions=sessions,reference_day=ref,calendar_basis="KRX_PRIOR_INDEX_PLUS_KIS_CURRENT_MINUTE_PROOF",indices={"KOSDAQ":[ix]})
+        actual=scan_provisional(history,quotes,day,ref,now,risk_context=ctx)
+        self.assertEqual(actual["audit"],baseline["audit"])
+        frow=next(r for r in actual["items"] if r["code"]=="225190")
+        self.assertIn("ENV20_LOWER_TOUCH",frow["signals"].split(","))
+        f=frow["env20_f_observation_v1"]
+        self.assertEqual(f["state"],"RISK")
+        self.assertTrue(f["market_risk"])
+        self.assertAlmostEqual(f["amount_ratio20_exact"],.75)
+        for item,expected in zip(actual["items"],baseline["items"]):
+            self.assertEqual({k:v for k,v in item.items() if k!="env20_f_observation_v1"},expected)
+        damaged=dict(ctx,sessions=sessions[:-11]+sessions[-10:])
+        missing=scan_provisional(history,quotes,day,ref,now,risk_context=damaged)
+        self.assertEqual(missing["items"],baseline["items"])
+
 if __name__=="__main__": unittest.main()
