@@ -3,9 +3,11 @@ import argparse,json,sys
 from datetime import date,timedelta
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"research"))
-from pattern_performance_env20_amount20_downside import load_index
 
-def build(first,cutoff,loader=load_index):
+def build(first,cutoff,loader=None):
+    if loader is None:
+        from pattern_performance_env20_amount20_downside import load_index
+        loader=load_index
     first=date.fromisoformat(first)
     end=date.fromisoformat(cutoff)
     if first>end:raise ValueError("F_CALENDAR_RANGE")

@@ -58,14 +58,18 @@ export async function exportInputs(client,day,now,sessions=260,{quotesOnly=false
   if(rows.length!==Number(d.row_count))throw Error('EOD_COUNT_MISMATCH');
   for(const r of rows)if(codes.has(String(r.code)))history.push([r.trade_day,r.code,r.name,r.market,r.open,r.high,r.low,r.close,r.volume,r.amount]);
  }
- // Optional shadow index evidence; never promote unverified receipts.
+ // Optional minute evidence, not automatically promoted to verified market risk.
  let indexReceipts=[];
  try{
-  const rows=await run("SELECT market,observed_at_utc,value,source FROM blue_kis_index_receipts_v1 WHERE trade_day=? AND reference_day=? ORDER BY observed_at_utc LIMIT 2001",[day,reference]);
+  const rows=await run("SELECT market,observed_at_utc,value,source,tick_at_utc,previous_close,market_name,market_code,reference_day FROM blue_kis_index_receipts_v2 WHERE trade_day=? AND reference_day=? ORDER BY observed_at_utc LIMIT 2001",[day,reference]);
   if(rows.length<=2000)indexReceipts=rows.filter(r=>{
-   const t=Date.parse(String(r.observed_at_utc));
-   return ['KOSPI','KOSDAQ'].includes(r.market)&&r.source==='KIS_INDEX_UNVERIFIED'&&Number.isFinite(Number(r.value))&&Number(r.value)>0&&Number.isFinite(t)&&t<=cutoff&&new Date(t+9*3600000).toISOString().slice(0,10)===day;
-  }).map(r=>({market:r.market,day,observed_at:String(r.observed_at_utc),value:Number(r.value),source:r.source}));
+   const t=Date.parse(String(r.observed_at_utc)),tick=Date.parse(String(r.tick_at_utc));
+   return ['KOSPI','KOSDAQ'].includes(r.market)&&r.source==='KIS_INDEX_MINUTE_PROOF'&&String(r.reference_day)===reference&&
+     Number.isFinite(Number(r.value))&&Number(r.value)>0&&Number.isFinite(Number(r.previous_close))&&Number(r.previous_close)>0&&
+     Number.isFinite(t)&&t<=cutoff&&new Date(t+9*3600000).toISOString().slice(0,10)===day&&
+     Number.isFinite(tick)&&tick<=t&&t-tick<=180000&&new Date(tick+9*3600000).toISOString().slice(0,10)===day;
+  }).map(r=>({market:r.market,code:String(r.market_code),market_name:String(r.market_name),day,eod_reference_day:reference,
+    observed_at:String(r.observed_at_utc),tick_at:String(r.tick_at_utc),value:Number(r.value),previous_close:Number(r.previous_close),source:r.source}));
  }catch{/* Missing optional evidence must not block stock export. */}
  const csv=v=>'"'+String(v??'').replaceAll('"','""')+'"';
  return {reference,indexReceipts,quotes:eligible,history:['Date,Code,Name,Market,Open,High,Low,Close,Volume,Amount',...history.map(r=>r.map(csv).join(','))].join('\n')+'\n',coverage:{observations:observations.map(x=>({...x,n:Number(x.n)})),bySource,joined:eligible.length,joinedRaw:quotes.length,rejected,rejectedCount:quotes.length-eligible.length,quoteAgePolicy:afterClose?'POST_CLOSE_DAILY_ONLY':'INTRADAY_MAX_90_MIN',missingAmount,turnoverAvailable:eligible.length-missingAmount,eligible:eligible.length,historySessions:quotesOnly?0:dates.length,calendarVerified:false}};
@@ -75,3 +79,4 @@ if(process.argv[1]?.endsWith('/provisional-input-export.mjs')){
  const client=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});
  try{const r=await exportInputs(client,day,new Date(),260,{quotesOnly:process.argv.includes('--quotes-only')});writeFileSync(prefix+'.indices.json',JSON.stringify(r.indexReceipts));writeFileSync(prefix+'.csv',r.history);writeFileSync(prefix+'.quotes.json',JSON.stringify(r.quotes));writeFileSync(prefix+'.meta.json',JSON.stringify({reference:r.reference,...r.coverage}));}finally{client.close();}
 }
+

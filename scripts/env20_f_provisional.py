@@ -21,6 +21,34 @@ def amount20_ratio(current,amounts,days,sessions,day,reference):
     total=sum(values)
     return 20*current/total if total>0 else None
 
+def verify_index_receipt(row,market,day,reference_day,reference_close,prior5_day,prior5_close):
+    """Recheck provider identity, minute timestamp, KRX previous close; no promotion by caller time alone."""
+    try:
+        if market not in ("KOSPI","KOSDAQ") or row["source"]!="KIS_INDEX_MINUTE_PROOF" or row["market"]!=market or row["day"]!=day or row["eod_reference_day"]!=reference_day:
+            return None
+        if row["code"]!=("0001" if market=="KOSPI" else "1001"):
+            return None
+        names=("코스피","코스피종합","종합","KOSPI") if market=="KOSPI" else ("코스닥","코스닥종합","KOSDAQ")
+        if row["market_name"] not in names:
+            return None
+        if not all(type(v) in (int,float) and isfinite(v) and v>0 for v in (row["value"],row["previous_close"],reference_close,prior5_close)):
+            return None
+        if abs(row["previous_close"]-reference_close)>0.005:
+            return None
+        observed=datetime.fromisoformat(row["observed_at"].replace("Z","+00:00"))
+        tick=datetime.fromisoformat(row["tick_at"].replace("Z","+00:00"))
+        if observed.tzinfo is None or tick.tzinfo is None:return None
+        tz=ZoneInfo("Asia/Seoul")
+        local=tick.astimezone(tz)
+        if local.date().isoformat()!=day or observed.astimezone(tz).date().isoformat()!=day or local.weekday()>=5:
+            return None
+        seconds=local.hour*3600+local.minute*60+local.second
+        if not 9*3600<=seconds<=15*3600+30*60 or not 0<=(observed-tick).total_seconds()<=180:
+            return None
+        return dict(row,source="KIS_INDEX_VERIFIED",reference_day=prior5_day,reference_close=prior5_close)
+    except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
+        return None
+
 def select_index(observations, market, day, observed_at, reference_day):
     """Select the latest eligible observation, never a future or stale receipt."""
     if isinstance(observations, dict):
@@ -41,7 +69,12 @@ def select_index(observations, market, day, observed_at, reference_day):
             if not all(type(row[k]) in (int, float) and isfinite(row[k]) and row[k] > 0 for k in ("value", "reference_close")):
                 continue
             t = datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00"))
-            if t.tzinfo is not None and t.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat() == day and 0 <= (at-t).total_seconds() <= 300:
+            tick = datetime.fromisoformat(row["tick_at"].replace("Z", "+00:00"))
+            if (t.tzinfo is not None and tick.tzinfo is not None
+                and t.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat() == day
+                and tick.astimezone(ZoneInfo("Asia/Seoul")).date().isoformat() == day
+                and 0 <= (t-tick).total_seconds() <= 180 and 0 <= (at-t).total_seconds() <= 300
+                and 0 <= (at-tick).total_seconds() <= 300):
                 candidates.append((t, row))
         except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
             continue

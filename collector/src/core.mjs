@@ -151,29 +151,54 @@ export function parseQuote(candidate, market, phase, json, received, day){
     exchange_tick_time_verified:false,market_phase_verified:false,
     source:'KIS_REST_INQUIRE_PRICE',research_only:true};
 }
-// KIS official domestic index API (v1_국내주식-063).
-// Receipt alone is not proof of a current trading session.
-export async function getKisIndexQuote(env,token,market,fetchFn=(input,init)=>globalThis.fetch(input,init)){
+// KIS official index minute-chart API (v1_국내주식-045). The current-index
+// endpoint lacks a trade date/time; one minute-chart call supplies both.
+// Real-field parity remains opt-in; only store a proof candidate here.
+export function parseKisIndexMinute(data,market,receivedAt){
+  const code={KOSPI:'0001',KOSDAQ:'1001'}[market];
+  if(!code||!(receivedAt instanceof Date)||!Number.isFinite(receivedAt.getTime()))throw Error('KIS_INDEX_INPUT_INVALID');
+  if(data?.rt_cd!=='0'||!Array.isArray(data.output2))throw Error('KIS_INDEX_RESPONSE_INVALID');
+  const one=Array.isArray(data.output1)?(data.output1.length===1?data.output1[0]:null):data.output1;
+  const name=String(one?.hts_kor_isnm??'').replace(/\s+/g,'').toUpperCase();
+  const names=market==='KOSPI'?['코스피','코스피종합','종합','KOSPI']:['코스닥','코스닥종합','KOSDAQ'];
+  if(!names.includes(name))throw Error('KIS_INDEX_MARKET_IDENTITY');
+  const positive=x=>/^\d+(\.\d+)?$/.test(String(x??''))&&Number.isFinite(Number(x))&&Number(x)>0?Number(x):null;
+  const previous=positive(one?.prdy_nmix);
+  if(previous===null)throw Error('KIS_INDEX_REFERENCE_INVALID');
+  const k=kstParts(receivedAt);
+  if(k.weekday==='Sat'||k.weekday==='Sun')throw Error('KIS_INDEX_SESSION_INVALID');
+  const candidates=[];
+  for(const r of data.output2){
+    const d=String(r?.stck_bsop_date??''),h=String(r?.stck_cntg_hour??'');
+    if(d!==k.date.replaceAll('-','')||!/^\d{6}$/.test(h))continue;
+    const sec=Number(h.slice(0,2))*3600+Number(h.slice(2,4))*60+Number(h.slice(4,6));
+    if(Number(h.slice(2,4))>59||Number(h.slice(4,6))>59||sec<9*3600||sec>15*3600+30*60)continue;
+    const t=Date.parse(k.date+'T'+h.slice(0,2)+':'+h.slice(2,4)+':'+h.slice(4,6)+'+09:00');
+    const value=positive(r?.bstp_nmix_prpr),age=receivedAt.getTime()-t;
+    if(value!==null&&Number.isFinite(t)&&age>=0&&age<=180000)candidates.push({t,value});
+  }
+  if(!candidates.length)throw Error('KIS_INDEX_NO_CURRENT_MINUTE');
+  const latest=Math.max(...candidates.map(x=>x.t)),rows=candidates.filter(x=>x.t===latest);
+  if(!rows.every(x=>x.value===rows[0].value))throw Error('KIS_INDEX_CONFLICTING_MINUTE');
+  return {market,code,market_name:name,value:rows[0].value,previous_close:previous,source:'KIS_INDEX_MINUTE_PROOF',
+    tick_at_utc:new Date(latest).toISOString(),received_at_utc:receivedAt.toISOString()};
+}
+export async function getKisIndexQuote(env,token,market,fetchFn=(input,init)=>globalThis.fetch(input,init),clock=()=>new Date()){
   const code={KOSPI:'0001',KOSDAQ:'1001'}[market];
   if(!code)throw Error('KIS_INDEX_INPUT_INVALID');
-  const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-index-price',KIS_BASE);
-  url.searchParams.set('FID_COND_MRKT_DIV_CODE','U');
-  url.searchParams.set('FID_INPUT_ISCD',code);
+  const url=new URL('/uapi/domestic-stock/v1/quotations/inquire-time-indexchartprice',KIS_BASE);
+  for(const [k,v] of Object.entries({FID_COND_MRKT_DIV_CODE:'U',FID_ETC_CLS_CODE:'1',FID_INPUT_ISCD:code,FID_INPUT_HOUR_1:'60',FID_PW_DATA_INCU_YN:'N'}))url.searchParams.set(k,v);
   const controller=new AbortController();const abort=setTimeout(()=>controller.abort(),12000);
   try{
     const response=await fetchFn(url,{method:'GET',headers:{
       authorization:'Bearer '+token,appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET,
-      tr_id:'FHPUP02100000',custtype:'P',accept:'application/json'
+      tr_id:'FHKUP03500200',custtype:'P',accept:'application/json'
     },signal:controller.signal});
     if(response.status===429)throw Error('KIS_RATE_LIMIT');
     if(!response.ok)throw Error('KIS_INDEX_HTTP_UNAVAILABLE');
     const data=await response.json();
     if(data?.msg_cd==='EGW00201')throw Error('KIS_RATE_LIMIT');
-    if(data?.rt_cd!=='0'||!data.output||Array.isArray(data.output))throw Error('KIS_INDEX_RESPONSE_INVALID');
-    const raw=String(data.output.bstp_nmix_prpr??'');
-    if(!/^\d+(\.\d+)?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<=0)
-      throw Error('KIS_INDEX_VALUE_INVALID');
-    return {market,code,value:Number(raw),source:'KIS_INDEX_UNVERIFIED',received_at_utc:new Date().toISOString()};
+    return parseKisIndexMinute(data,market,clock());
   }finally{clearTimeout(abort);}
 }
 export async function getKisQuote(env, token, market, code,fetchFn=(input,init)=>globalThis.fetch(input,init)){
@@ -394,3 +419,4 @@ export async function collect(env, now=new Date(),deps={}){
     console.log(`BLUE_R142 status=${report.status} reason=${reason} attempted=${report.attempted} saved=${report.saved} rejected=${report.rejected}`);
   }
 }
+

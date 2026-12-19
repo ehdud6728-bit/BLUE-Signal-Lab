@@ -330,12 +330,14 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
         if(!withinWindow(clock()))break;
         indexAttempts++;
         try{
-          const row=await (deps.indexQuote||getKisIndexQuote)(env,found.token,market,requestBudget?.normal);
-          if(withinWindow(clock())&&row.market===market&&row.source==='KIS_INDEX_UNVERIFIED'&&Number.isFinite(row.value)&&row.value>0)
+          const row=await (deps.indexQuote||getKisIndexQuote)(env,found.token,market,requestBudget?.normal,clock);
+          if(withinWindow(clock())&&row.market===market&&row.source==='KIS_INDEX_MINUTE_PROOF'&&Number.isFinite(row.value)&&row.value>0)
             indexRows.push(row);
         }catch(e){
           if(e?.message==='KIS_RATE_LIMIT'){rateLimited=true;break;}
           if(e?.message==='LOCAL_EXTERNAL_REQUEST_BUDGET'){budgetLimited=true;break;}
+          const reason=/^KIS_INDEX_[A-Z_]+$/.test(e?.message||'')?e.message:'KIS_INDEX_UNKNOWN';
+          reasons[reason]=(reasons[reason]||0)+1;
         }
       }
     }
@@ -358,14 +360,15 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     if(indexRows.length){
       try{
         await client.batch([
-          {sql:`CREATE TABLE IF NOT EXISTS blue_kis_index_receipts_v1 (
+          {sql:`CREATE TABLE IF NOT EXISTS blue_kis_index_receipts_v2 (
             trade_day TEXT NOT NULL,market TEXT NOT NULL,observed_at_utc TEXT NOT NULL,
             value REAL NOT NULL,source TEXT NOT NULL,reference_day TEXT NOT NULL,
+            tick_at_utc TEXT NOT NULL,previous_close REAL NOT NULL,market_name TEXT NOT NULL,market_code TEXT NOT NULL,
             PRIMARY KEY(trade_day,market,observed_at_utc))`,args:[]},
-          ...indexRows.map(r=>({sql:`INSERT INTO blue_kis_index_receipts_v1
-            (trade_day,market,observed_at_utc,value,source,reference_day)
-            VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
-            args:[kst.date,r.market,r.received_at_utc,r.value,r.source,day]}))
+          ...indexRows.map(r=>({sql:`INSERT INTO blue_kis_index_receipts_v2
+            (trade_day,market,observed_at_utc,value,source,reference_day,tick_at_utc,previous_close,market_name,market_code)
+            VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
+            args:[kst.date,r.market,r.received_at_utc,r.value,r.source,day,r.tick_at_utc,r.previous_close,r.market_name,r.code]}))
         ],'write');
         indexSaved=indexRows.length;
       }catch{reasons.INDEX_STORAGE_UNAVAILABLE=1;}
@@ -425,3 +428,4 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     throw error;
   }finally{client.close();}
 }
+

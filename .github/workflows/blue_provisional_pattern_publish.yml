@@ -123,13 +123,16 @@ jobs:
       - name: Prepare optional F prior index context
         if: steps.evidence.outputs.ready == 'true' && vars.BLUE_ENV20_F_CONTEXT == 'true'
         env:
+          VERIFIED_MINUTES: ${{ vars.BLUE_ENV20_F_INDEX_VERIFIED == 'true' }}
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
           KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
         run: |
           REF=$(python -c 'import json; print(json.load(open("output/provisional/quotes.meta.json"))["reference"])')
-          timeout 60s python scripts/env20_f_context.py --day "$DAY" --reference "$REF" --receipts output/provisional/quotes.indices.json --out output/provisional/f-context.json || { rm -f output/provisional/f-context.json; echo F_CONTEXT_UNAVAILABLE; }
+          INDEX_ARGS=()
+          if [[ "$VERIFIED_MINUTES" == true ]]; then INDEX_ARGS+=(--verified-minutes); fi
+          timeout 60s python scripts/env20_f_context.py --day "$DAY" --reference "$REF" --receipts output/provisional/quotes.indices.json --out output/provisional/f-context.json "${INDEX_ARGS[@]}" || { rm -f output/provisional/f-context.json; echo F_CONTEXT_UNAVAILABLE; }
       - name: Scan provisional patterns
         if: steps.evidence.outputs.ready == 'true'
         run: |

@@ -90,7 +90,7 @@ def scan_provisional(history, quotes, day, reference, now, workers=1, risk_conte
         # Exact 20 preceding KRX sessions; no missing-session substitution.
         ratio=amount20_ratio(current.get("amount"),amounts,
                             [pd.Timestamp(d).date().isoformat() for d in prior.date],
-                            sessions,day,reference) if ctx.get("calendar_basis")=="KRX_PRIOR_INDEX_PLUS_PROVISIONAL_DAY" and ctx.get("reference_day")==reference else None
+                            sessions,day,reference) if ctx.get("calendar_basis")=="KRX_PRIOR_INDEX_PLUS_KIS_CURRENT_MINUTE_PROOF" and ctx.get("reference_day")==reference else None
         if "ENV20_LOWER_TOUCH" in str(r.get("signals","")).split(",") and ratio is not None and .5<=ratio<1:
             market=str(ref.loc[r["code"],"market"])
             bars=[dict(day=pd.Timestamp(b.date).date().isoformat(),market=str(b.market),open=float(b.open),high=float(b.high),low=float(b.low),close=float(b.close)) for b in raw.tail(40).itertuples()]
