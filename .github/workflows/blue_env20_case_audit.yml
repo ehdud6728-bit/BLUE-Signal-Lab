@@ -41,16 +41,17 @@ jobs:
     timeout-minutes: 65
     env:
       PYTHONPATH: scripts
-      PRIVATE: ${{ runner.temp }}/blue-env20-case-private
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify owner-supplied public encryption key and prepare private workspace
+      - name: Verify one-off public encryption key and prepare private workspace
         run: |
           set -euo pipefail
           umask 077
+          export PRIVATE="$RUNNER_TEMP/blue-env20-case-private"
+          echo "PRIVATE=$PRIVATE" >> "$GITHUB_ENV"
           mkdir -p "$PRIVATE" output/env20-case
           test "$(openssl pkey -pubin -in research/keys/env20_case_audit_20261219.pem -outform DER | sha256sum | cut -d' ' -f1)" = 9e07f9296b1f8141656a4d14f760e62124fdab8ee83bac57d05b916c5959628d
           python3 -m pip install 'pykrx==1.2.9' 'cryptography>=42,<51'
