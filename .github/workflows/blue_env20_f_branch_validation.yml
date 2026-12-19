@@ -31,6 +31,8 @@ jobs:
           python -m py_compile scripts/env20_f_context.py scripts/env20_f_provisional.py scripts/provisional_pattern_scan.py
       - name: Run F risk unit tests
         run: PYTHONPATH=scripts python -m unittest discover -s tests -p test_env20_f_provisional.py -v
+      - name: Run F forward outcome tests
+        run: node --test tools/turso/env20-f-outcome.test.mjs
       - name: Install collector dependencies
         run: npm --prefix collector install --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Run collector tests
