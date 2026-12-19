@@ -1,0 +1,90 @@
+name: BLUE ENV20 Joint Structure (RESEARCH ONLY)
+on:
+  push:
+    branches: ['research/video-compression-duration-20261219']
+    paths: ['.github/workflows/blue_env20_joint_structure_research.yml','research/pattern_performance_env20_joint_structure.py','tools/turso/env20-joint-readback.mjs']
+  pull_request:
+    paths: ['.github/workflows/blue_env20_joint_structure_research.yml','research/pattern_performance_env20_joint_structure.py','tools/turso/env20-joint-readback.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-env20-joint-structure-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 research/pattern_performance_compression_duration.py --test
+          python3 research/pattern_performance_short_execution.py --test
+          python3 research/pattern_performance_env20_joint_structure.py --test
+          node --check tools/turso/env20-joint-readback.mjs
+  research:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/video-compression-duration-20261219' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Prepare read-only environment
+        run: |
+          set -euo pipefail
+          umask 077
+          echo "PRIVATE=$RUNNER_TEMP/blue-env20-joint-private" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/blue-env20-joint-private" output/env20-joint
+          python3 -m pip install 'pykrx==1.2.9' pandas numpy pyarrow requests
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+      - name: Read audited existing population
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$PRIVATE/source.json"
+          test -s "$PRIVATE/source.json"
+      - name: Verify exact cohort and KRX index calendar
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 research/pattern_performance_env20_joint_structure.py --prepare --source "$PRIVATE/source.json" --snapshot research/adaptive-history/2026-12-16.json --selection "$PRIVATE/selection.json"
+      - name: Read target G80 receipts and EOD volumes without writes
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node tools/turso/env20-joint-readback.mjs "$PRIVATE/source.json" "$PRIVATE/selection.json" "$PRIVATE/readback.json"
+      - name: Evaluate frozen joint groups and paired structure stops
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          python3 research/pattern_performance_env20_joint_structure.py --source "$PRIVATE/source.json" --selection "$PRIVATE/selection.json" --readback "$PRIVATE/readback.json" --out output/env20-joint/aggregate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_ENV20_JOINT_STRUCTURE_AGGREGATE
+          path: output/env20-joint/aggregate.json
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: rm -rf "$PRIVATE"
