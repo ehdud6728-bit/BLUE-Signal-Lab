@@ -1,0 +1,108 @@
+name: BLUE ENV20 Case Evidence (RESEARCH ONLY)
+on:
+  pull_request:
+    paths:
+      - 'research/pattern_performance_env20_case_audit.py'
+      - 'research/keys/env20_case_audit_20261219.pem'
+      - '.github/workflows/blue_env20_case_audit.yml'
+  push:
+    branches: ['research/env20-case-audit-20261219']
+    paths:
+      - 'research/pattern_performance_env20_case_audit.py'
+      - 'research/keys/env20_case_audit_20261219.pem'
+      - '.github/workflows/blue_env20_case_audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-env20-case-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install 'cryptography>=42,<51'
+      - run: python3 research/pattern_performance_env20_case_audit.py --test
+      - run: python3 research/pattern_performance_env20_risk_value.py --test
+      - run: python3 research/pattern_performance_env20_full_cohort.py --test
+      - run: python3 research/pattern_performance_env20_trend.py --test
+      - run: python3 research/test_pattern_performance_short_cases.py
+  frozen-research:
+    # One explicitly authorized owner branch only; never fork PRs, main,
+    # scheduled jobs, or automatic production publishing.
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/env20-case-audit-20261219' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify one-off public encryption key and prepare private workspace
+        run: |
+          set -euo pipefail
+          umask 077
+          export PRIVATE="$RUNNER_TEMP/blue-env20-case-private"
+          echo "PRIVATE=$PRIVATE" >> "$GITHUB_ENV"
+          mkdir -p "$PRIVATE" output/env20-case
+          test "$(openssl pkey -pubin -in research/keys/env20_case_audit_20261219.pem -outform DER | sha256sum | cut -d' ' -f1)" = 9e07f9296b1f8141656a4d14f760e62124fdab8ee83bac57d05b916c5959628d
+          python3 -m pip install 'pykrx==1.2.9' 'cryptography>=42,<51'
+      - name: Reuse audited source once (read only)
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$PRIVATE/source.json"
+          test -s "$PRIVATE/source.json"
+      - name: Verify frozen cohort and seal exact case identities
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 research/pattern_performance_env20_case_audit.py --stage cohort --source "$PRIVATE/source.json" --snapshot research/adaptive-history/2026-12-16.json --public-key research/keys/env20_case_audit_20261219.pem --private "$PRIVATE/cases.json" --aggregate output/env20-case/cohort-aggregate.json --sealed output/env20-case/cohort-sealed.json
+      - name: Preserve aggregate and encrypted cohort only
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_ENV20_CASE_COHORT_SEALED
+          path: |
+            output/env20-case/cohort-aggregate.json
+            output/env20-case/cohort-sealed.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Guard mismatched prior F results before further financial study
+        run: |
+          python3 -c 'import json; assert json.load(open("output/env20-case/cohort-aggregate.json"))["status"] == "RESEARCH_ONLY", "F_PARITY_BLOCKED"'
+      - name: Collect dated DART evidence for severe cases and matched winners
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY || secrets.OPENDART_API_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 research/pattern_performance_env20_case_audit.py --stage dart --public-key research/keys/env20_case_audit_20261219.pem --private "$PRIVATE/cases.json" --aggregate output/env20-case/dart-aggregate.json --sealed output/env20-case/dart-sealed.json
+      - name: Preserve aggregate and encrypted DART evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_ENV20_CASE_DART_SEALED
+          path: |
+            output/env20-case/dart-aggregate.json
+            output/env20-case/dart-sealed.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove raw private source and records
+        if: always()
+        run: rm -rf "$PRIVATE"
