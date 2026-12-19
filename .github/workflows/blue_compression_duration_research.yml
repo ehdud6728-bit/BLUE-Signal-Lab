@@ -1,0 +1,75 @@
+name: BLUE Video Compression Duration (RESEARCH ONLY)
+on:
+  pull_request:
+    paths:
+      - 'research/pattern_performance_compression_duration.py'
+      - '.github/workflows/blue_compression_duration_research.yml'
+  push:
+    branches: ['research/video-compression-duration-20261219']
+    paths:
+      - 'research/pattern_performance_compression_duration.py'
+      - '.github/workflows/blue_compression_duration_research.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-video-compression-duration-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 research/pattern_performance_compression_duration.py --test
+      - run: python3 research/pattern_performance_short_execution.py --test
+  read-only-research:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/video-compression-duration-20261219' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare private source and KRX reader
+        run: |
+          set -euo pipefail
+          umask 077
+          export PRIVATE="$RUNNER_TEMP/blue-video-duration-private"
+          echo "PRIVATE=$PRIVATE" >> "$GITHUB_ENV"
+          mkdir -p "$PRIVATE" output/video-duration
+          python3 -m pip install 'pykrx==1.2.9'
+      - name: Export audited observations once, no DB writes
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$PRIVATE/source.json"
+          test -s "$PRIVATE/source.json"
+      - name: Evaluate locked compression-duration hypothesis
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          python3 research/pattern_performance_compression_duration.py --source "$PRIVATE/source.json" --snapshot research/adaptive-history/2026-12-16.json --out output/video-duration/aggregate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_VIDEO_COMPRESSION_DURATION_AGGREGATE
+          path: output/video-duration/aggregate.json
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: rm -rf "$PRIVATE"
