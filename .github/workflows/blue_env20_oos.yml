@@ -1,0 +1,77 @@
+name: BLUE ENV20 Time-Split Validation (RESEARCH ONLY)
+on:
+  pull_request:
+    paths:
+      - 'research/pattern_performance_env20_oos.py'
+      - '.github/workflows/blue_env20_oos.yml'
+  push:
+    branches: ['research/env20-oos-20261219']
+    paths:
+      - 'research/pattern_performance_env20_oos.py'
+      - '.github/workflows/blue_env20_oos.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-env20-oos-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 research/pattern_performance_env20_oos.py --test
+      - run: python3 research/pattern_performance_env20_full_cohort.py --test
+      - run: python3 research/pattern_performance_env20_trend.py --test
+      - run: python3 research/test_pattern_performance_short_cases.py
+  time-split:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/env20-oos-20261219' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare private workspace and KRX reader
+        run: |
+          set -euo pipefail
+          umask 077
+          export PRIVATE="$RUNNER_TEMP/blue-env20-oos-private"
+          echo "PRIVATE=$PRIVATE" >> "$GITHUB_ENV"
+          mkdir -p "$PRIVATE" output/env20-oos
+          python3 -m pip install 'pykrx==1.2.9'
+      - name: Read audited source once without DB writes
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$PRIVATE/source.json"
+          test -s "$PRIVATE/source.json"
+      - name: Test locked rules on disjoint period and emit aggregates
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          python3 research/pattern_performance_env20_oos.py --source "$PRIVATE/source.json" --snapshot research/adaptive-history/2026-12-16.json --out output/env20-oos/aggregate.json --recover-krx-chart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_ENV20_TIME_SPLIT_AGGREGATE
+          path: output/env20-oos/aggregate.json
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: rm -rf "$PRIVATE"
