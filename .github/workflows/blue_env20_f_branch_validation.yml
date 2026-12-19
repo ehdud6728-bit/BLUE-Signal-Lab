@@ -6,6 +6,8 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - 'tools/turso/**'
+      - 'web/**'
+      - 'worker/**'
       - '.github/workflows/blue_env20_f_branch_validation.yml'
   push:
     branches: [research/env20-f-immutable-capture]
@@ -35,5 +37,16 @@ jobs:
         run: node --test tools/turso/env20-f-outcome.test.mjs
       - name: Install collector dependencies
         run: npm --prefix collector install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Install sibling Turso dependencies
+        run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
       - name: Run collector tests
         run: npm --prefix collector test
+      - name: Install web dependencies
+        run: npm --prefix web install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Build web (no deployment)
+        run: npm --prefix web run build
+      - name: Install Worker dependencies
+        run: npm --prefix worker install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Check Worker bundle without deployment
+        working-directory: worker
+        run: npx --no-install wrangler deploy --dry-run --outdir ../.f-worker-dry-run
