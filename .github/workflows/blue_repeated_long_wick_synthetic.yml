@@ -1,0 +1,19 @@
+name: BLUE Repeated Long Wick Synthetic (RESEARCH ONLY)
+on:
+  push:
+    branches: ['research/watermelon-support-context-20261220']
+    paths: ['research/pattern_repeated_long_wick.py','research/verify_repeated_long_wick.py','.github/workflows/blue_repeated_long_wick_synthetic.yml']
+  pull_request:
+    paths: ['research/pattern_repeated_long_wick.py','research/verify_repeated_long_wick.py','.github/workflows/blue_repeated_long_wick_synthetic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m py_compile research/pattern_repeated_long_wick.py research/verify_repeated_long_wick.py
+      - run: python research/pattern_repeated_long_wick.py --test
