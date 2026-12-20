@@ -247,6 +247,8 @@ def tests():
     z=outcomes(np.ones(22)*100,np.r_[100,120,np.ones(20)*105],np.ones(22)*95,np.ones(22)*102,0)
     need(outcomes(np.ones(1),np.ones(1),np.ones(1),np.ones(1),0)=={},'UNMATURE_LAST_D0')
     need(z['20']['peak_day']==1 and abs(z['20']['mfe']-20)<1e-9 and abs(z['20']['ret']-1.7)<1e-9,'MFE_NOT_TERMINAL')
+    summary=summarize([dict(code='000000',day='2025-01-01',out=z)])
+    need(json.loads(json.dumps(base.clean(summary),allow_nan=False))['20']['mfe_max']==z['20']['mfe'],'SUMMARY_JSON')
     print('VIDEO_SEQUENCE_SYNTHETIC_PASS')
 
 def main():
@@ -287,5 +289,5 @@ def main():
     fp=seal(a.out/'cases.sealed.json',dict(legacy=legacy,observations=[{k:v for k,v in r.items() if k!='path'} for r in rows]),a.key.read_bytes())
     result=dict(status='RESEARCH_ONLY',authority='NO_PROMOTION',source=info,archive_hashes=ah,**hashes,validation=valid,reference_checks=checks,legacy_count=len(legacy),key_fingerprint=fp,splits=report(rows),limits=['Video formulas not established: existing G79/G111, cloud and daily supply profile are proxies','No stop or live changes; D1 open, horizon close minus 0.3 percentage points; MFE and MAE gross from intraday highs/lows','2025 and 2026 historical, not new OOS; overlapping events not independent','Corporate actions/trading status not independently verified; archive missing ledger-only rows; amount differences possible','No 9/10 timing gate; age buckets descriptive only; 224/BB context is not required for expanded cohort','A revised EOD source can proceed only after exact independent overlap, frozen G80 sample/membership/eligibility and legacy 13 aggregate parity; previous individual identifiers unavailable, so identity parity not asserted','No original rainbow indicator or intraday volume-at-price reconstruction'])
     (a.out/'aggregate.json').write_text(json.dumps(base.clean(result),indent=2,sort_keys=True,allow_nan=False)+'\n')
-    print('VIDEO_RESULT',json.dumps({'legacy':len(legacy),'checks':checks,'prior_held':result['splits']['ALL']['UNBOUNDED_PRIOR_HELD']['20']}),flush=True)
+    print('VIDEO_RESULT',json.dumps(base.clean({'legacy':len(legacy),'checks':checks,'prior_held':result['splits']['ALL']['UNBOUNDED_PRIOR_HELD']['20']}),allow_nan=False),flush=True)
 if __name__=='__main__':main()
