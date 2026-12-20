@@ -174,7 +174,7 @@ def assess(d,p,cal,idx,days):
             end=i+1
             while end<len(g) and end<=i+20 and m[end]==m[i]:end+=1
             out=outcomes(o[:end],h[:end],l[:end],c[:end],i)
-            r=dict(code=code,day=day,market=mk,market_dir='DOWN' if idx[mk][day]<idx[mk][cal[k-1]] else 'NOT_DOWN',cross_day=ds[a],peak_day=ds[pk],onset_day=ds[last] if last>=0 else None,age=i-a,onset_age=i-last if last>=0 else None,classification=cls,held=bool(c[i]>=b[i]),trend=str(f['trend'][i]),duration=str(f['duration'][i]),compression_days=int(streak[j]),compression_before_cross=pre_cross,compression_close_turns=turns,upper_green=bool(f['upper_green'][i]),upper_red=bool(f['upper_red'][i]),lower_red=bool(c[i]>b[i]),blue=float(b[i]),anchor_close=float(c[a]),peak_close=float(c[pk]),close=float(c[i]),wave_gain=100*(c[pk]/c[a]-1),pullback_pct=100*(c[i]/c[pk]-1),volume_ratio=volratio,amount_ratio=amtratio,cloud=cloud_state,cloud_order=order,cloud_upper=float(upper[i]),cloud_lower=float(lower[i]),supply=sup,audit=audit,legacy=(i in oldstrict),out=out)
+            r=dict(code=code,day=day,market=mk,market_dir=('UNKNOWN_INDEX_UNAVAILABLE' if idx is None else 'DOWN' if idx[mk][day]<idx[mk][cal[k-1]] else 'NOT_DOWN'),cross_day=ds[a],peak_day=ds[pk],onset_day=ds[last] if last>=0 else None,age=i-a,onset_age=i-last if last>=0 else None,classification=cls,held=bool(c[i]>=b[i]),trend=str(f['trend'][i]),duration=str(f['duration'][i]),compression_days=int(streak[j]),compression_before_cross=pre_cross,compression_close_turns=turns,upper_green=bool(f['upper_green'][i]),upper_red=bool(f['upper_red'][i]),lower_red=bool(c[i]>b[i]),blue=float(b[i]),anchor_close=float(c[a]),peak_close=float(c[pk]),close=float(c[i]),wave_gain=100*(c[pk]/c[a]-1),pullback_pct=100*(c[i]/c[pk]-1),volume_ratio=volratio,amount_ratio=amtratio,cloud=cloud_state,cloud_order=order,cloud_upper=float(upper[i]),cloud_lower=float(lower[i]),supply=sup,audit=audit,legacy=(i in oldstrict),out=out)
             if i in oldstrict:
                 need(a==oldstrict[i][0] and r['held'] and cls.startswith('WAVE_PRIOR_UPPER') and abs(out['20']['ret']-oldstrict[i][1]['20']['ret'])<1e-9,'LEGACY_STRICT_SEQUENCE')
                 r['path']=[dict(d=t-i,date=ds[t],o=o[t],h=h[t],l=l[t],c=c[t],blue=b[t],volume=vol[t]) for t in range(i,i+21)]
@@ -247,10 +247,27 @@ def main():
     ap=argparse.ArgumentParser();ap.add_argument('--test',action='store_true');ap.add_argument('--private',type=Path);ap.add_argument('--out',type=Path);ap.add_argument('--key',type=Path);a=ap.parse_args()
     if a.test:tests();return
     from pattern_performance_env20_amount20_downside import load_index
-    idx=load_index(base.START,base.ASOF);cal=list(idx['KOSPI']);need(cal[0]==base.START and cal[-1]==base.ASOF,'INDEX_SCOPE')
-    hashes={'ledger_sha256':old.sha(a.private/'ledger.jsonl'),'proof_sha256':old.sha(a.private/'proof.json'),'calendar_sha256':base.sha(json.dumps(idx,sort_keys=True).encode())};need(hashes==old.SOURCE_HASH,'FROZEN_MANIFEST')
+    hashes={'ledger_sha256':old.sha(a.private/'ledger.jsonl'),'proof_sha256':old.sha(a.private/'proof.json')}
+    need(all(hashes[k]==old.SOURCE_HASH[k] for k in hashes),'FROZEN_MANIFEST')
     ar,ah=base.archive();need(ah==old.ARCHIVE_HASH,'FROZEN_ARCHIVE');l,p,days=base.audited(a.private)
+    # These exact source bytes were reconciled against the 723-session official
+    # KRX calendar in the earlier successful run 50516313275. Reconstruct only
+    # its date set if KRX is temporarily unreachable; never invent index prices.
+    frozen_dates=sorted(set(ar.date)|set(l.date[l.date>ar.date.max()]))
+    need(len(frozen_dates)==723 and frozen_dates[0]==base.START and frozen_dates[-1]==base.ASOF,'FROZEN_DATE_SCOPE')
+    try:idx=load_index(base.START,base.ASOF)
+    except Exception as exc:
+        print('KRX_UNAVAILABLE_USING_PREVIOUSLY_RECONCILED_FROZEN_DATE_SET',type(exc).__name__,flush=True)
+        idx=None
+    if idx is None:
+        cal=frozen_dates;hashes['calendar_sha256']=None;calendar_authority='FROZEN_PREVIOUSLY_KRX_RECONCILED_SOURCE_DATES_NO_INDEX'
+    else:
+        cal=list(idx['KOSPI']);need(cal==frozen_dates,'INDEX_DATE_SCOPE')
+        hashes['calendar_sha256']=base.sha(json.dumps(idx,sort_keys=True).encode())
+        need(hashes['calendar_sha256']==old.SOURCE_HASH['calendar_sha256'],'FROZEN_INDEX_VALUES')
+        calendar_authority='LIVE_KRX_EXACT_PRIOR_HASH'
     d,info=base.merge_inputs(ar,l,days,cal);del ar,l
+    info.update(calendar_authority=calendar_authority,prior_verified_calendar_sha256=old.SOURCE_HASH['calendar_sha256'],calendar_dates_sha256=base.sha(json.dumps(cal).encode()),market_index_available=idx is not None)
     need(info['archive_rows']==1839800 and info['ledger_rows']==318424 and info['ledger_verified_days']==120 and info['overlap_ohlcv_market_exact']==283851 and info['overlap_ohlcv_market_conflicts']==0,'FROZEN_SOURCE')
     print('VIDEO_SOURCE',json.dumps(base.clean(info)),flush=True)
     rows,legacy,valid,checks=assess(d,p,cal,idx,days);del d
