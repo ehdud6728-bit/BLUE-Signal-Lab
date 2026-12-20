@@ -1,3 +1,4 @@
+import PostPeakWickObservation from './PostPeakWickObservation';
 import {g80DisplayBars} from './g80-mini-overlay';
 import {displayComparisonLines,validatedContext} from './mini-chart-context';
 import {SearchRhythmPanel} from './RhythmObservationPanel';
@@ -250,6 +251,7 @@ export default function StockChart({code,day,name,lineCandidates,highlightThresh
   return <section className={'blue-chart-panel'+(hasR159Highlight?' r159-tomato-stock':'')}>
     <div className="blue-chart-header"><h3>{name} · 실제 과거 일봉 차트</h3><span>{provisionalSnapshot?'KIS 잠정 일봉':'종가(EOD)'} · {day}까지</span></div>
     {provisionalSnapshot&&<p className="blue-chart-info">마지막 캔들은 미확정입니다. 과거 성과는 직전 거래일까지 종료된 사례만 사용합니다. 표시 구간은 저장 용량에 따라 축소될 수 있습니다.</p>}
+    {!provisionalSnapshot&&researchBackend==='turso'&&typeof discoveryClose==='number'&&Number.isSafeInteger(discoveryClose)&&discoveryClose>0&&<PostPeakWickObservation key={code+':'+day+':'+discoveryClose} api={API} code={code} day={day} close={discoveryClose}/>}
     {loading&&<p className="blue-chart-info">실제 일봉을 불러오고 있습니다…</p>}
     {error&&<div className="r15108-chart-error" role="status"><p className="blue-chart-error">{error}</p>
       <small>{name} ({code}) · {day}의 {researchBackend==='turso'?'Turso 연구 차트':'D1 차트'} 저장 여부를 확인해 주세요. 날짜가 다른 차트나 이후 가격으로 대체하지 않습니다.</small>
@@ -279,3 +281,4 @@ export default function StockChart({code,day,name,lineCandidates,highlightThresh
     </>}
   </section>;
 }
+
