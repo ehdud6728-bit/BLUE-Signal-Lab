@@ -1,0 +1,38 @@
+name: BLUE Post Peak Wick Observer CI (NO DEPLOY)
+on:
+  push:
+    branches: ['research/post-peak-wick-observer-20261220']
+    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','worker/scripts/post-peak-wick-live-readonly.mjs','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
+  pull_request:
+    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm --prefix worker install --no-package-lock --no-audit --no-fund
+      - run: node --experimental-strip-types --test tests/test_post_peak_wick_observation.mjs tests/test_g80_overlay.mjs tests/test_turso_ema112.mjs tests/test_turso_watermelon_state.mjs tests/test_search_date_scope.mjs tests/test_turso_provisional_search.mjs tests/test_turso_research_api.mjs
+      - run: npm --prefix web install --no-package-lock --no-audit --no-fund
+      - run: npm --prefix web run build
+      - name: Worker bundle without deployment
+        working-directory: worker
+        run: npx wrangler deploy --dry-run --outdir /tmp/blue-wick-worker
+  stored-readonly:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/research/post-peak-wick-observer-20261220' && github.actor == github.repository_owner && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm --prefix worker install --no-package-lock --no-audit --no-fund
+      - name: Actual Turso stored G80 read, no writes
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node --experimental-strip-types worker/scripts/post-peak-wick-live-readonly.mjs
