@@ -104,7 +104,9 @@ def seq_class(f,c,a,i,last):
     return ('WAVE_PRIOR_UPPER_CONTINUOUS' if np.all(f['active'][last:i+1]) else 'WAVE_PRIOR_UPPER_INTERRUPTED'),peak
 
 def assess(d,p,cal,idx,days):
-    events,v=base.observations(d,p,cal,idx,days);old.validate_legacy(v)
+    events,v=base.observations(d,p,cal,idx,days)
+    print('VIDEO_BASE_PARITY',json.dumps(base.clean(v)),flush=True)
+    old.validate_legacy(v)
     frozen=events[(events.event=='SUPPORT')&events['first']&(events.trend=='DOWN224')&(events.duration=='LONG_5_PLUS')]
     look={(r.code,r.day):r for r in frozen.itertuples()};need(len(look)==672,'FROZEN_CONTACTS')
     ci={day:j for j,day in enumerate(cal)};receipts={r['day']:set(r['rows']) for r in p['ids']}
@@ -184,6 +186,10 @@ def assess(d,p,cal,idx,days):
     need(oldseen==set(look) and tuple(legacy_obs[x] for x in old.GROUPS)==old.EXPECTED_OBS,'LEGACY_OBS')
     for year in ('2025','2026'):need(tuple(legacy_mature[(year,x)] for x in old.GROUPS)==old.EXPECTED[year],'LEGACY_MATURE')
     need(Counter(r['day'][:4] for r in legacy)=={'2025':9,'2026':4},'LEGACY_STRICT_13')
+    for yr,expected in [('2025',(14.10067046021811,8.945283018867933,6,-2.800000000000002,3)),('2026',(49.77295062244616,-2.491848371083105,2,-10.716666666666663,2))]:
+        z=[r['out']['20'] for r in legacy if r['day'].startswith(yr)];ret=[x['ret'] for x in z]
+        actual=(np.mean(ret),np.median(ret),sum(x>0 for x in ret),min(ret),sum(x['mfe']>=20 for x in z))
+        need(np.allclose(actual,expected,rtol=0,atol=1e-9),'LEGACY_STRICT_AGGREGATE_PARITY_'+yr)
     need(len({(r['code'],r['day']) for r in rows})==len(rows),'DUPLICATE')
     return rows,legacy,v,dict(checks)
 
@@ -248,13 +254,16 @@ def main():
     if a.test:tests();return
     from pattern_performance_env20_amount20_downside import load_index
     hashes={'ledger_sha256':old.sha(a.private/'ledger.jsonl'),'proof_sha256':old.sha(a.private/'proof.json')}
-    need(all(hashes[k]==old.SOURCE_HASH[k] for k in hashes),'FROZEN_MANIFEST')
+    revision=not all(hashes[k]==old.SOURCE_HASH[k] for k in hashes)
+    print('SOURCE_HASH_RECONCILIATION',json.dumps(dict(revised=revision,actual=hashes,previous={k:old.SOURCE_HASH[k] for k in hashes})),flush=True)
     ar,ah=base.archive();need(ah==old.ARCHIVE_HASH,'FROZEN_ARCHIVE');l,p,days=base.audited(a.private)
     # These exact source bytes were reconciled against the 723-session official
     # KRX calendar in the earlier successful run 50516313275. Reconstruct only
     # its date set if KRX is temporarily unreachable; never invent index prices.
     frozen_dates=sorted(set(ar.date)|set(l.date[l.date>ar.date.max()]))
     need(len(frozen_dates)==723 and frozen_dates[0]==base.START and frozen_dates[-1]==base.ASOF,'FROZEN_DATE_SCOPE')
+    post=list(pd.bdate_range('2026-12-04',base.ASOF).strftime('%Y-%m-%d'))
+    need([x for x in frozen_dates if x>'2026-12-03']==post,'POST_ARCHIVE_SESSION_SET')
     try:idx=load_index(base.START,base.ASOF)
     except Exception as exc:
         print('KRX_UNAVAILABLE_USING_PREVIOUSLY_RECONCILED_FROZEN_DATE_SET',type(exc).__name__,flush=True)
@@ -268,13 +277,15 @@ def main():
         calendar_authority='LIVE_KRX_EXACT_PRIOR_HASH'
     d,info=base.merge_inputs(ar,l,days,cal);del ar,l
     info.update(calendar_authority=calendar_authority,prior_verified_calendar_sha256=old.SOURCE_HASH['calendar_sha256'],calendar_dates_sha256=base.sha(json.dumps(cal).encode()),market_index_available=idx is not None)
-    need(info['archive_rows']==1839800 and info['ledger_rows']==318424 and info['ledger_verified_days']==120 and info['overlap_ohlcv_market_exact']==283851 and info['overlap_ohlcv_market_conflicts']==0,'FROZEN_SOURCE')
+    info['source_revision']=revision
     print('VIDEO_SOURCE',json.dumps(base.clean(info)),flush=True)
+    need(info['archive_rows']==1839800 and info['ledger_verified_days']==120 and info['overlap_ohlcv_market_exact']>=283851 and info['overlap_ohlcv_market_conflicts']==0 and info['overlap_amount_conflicts']==0 and info['archive_only_overlap_dates']==0,'REVISED_SOURCE_INDEPENDENT_OVERLAP')
+    if not revision:need(info['ledger_rows']==318424 and info['overlap_ohlcv_market_exact']==283851,'FROZEN_SOURCE')
     rows,legacy,valid,checks=assess(d,p,cal,idx,days);del d
     a.out.mkdir(parents=True,exist_ok=True)
     # Only encrypted identified event rows; public aggregate contains no codes/dates.
     fp=seal(a.out/'cases.sealed.json',dict(legacy=legacy,observations=[{k:v for k,v in r.items() if k!='path'} for r in rows]),a.key.read_bytes())
-    result=dict(status='RESEARCH_ONLY',authority='NO_PROMOTION',source=info,archive_hashes=ah,**hashes,validation=valid,reference_checks=checks,legacy_count=len(legacy),key_fingerprint=fp,splits=report(rows),limits=['Video formulas not established: existing G79/G111, cloud and daily supply profile are proxies','No stop or live changes; D1 open, horizon close minus 0.3 percentage points; MFE and MAE gross from intraday highs/lows','2025 and 2026 historical, not new OOS; overlapping events not independent','Corporate actions/trading status not independently verified; archive missing ledger-only rows; amount differences possible','No 9/10 timing gate; age buckets descriptive only; 224/BB context is not required for expanded cohort','No original rainbow indicator or intraday volume-at-price reconstruction'])
+    result=dict(status='RESEARCH_ONLY',authority='NO_PROMOTION',source=info,archive_hashes=ah,**hashes,validation=valid,reference_checks=checks,legacy_count=len(legacy),key_fingerprint=fp,splits=report(rows),limits=['Video formulas not established: existing G79/G111, cloud and daily supply profile are proxies','No stop or live changes; D1 open, horizon close minus 0.3 percentage points; MFE and MAE gross from intraday highs/lows','2025 and 2026 historical, not new OOS; overlapping events not independent','Corporate actions/trading status not independently verified; archive missing ledger-only rows; amount differences possible','No 9/10 timing gate; age buckets descriptive only; 224/BB context is not required for expanded cohort','A revised EOD source can proceed only after exact independent overlap, frozen G80 sample/membership/eligibility and legacy 13 aggregate parity; previous individual identifiers unavailable, so identity parity not asserted','No original rainbow indicator or intraday volume-at-price reconstruction'])
     (a.out/'aggregate.json').write_text(json.dumps(base.clean(result),indent=2,sort_keys=True,allow_nan=False)+'\n')
     print('VIDEO_RESULT',json.dumps({'legacy':len(legacy),'checks':checks,'prior_held':result['splits']['ALL']['UNBOUNDED_PRIOR_HELD']['20']}),flush=True)
 if __name__=='__main__':main()
