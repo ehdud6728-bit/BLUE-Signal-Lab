@@ -15,7 +15,7 @@ for(const x of samples){
   if(r.status==='UNKNOWN'){unknown++;results.push({code:x.code,day:x.day,status:r.status,reason:r.reason});continue}
   const ok=r.status==='OBSERVED'&&r.peak_day===x.peak&&r.context?.repeat===x.repeat&&r.context?.support_fail===x.support&&r.context?.n===x.n;
   if(ok)match++;else mismatch++;
-  results.push({code:x.code,day:x.day,status:r.status,reason:r.reason,parity:ok,context:r.context,peak:r.peak_day,tracking:r.tracking?.observed});
+  results.push({code:x.code,day:x.day,status:r.status,reason:r.reason,parity:ok,context:r.context,peak:r.peak_day,proof_mode:r.proof?.history_mode,first_observed:r.proof?.first_observed,tracking:r.tracking?.observed});
  }catch(e){unknown++;results.push({code:x.code,day:x.day,status:'UNKNOWN',reason:e instanceof G80Missing?'G80_MISSING':'READ_FAILED'})}
 }
 console.log(JSON.stringify({match,mismatch,unknown,results},null,2));

@@ -2,9 +2,9 @@ name: BLUE Post Peak Wick Observer CI (NO DEPLOY)
 on:
   push:
     branches: ['research/post-peak-wick-observer-20261220']
-    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/scripts/post-peak-wick-live-readonly.mjs','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
+    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','worker/scripts/post-peak-wick-live-readonly.mjs','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
   pull_request:
-    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
+    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
   workflow_dispatch:
 permissions:
   contents: read

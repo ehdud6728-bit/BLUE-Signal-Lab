@@ -64,3 +64,37 @@ test('one-symbol audited read: no writes, mismatch and missing history fail clos
  assert.equal((await readPostPeakWick(client(false,true),p,day)).reason,'ANCHOR_MISMATCH');
  assert.equal(writes,0);
 });
+test('verified suffix can prove visible first wave without guessing long history; unseen cross unknown',()=>{
+ const b=[bar(0,94,97,93,95),bar(1,101,107,101,105),bar(2,110,122,109,120),
+   bar(3,110,118,104,111),bar(4,108,120,104,109),bar(5,109,119,102,108),
+   bar(6,107,117,102,108),bar(7,106,115,102,107),bar(8,103,105,99,102)];
+ const lines={blue:b.map(()=>100),green:b.map(()=>90),old:b.map(()=>99)};
+ assert.equal(observeWickWave(b,lines).reason,'HISTORY_INVALID');
+ const r=observeWickWave(b,lines,true);assert.equal(r.status,'OBSERVED');assert.equal(r.context.repeat,true);
+ assert.equal(observeWickWave(b.slice(1),{blue:lines.blue.slice(1),green:lines.green.slice(1),old:lines.old.slice(1)},true).reason,'CROSS_OUTSIDE_VERIFIED_SUFFIX');
+});
+import {verifiedWickSuffix} from '../worker/src/g80-wick-suffix.ts';
+test('same-seed authenticated overlapping G80 receipts and audited amounts; conflicting windows not joined',async()=>{
+ const data=Array.from({length:16},(_,i)=>bar(i,100,110,99,105,10000));
+ const code='000001',source='b'.repeat(64),proof='a'.repeat(64);
+ const receipts=[];
+ for(let j=10;j<data.length;j++){
+  const bars=data.slice(j-10,j+1).map(b=>({...b,blue:100,green:90,legacy:99,active:true,ripe:true,short:false,narrow:false,doji:false,quiet:false}));
+  const raw=JSON.stringify({day:data[j].t,code,close:105,history_start:'2024-01-02',bars});
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))),x=>x.toString(16).padStart(2,'0')).join('');
+  receipts.unshift({trade_day:data[j].t,close_price:105,payload_json:raw,row_sha256:digest,overlay_sha256:proof,source_day_sha256:source,day_sha256:source,row_count:2000,observed:2000,version:'G80_OVERLAY_V1'});
+ }
+ const hist=data.map(b=>({code,market:'KOSPI',trade_day:b.t,open:b.o,high:b.h,low:b.l,close:b.c,volume:b.v,amount:b.amount,row_count:2000,day_sha256:source}));
+ const client=(rr,hh)=>({execute:async input=>{
+  assert.match(input.sql,/^SELECT/);
+  if(input.sql.includes('FROM blue_g80_overlay_v1'))return {rows:rr};
+  assert.match(input.sql,/FROM blue_eod_daily_v1/);return {rows:hh};
+ }});
+ const anchor=receipts[0],o=JSON.parse(anchor.payload_json);
+ const call=(rr,hh)=>verifiedWickSuffix(client(rr,hh),code,data.at(-1).t,'KOSPI',anchor,o);
+ assert.equal((await call(receipts,hist)).bars.length,16);
+ assert.equal((await call(receipts,hist.slice(3))).bars.length,13);
+ const r=receipts.map(x=>({...x}));r[1].row_sha256='f'.repeat(64);
+ assert.equal((await call(r,hist)).bars.length,11);
+ assert.equal(await call(receipts,hist.slice(0,-1)),null);
+});

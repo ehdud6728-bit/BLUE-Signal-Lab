@@ -3,6 +3,7 @@ import {createClient} from '@libsql/client/web';
 import {requireG80Scope} from './g80-overlay.ts';
 import {g80MatchingBars} from '../../web/src/g80-mini-overlay.ts';
 import {w03Lines,type W03Bar} from '../../web/src/w03-research.ts';
+import {verifiedWickSuffix} from './g80-wick-suffix.ts';
 import {observeWickWave,wickOutcome} from '../../web/src/post-peak-wick.ts';
 type Client=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
 const iso=(x:string)=>/^20\d{2}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
@@ -33,7 +34,15 @@ export async function readPostPeakWick(c:Client,p:URLSearchParams,today:string){
  if(o.code!==code||o.day!==day||o.close!==close||!iso(o.history_start)||o.history_start<'2024-01-02'||o.history_start>day||!Array.isArray(o.bars)||g80MatchingBars(o,day,close,o.bars).length!==11)return unknown('INVALID_G80_PAYLOAD');
  const audits=()=>c.execute({sql:'SELECT trade_day,row_count,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day>=? AND trade_day<=? ORDER BY trade_day LIMIT 1001',args:[o.history_start,day]});
  const ar=await audits(),days=ar.rows.map(x=>String(x.trade_day));
- if(days.length<225||days.length>1000||days[0]!==o.history_start||days.at(-1)!==day||ar.rows.some((x,i)=>!iso(days[i])||i>0&&days[i]<=days[i-1]||!Number.isSafeInteger(Number(x.row_count))||Number(x.row_count)<1700||!hash(x.day_sha256))||ar.rows.at(-1)?.day_sha256!==row.source_day_sha256)return unknown('HISTORY_AUDIT_INCOMPLETE');
+ let observation:ReturnType<typeof observeWickWave>;let proof:Record<string,unknown>;
+ if(days.length<225||days.length>1000||days[0]!==o.history_start||days.at(-1)!==day||ar.rows.some((x,i)=>!iso(days[i])||i>0&&days[i]<=days[i-1]||!Number.isSafeInteger(Number(x.row_count))||Number(x.row_count)<1700||!hash(x.day_sha256))||ar.rows.at(-1)?.day_sha256!==row.source_day_sha256){
+  const suffix=await verifiedWickSuffix(c,code,day,String(row.market),row,o);
+  if(!suffix)return unknown('HISTORY_AUDIT_INCOMPLETE');
+  const reread=await verifiedWickSuffix(c,code,day,String(row.market),row,o);
+  if(!reread||JSON.stringify(reread.proof)!==JSON.stringify(suffix.proof))return unknown('HISTORY_CHANGED');
+  observation=observeWickWave(suffix.bars,suffix.lines,true);
+  proof={overlay_sha256:row.overlay_sha256,row_sha256:row.row_sha256,...suffix.proof};
+ }else{
  const auditJson=JSON.stringify(ar.rows.map(x=>[x.trade_day,Number(x.row_count),x.day_sha256]));
  const history:W03Bar[]=[];
  for(let j=0;j<days.length;j+=400){
@@ -47,9 +56,10 @@ export async function readPostPeakWick(c:Client,p:URLSearchParams,today:string){
  const eq=(a:number,b:number)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=Math.max(1e-7,Math.abs(b)*1e-9);
  if(o.bars.some((b:any,i:number)=>{const j=history.length-11+i;return !eq(lines.blue[j],b.blue)||!eq(lines.green[j],b.green)}))return unknown('LINE_PARITY_FAILED');
  if(JSON.stringify((await audits()).rows.map(x=>[x.trade_day,Number(x.row_count),x.day_sha256]))!==auditJson)return unknown('HISTORY_CHANGED');
+ observation=observeWickWave(history,lines);
+ proof={history_mode:'FULL_RECALCULATION',overlay_sha256:row.overlay_sha256,row_sha256:row.row_sha256,history_sha256:await sha(JSON.stringify(history)),history_audit_sha256:await sha(auditJson)};
+ }
  const latest=await receipt();if(latest.rows.length!==1||latest.rows[0].row_sha256!==row.row_sha256||latest.rows[0].overlay_sha256!==row.overlay_sha256||latest.rows[0].source_day_sha256!==row.source_day_sha256)return unknown('ANCHOR_CHANGED');
- const observation=observeWickWave(history,lines);
- const proof={overlay_sha256:row.overlay_sha256,row_sha256:row.row_sha256,history_sha256:await sha(JSON.stringify(history)),history_audit_sha256:await sha(auditJson)};
  if(observation.status!=='OBSERVED')return {...base,...observation,proof};
  // Outcomes use separate dates/rows AFTER the observation; never enter classifier.
  const future=await c.execute({sql:'SELECT trade_day,row_count,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day>? AND trade_day<=? ORDER BY trade_day LIMIT 20',args:[day,today]});

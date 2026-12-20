@@ -23,10 +23,10 @@ export function wickContext(advance:Bar[],post:Bar[],complete:boolean):WickConte
 export type WaveResult={status:'UNKNOWN'|'NOT_MATCH'|'OBSERVED';reason:string;cross_day?:string;peak_day?:string;prior_upper?:boolean;context?:WickContext};
 /** Uses same G79 proxy as research. Latest cross; first geometric touch consumes it.
  * No look-ahead, no fixed age, peak = highest close strictly between cross and D0. */
-export function observeWickWave(bars:Bar[],lines:NonNullable<ReturnType<typeof w03Lines>>|null=w03Lines(bars)):WaveResult{
+export function observeWickWave(bars:Bar[],lines:NonNullable<ReturnType<typeof w03Lines>>|null=w03Lines(bars),verifiedSuffix=false):WaveResult{
  const no=(reason:string):WaveResult=>({status:'NOT_MATCH',reason});
  const unknown=(reason:string):WaveResult=>({status:'UNKNOWN',reason});
- if(!lines||bars.length<225||bars.length!==lines.blue.length||bars.length!==lines.green.length||!bars.every(valid))return unknown('HISTORY_INVALID');
+ if(!lines||bars.length<(verifiedSuffix?3:225)||bars.length!==lines.blue.length||bars.length!==lines.green.length||!bars.every(valid))return unknown('HISTORY_INVALID');
  const t=bars.length-1,C=bars.map(x=>x.c),B=lines.blue,G=lines.green;
  const near=(a:number,b:number)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=Math.max(1e-7,Math.abs(b)*1e-9);
  const cross=(j:number)=>C[j]>B[j]&&C[j-1]<=B[j-1];
@@ -34,7 +34,7 @@ export function observeWickWave(bars:Bar[],lines:NonNullable<ReturnType<typeof w
  if(near(C[t],B[t])||near(bars[t].l,B[t])||near(bars[t].h,B[t]))return unknown('LINE_BOUNDARY');
  if(cross(t)||!(bars[t].l<=B[t]&&B[t]<=bars[t].h&&C[t]>=B[t]))return no('NO_FIRST_TOUCH');
  let a=-1;for(let j=t-1;j>=1;j--)if(cross(j)){a=j;break}
- if(a<0)return no('NO_CROSS');
+ if(a<0)return verifiedSuffix?unknown('CROSS_OUTSIDE_VERIFIED_SUFFIX'):no('NO_CROSS');
  if(near(C[a],B[a])||near(C[a-1],B[a-1]))return unknown('LINE_BOUNDARY');
  for(let j=a+1;j<t;j++){
   if(near(C[j],B[j])||near(bars[j].l,B[j])||near(bars[j].h,B[j]))return unknown('LINE_BOUNDARY');
@@ -52,7 +52,7 @@ export function observeWickWave(bars:Bar[],lines:NonNullable<ReturnType<typeof w
  }
  const prior=active&&!currentOn&&last>=0&&last<=a;
  if(!prior)return no('PRIOR_UPPER_NOT_HELD');
- const context=wickContext(bars.slice(a,p+1),bars.slice(Math.max(t-20,p+1),t),t>=20);
+ const context=wickContext(bars.slice(a,p+1),bars.slice(Math.max(t-20,p+1),t),verifiedSuffix||t>=20);
  return {status:'OBSERVED',reason:context.repeat===null?'POST_PEAK_WINDOW_SHORT':'COMPLETE',cross_day:bars[a].t,peak_day:bars[p].t,prior_upper:prior,context};
 }
 /** Separate outcome path, never passed to observeWickWave. Stored session basis only. */
