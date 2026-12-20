@@ -83,6 +83,7 @@ def ref_supply(h,l,v,c,i):
     return ('STRONG' if r>=.75 else 'MID' if r>=.5 else 'WEAK'),(k+.5)*w
 
 def outcomes(o,h,l,c,i):
+    if i+min(HORIZONS)>=len(c):return {}
     price=float(o[i+1]);out={}
     for d in HORIZONS:
         j=i+d
@@ -114,8 +115,15 @@ def assess(d,p,cal,idx,days):
         ds=g.date.to_numpy();m=g.market.to_numpy();c,o,h,l,vol,amt=[g[k].to_numpy(float) for k in ('close','open','high','low','volume','amount')]
         b=f['blue'];upper,lower=cloud(h,l);last_on=np.maximum.accumulate(np.where(f['on'],np.arange(len(g)),-1))
         above=c>upper
-        width=4*base.roll(c,20,'std')/base.roll(c,20,'mean')
-        shrink=width<base.lag(width,5)
+        width=4*pd.Series(c).rolling(20).std(ddof=0).to_numpy()/base.roll(c,20,'mean')
+        prev_width=base.lag(width,5);shrink=width<prev_width
+        for t in np.flatnonzero(np.isfinite(prev_width)&np.isclose(width,prev_width,atol=1e-12,rtol=1e-10)):
+            aa=[int(x) for x in c[t-19:t+1]];zz=[int(x) for x in c[t-24:t-4]];sa=sum(aa);sz=sum(zz)
+            va=20*sum(x*x for x in aa)-sa*sa;vz=20*sum(x*x for x in zz)-sz*sz
+            shrink[t]=va*sz*sz<vz*sa*sa
+        streak=np.zeros(len(c),int);run=0
+        for t,flag in enumerate(shrink):
+            run=run+1 if flag else 0;streak[t]=run
         clcross=above&~np.r_[False,above[:-1]]&np.isfinite(np.r_[np.nan,upper[:-1]])
         last_cl=np.maximum.accumulate(np.where(clcross,np.arange(len(g)),-1))
         context=(np.arange(len(g))>=224)&(ds>='2025-01-01')&(f['trend']=='DOWN224')&(f['duration']=='LONG_5_PLUS')&(l<=b)&(b<=h)
@@ -136,6 +144,9 @@ def assess(d,p,cal,idx,days):
                 if old.chronology(c,b,h,l,f,int(i),a)[1]:oldstrict[int(i)]=(a,out)
         # Independent exhaustive reference on every eligible emitted touch; legacy exact check also covers old misses.
         actual=dict(contacts(c,h,l,b,f['cross']))
+        for t in np.flatnonzero((np.arange(len(c))>=224)&(ds>='2025-01-01')&(l<=b)&(b<=h)&~f['cross']):
+            if t not in actual and int(hashlib.sha256((code+ds[t]).encode()).hexdigest()[:8],16)%101==0:
+                need(ref_contact(c,h,l,b,f['cross'],int(t)) is None,'CONTACT_MISSED_REFERENCE');checks['noncontact_reference']+=1
         for i,a in actual.items():
             if i<224 or ds[i]<'2025-01-01':continue
             need(a==ref_contact(c,h,l,b,f['cross'],i),'CONTACT_REFERENCE');checks['contact_reference']+=1
@@ -156,14 +167,14 @@ def assess(d,p,cal,idx,days):
             else:order='NOT_ABOVE';cloud_state='BELOW' if c[i]<lower[i] else 'INSIDE'
             volratio=float(np.mean(vol[pk+1:i+1])/np.mean(vol[a:pk+1]));den=float(np.mean(amt[a:pk+1]));amtratio=float(np.mean(amt[pk+1:i+1])/den) if den>0 else None
             # Record actual unbounded duration of BB20 shrinkage (unlike capped legacy).
-            j=i-1
-            while j>=0 and shrink[j]:j-=1
+            j=i-1;pre_cross=int(streak[a-1]);start=max(0,a-1-pre_cross)
+            md=np.sign(np.diff(c[start:a]));md=md[md!=0];turns=int(np.sum(md[1:]!=md[:-1]))
             day=ds[i];mk=m[i];k=ci[day]
             audit=bool(i>=40 and g.audit_match.iloc[i-40:i+1].sum()>=21 and not g.audit_conflict.iloc[i-40:i+1].any() and i+20<len(g) and g.audit_match.iloc[i:i+21].all() and code in receipts.get(day,set()))
             end=i+1
             while end<len(g) and end<=i+20 and m[end]==m[i]:end+=1
             out=outcomes(o[:end],h[:end],l[:end],c[:end],i)
-            r=dict(code=code,day=day,market=mk,market_dir='DOWN' if idx[mk][day]<idx[mk][cal[k-1]] else 'NOT_DOWN',cross_day=ds[a],peak_day=ds[pk],onset_day=ds[last] if last>=0 else None,age=i-a,onset_age=i-last if last>=0 else None,classification=cls,held=bool(c[i]>=b[i]),trend=str(f['trend'][i]),duration=str(f['duration'][i]),compression_days=i-1-j,blue=float(b[i]),anchor_close=float(c[a]),peak_close=float(c[pk]),close=float(c[i]),wave_gain=100*(c[pk]/c[a]-1),pullback_pct=100*(c[i]/c[pk]-1),volume_ratio=volratio,amount_ratio=amtratio,cloud=cloud_state,cloud_order=order,cloud_upper=float(upper[i]),cloud_lower=float(lower[i]),supply=sup,audit=audit,legacy=(i in oldstrict),out=out)
+            r=dict(code=code,day=day,market=mk,market_dir='DOWN' if idx[mk][day]<idx[mk][cal[k-1]] else 'NOT_DOWN',cross_day=ds[a],peak_day=ds[pk],onset_day=ds[last] if last>=0 else None,age=i-a,onset_age=i-last if last>=0 else None,classification=cls,held=bool(c[i]>=b[i]),trend=str(f['trend'][i]),duration=str(f['duration'][i]),compression_days=int(streak[j]),compression_before_cross=pre_cross,compression_close_turns=turns,upper_green=bool(f['upper_green'][i]),upper_red=bool(f['upper_red'][i]),lower_red=bool(c[i]>b[i]),blue=float(b[i]),anchor_close=float(c[a]),peak_close=float(c[pk]),close=float(c[i]),wave_gain=100*(c[pk]/c[a]-1),pullback_pct=100*(c[i]/c[pk]-1),volume_ratio=volratio,amount_ratio=amtratio,cloud=cloud_state,cloud_order=order,cloud_upper=float(upper[i]),cloud_lower=float(lower[i]),supply=sup,audit=audit,legacy=(i in oldstrict),out=out)
             if i in oldstrict:
                 need(a==oldstrict[i][0] and r['held'] and cls.startswith('WAVE_PRIOR_UPPER') and abs(out['20']['ret']-oldstrict[i][1]['20']['ret'])<1e-9,'LEGACY_STRICT_SEQUENCE')
                 r['path']=[dict(d=t-i,date=ds[t],o=o[t],h=h[t],l=l[t],c=c[t],blue=b[t],volume=vol[t]) for t in range(i,i+21)]
@@ -200,7 +211,7 @@ def report(rows):
                 'water_onset_age':lambda r:'1_10' if r['onset_age']<=10 else '11_20' if r['onset_age']<=20 else '21_PLUS',
                 'water_continuity':lambda r:r['classification'],'cloud':lambda r:r['cloud'],'cloud_order':lambda r:r['cloud_order'],'supply':lambda r:r['supply']['grade'],
                 'volume':lambda r:'PULLBACK_CONTRACTION' if r['volume_ratio']<1 else 'NO_CONTRACTION','amount':lambda r:'UNKNOWN' if r['amount_ratio'] is None else 'PULLBACK_CONTRACTION' if r['amount_ratio']<1 else 'NO_CONTRACTION',
-                'trend':lambda r:r['trend'],'duration':lambda r:r['duration'],'market':lambda r:r['market_dir']}
+                'trend':lambda r:r['trend'],'duration':lambda r:r['duration'],'pre_cross_compression':lambda r:'NONE' if r['compression_before_cross']==0 else '1_4' if r['compression_before_cross']<5 else '5_PLUS', 'upper_colors':lambda r:'BOTH' if r['upper_green'] and r['upper_red'] else 'GREEN_ONLY' if r['upper_green'] else 'RED_ONLY' if r['upper_red'] else 'NONE','market':lambda r:r['market_dir']}
             r[k+'_STRATA']={dim:{z:summarize([x for x in p if fn(x)==z]) for z in sorted({fn(x) for x in p})} for dim,fn in dims.items()}
         result[yr]=r
     return result
@@ -211,6 +222,7 @@ def seal(path,obj,pem):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     pub=serialization.load_pem_public_key(pem);need(isinstance(pub,rsa.RSAPublicKey) and pub.key_size>=3072,'KEY')
     fp=hashlib.sha256(pub.public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)).hexdigest()
+    need(fp=='9e07f9296b1f8141656a4d14f760e62124fdab8ee83bac57d05b916c5959628d','FROZEN_PUBLIC_KEY')
     key,nonce=AESGCM.generate_key(bit_length=256),os.urandom(12);raw=json.dumps(base.clean(obj),allow_nan=False).encode()
     enc=lambda x:base64.b64encode(x).decode()
     path.write_text(json.dumps(dict(schema=SCHEMA,key_fingerprint=fp,wrapped_key=enc(pub.encrypt(key,padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))),nonce=enc(nonce),ciphertext=enc(AESGCM(key).encrypt(nonce,raw,(SCHEMA+'|'+fp).encode())))))
@@ -227,6 +239,7 @@ def tests():
     h[126:]=1e5;l[126:]=1e5;c[126:]=1e5;v[126:]=1e8
     need(s==supply(h,l,v,c,125) and np.allclose((u[125],d[125]),tuple(x[125] for x in cloud(h,l))),'NO_FUTURE_CONTEXT')
     z=outcomes(np.ones(22)*100,np.r_[100,120,np.ones(20)*105],np.ones(22)*95,np.ones(22)*102,0)
+    need(outcomes(np.ones(1),np.ones(1),np.ones(1),np.ones(1),0)=={},'UNMATURE_LAST_D0')
     need(z['20']['peak_day']==1 and abs(z['20']['mfe']-20)<1e-9 and abs(z['20']['ret']-1.7)<1e-9,'MFE_NOT_TERMINAL')
     print('VIDEO_SEQUENCE_SYNTHETIC_PASS')
 
