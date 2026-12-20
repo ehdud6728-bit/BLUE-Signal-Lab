@@ -42,7 +42,7 @@ export async function verifiedWickSuffix(c:Client,code:string,day:string,market:
  const ds=points.map(b=>b.t);
  const z=await c.execute({sql:`SELECT e.code,e.market,e.trade_day,e.open,e.high,e.low,e.close,e.volume,e.amount,
  a.row_count,a.day_sha256 FROM blue_eod_daily_v1 e JOIN blue_eod_ingest_audit_v1 a ON a.trade_day=e.trade_day
- WHERE e.code=? AND e.trade_day IN (`+ds.map(()=>'?').join(',')+`) ORDER BY e.trade_day',args:[code,...ds]});
+ WHERE e.code=? AND e.trade_day IN (`+ds.map(()=>'?').join(',')+`) ORDER BY e.trade_day`,args:[code,...ds]});
  const by=new Map(z.rows.map(b=>[String(b.trade_day),b]));
  const bars:W03Bar[]=[],lines={blue:[] as number[],green:[] as number[],old:[] as number[]};const audits:string[][]=[];
  for(let j=points.length-1;j>=0;j--){
