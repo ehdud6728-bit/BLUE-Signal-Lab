@@ -1,3 +1,4 @@
+import {InvalidWickQuery,tursoPostPeakWick} from './turso-post-peak-wick.ts';
 import {InvalidW03SnapshotQuery,W03SnapshotMissing,tursoW03Snapshot} from './turso-w03-snapshot.ts';
 import {InvalidW03Query,tursoW03,w03FailureCode} from './turso-w03.ts';
 import {InvalidUnionIndicatorsQuery,tursoUnionIndicators} from './turso-union-indicators.ts';
@@ -145,6 +146,13 @@ export default {
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
         try{return respond(await tursoUnionIndicators(env,u.searchParams));}
         catch(e){return e instanceof InvalidUnionIndicatorsQuery?respond({error:e.message},400):respond({error:'UNION_INDICATORS_UNAVAILABLE'},503);}
+      }
+      if(p==='/api/research/post-peak-wick'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoPostPeakWick(env,u.searchParams,todayKST()));}
+        catch(e){if(e instanceof InvalidWickQuery)return respond({error:e.message},400);
+          if(e instanceof G80Missing)return respond({error:e.message},409);
+          return respond({error:'POST_PEAK_WICK_UNAVAILABLE'},503);}
       }
       if(p==='/api/research/watermelon-state'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
@@ -970,3 +978,4 @@ export default {
     }));
   },
 } satisfies ExportedHandler<Env>;
+
