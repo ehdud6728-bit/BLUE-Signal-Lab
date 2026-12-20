@@ -1,0 +1,20 @@
+# 영상 기반 시간축 재검증 결과 — 2026-12-20 KST
+**RESEARCH_ONLY / NO_PROMOTION / draft PR575 유지.**
+Run 50561963876 (head 9765a29..., synthetic + research success), artifact 17339816235 ZIP SHA256 cce45b294e75370f098ba90e5b0740c4b9c0490a641773704f8590fc6f1057c6, aggregate SHA256 76626917802982e99535d6f65e93de54f1ceff06af886e11a65eef7bcf476b4f. Download verified, authenticated decryption, independent Decimal 276 horizon checks, prior 16/16 code-date identity and features/path outputs exact versus previous successful artifact. No DB writes. Existing operation unchanged.
+## Sources and independent checks
+Pinned commit 97bca96b7712c980e143780cd4aa4a7e581fad92, 2021 579251 rows (warmup), 2022 595241, 2023 605232, 2024 621097 (2024 prior SHA exact). 2021–24 normalized total 2,400,821. Historical archive date set matches official KOSPI/KOSDAQ calendar. Independent KRX 6 preselected dates x 2 markets: 14,813 common rows OHLCV and amount exact, 0 archive-only, KRX-only 197 (2023–24 KOSDAQ), coverage limitation, not zero/imputed. Immutable source GIT blob hashes and SHA256 in aggregate. Historical 2022–24 retrospective replication, NOT true future OOS. Older archive completeness, corporate-action coverage and execution limitations apply.
+## D20 return net 0.3pp, MFE gross
+|Period|Observed/mature|Win|Mean|Median|MFE>=20|D20 loss<=-20|MAE<=-20|
+|---|---:|---:|---:|---:|---:|---:|---:|
+|2022|18/18|9|7.67|1.25|6|0|0|
+|2023|26/25|8|-2.05|-4.76|5|0|1|
+|2024|11/10|3|-1.46|-3.25|3|0|0|
+|2022-24|55/53|20|1.36|-3.52|14|0|1|
+|Prior 2025-26|17/16|9|20.47|2.78|5|0|1|
+Historical MFE median 7.03, max 126.77 D15; 35/53 MFE>=5; 20/53 >=10; 14/53 >=20. Excluding highest terminal return: -0.12% historical vs +7.51% reference. 2023 one right-censored after D5, one end-window immature 2024; D5 and D20 cohort sizes differ, don't interpret horizon max comparisons as same group. Official raw 20/20 bars matched both period maximum-MFE cases. Earlier reference highest raw 220.28% case shows changing adjusted/raw closing ratio during window; corporate action/adjusted feed inconsistency not resolved, do not certify as realized/adjusted investment return. Historical max raw case adjusted scale stable within 0.5% screen. Follow-up run obtains adjusted ratios/alternative outcome and censor reason, pending.
+## Prespecified cloud comparison
+Historical before n48, wins18, mean +1.25%, median -3.25%, MFE20 13; other n5 wins2 mean +2.46%, median -4.75%, MFE20 1. 90% winner/92.86% MFE20 retention but sample gate insufficient and no positive median. Prior n13 before mean +26.32%, median +5.94% vs n3 other all losses. Not replicated; no cloud filter promotion.
+## Further context, descriptive only
+Old supply nearest center gap 0.5% all 16; historical 50/53 with overhead reference also 0.5%; remaining 3 absent. Merged daily estimated resistance zones correct original center, mass preserved. Reference winners vs nonwinners zone upper distance medians 5% vs 13%, width 14% vs 27%; historical widths 23% vs 23%, upper distance 7% vs 6% (not replicated). Next distinct zone only 10/53 historical, 3/16 reference: insufficient. 
+First ascent efficiency median 1.0 both winner/nonwinner; pullback efficiency 1.0 both historical, old 1 vs .69. Not useful as filter. Historical pre-cross contraction days medians **7 vs 2** winners/nonwinners, old **3 vs 0**. Historical pullback median -1.73% vs -2.72%; old -2.55% vs -3.39%. Historical first wave close gain median 1.24% vs 1.84%, old 0.80% vs 2.56%; no proof bigger initial wave needed. Volume ratio historical .69 vs .64/old .66 vs .60, no evidence more contraction necessarily wins.
+Post-result exploratory duration bands, no different threshold optimization: before-cross contraction 0 n12 win2 mean -2.92 med -5.48; 1-4 n17 win4 mean -0.54 med -4.76; 5+ n24 win14 mean +4.85 med +3.03 MFE20 9. 5+ excludes 6/20 winners, 5/14 MFE20 candidates; severe terminal -10 loss 4/24 vs 13/53 (not pre-specified gate). 5+ years 2022 n9 +12.24 med+8.86; 2023 n8 +1.24 med+3.90; 2024 n7 -0.51 med-3.52; ex max +3.28. Previous 2025-26 5+ n3 ex max +0.44. Research-only observation, not filter; future validation needed.
