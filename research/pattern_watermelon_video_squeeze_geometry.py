@@ -1,6 +1,6 @@
 """RESEARCH ONLY: video-inspired price geometry before the blue crossover.
 No gate tuning, no stop policy, no production imports changed.
-Frozen: 60-session primary, 120-session sensitivity; 1 ATR floor tolerance.
+Frozen: 60-session primary; 7/30 (video examples), 120 sensitivity; 1 ATR floor tolerance.
 All metrics use the bars through anchor-1, never the entry or outcome interval.
 """
 import argparse, json
@@ -45,7 +45,7 @@ def geometry(o,h,l,c,anchor,n):
     atr=float(np.median(tr))
     if not np.isfinite(atr) or atr<=0:return dict(shape='INSUFFICIENT',wave='INSUFFICIENT')
     # Three nonoverlapping equal blocks, each close-independent high/low.
-    highs=np.max(hh.reshape(3,-1),axis=1);lows=np.min(ll.reshape(3,-1),axis=1)
+    highs=np.array([x.max() for x in np.array_split(hh,3)]);lows=np.array([x.min() for x in np.array_split(ll,3)])
     widths=highs-lows
     shrink=bool(widths[2]<widths[0] and widths[2]<widths[1])
     lower_high=bool(highs[0]>highs[1]>highs[2])
@@ -97,6 +97,9 @@ def scan(a,cal,idx,start):
             out=v.outcomes(o[:end],h[:end],l[:end],c[:end],i)
             # Full arrays accepted for interface but geometry slices at anchor-1.
             q=geometry(o,h,l,c,anchor,60);q2=geometry(o,h,l,c,anchor,120);on=geometry(o,h,l,c,last,60)
+            q7=geometry(o,h,l,c,anchor,7);q30=geometry(o,h,l,c,anchor,30)
+            horizons=[(7,q7),(30,q30),(60,q),(120,q2)]
+            support_horizon=max([n for n,z in horizons if z['shape']=='SUPPORTED_CONVERGENCE'],default=0)
             # Independent extrema and ATR reference on every available primary sample.
             if q['shape']!='INSUFFICIENT':
                 a0=anchor-60
@@ -107,7 +110,7 @@ def scan(a,cal,idx,start):
                 t=[max(np.log(h[t]/l[t]),abs(np.log(h[t]/c[t-1])),abs(np.log(l[t]/c[t-1]))) for t in range(a0,anchor)]
                 need(abs(q['atr_log']-np.median(t))<1e-12,'ATR_REFERENCE');checks['geometry_reference']+=1
             day=dates[i];m=market[i];j=ci[day]
-            rows.append(dict(code=str(g.code.iloc[0]),day=str(day),market=str(m),market_dir='DOWN' if idx[m][day]<idx[m][cal[j-1]] else 'NOT_DOWN',trend=str(f['trend'][i]),duration=str(f['duration'][i]),cross_day=str(dates[anchor]),onset_day=str(dates[last]),wave_gain=float(100*(c[pk]/c[anchor]-1)),pullback_pct=float(100*(c[i]/c[pk]-1)),volume_ratio=float(np.mean(vol[pk+1:i+1])/np.mean(vol[anchor:pk+1])),water=cl,cloud=cloud,ma_spread=rainbow(c,anchor),g60=q,g120=q2,g_onset60=on,out=out))
+            rows.append(dict(code=str(g.code.iloc[0]),day=str(day),market=str(m),market_dir='DOWN' if idx[m][day]<idx[m][cal[j-1]] else 'NOT_DOWN',trend=str(f['trend'][i]),duration=str(f['duration'][i]),cross_day=str(dates[anchor]),onset_day=str(dates[last]),wave_gain=float(100*(c[pk]/c[anchor]-1)),pullback_pct=float(100*(c[i]/c[pk]-1)),volume_ratio=float(np.mean(vol[pk+1:i+1])/np.mean(vol[anchor:pk+1])),water=cl,cloud=cloud,ma_spread=rainbow(c,anchor),g7=q7,g30=q30,g60=q,g120=q2,g_onset60=on,supported_window=support_horizon,out=out))
     need(len({(r['code'],r['day']) for r in rows})==len(rows),'DUPLICATE_EVENTS')
     return rows,seg,dict(checks)
 
@@ -128,7 +131,7 @@ def report(rows,years,cal):
         groups={'PRIOR_HELD_ALL':a,'DOWN224':[r for r in a if r['trend']=='DOWN224'],'NARROW':[r for r in a if r['trend']=='DOWN224' and r['duration']=='LONG_5_PLUS']}
         year={}
         for name,z in groups.items():
-            dims={'shape60':lambda r:r['g60']['shape'],'wave60':lambda r:r['g60']['wave'],'shape_wave60':lambda r:r['g60']['shape']+'|'+r['g60']['wave'],'shape120':lambda r:r['g120']['shape'],'shape_onset60':lambda r:r['g_onset60']['shape'],'ma_spread':lambda r:r['ma_spread']['state'],'ma_spread_shape60':lambda r:r['ma_spread']['state']+'|'+r['g60']['shape'],'bb_duration':lambda r:r['duration']}
+            dims={'shape60':lambda r:r['g60']['shape'],'wave60':lambda r:r['g60']['wave'],'shape_wave60':lambda r:r['g60']['shape']+'|'+r['g60']['wave'],'shape7':lambda r:r['g7']['shape'],'shape30':lambda r:r['g30']['shape'],'shape120':lambda r:r['g120']['shape'],'supported_window':lambda r:str(r['supported_window']),'shape_onset60':lambda r:r['g_onset60']['shape'],'ma_spread':lambda r:r['ma_spread']['state'],'ma_spread_shape60':lambda r:r['ma_spread']['state']+'|'+r['g60']['shape'],'bb_duration':lambda r:r['duration']}
             # Fixed ticker 20-session non-overlap sensitivity. No outcome-dependent selection.
             last={};dedup=[]
             for r in sorted(z,key=lambda r:(r['day'],r['code'])):
@@ -148,6 +151,7 @@ def tests():
     down=c*np.exp(-np.arange(len(c))*.002)
     assert geometry(down,down*1.001,down*.999,down,61,60)['shape']=='FALLING_FLOOR_CONTRACTION'
     assert geometry(c,h,l,c,60,60)['shape']=='INSUFFICIENT'
+    assert len(geometry(c,h,l,c,61,7)['highs'])==3
     p=pivots(np.array([0.,2.,1.,3.,0.,2.,0.,4.]),1.)
     assert p==[(0,'L',0.),(1,'H',2.),(2,'L',1.),(3,'H',3.),(4,'L',0.),(5,'H',2.),(6,'L',0.)],p
     assert rises(p)==[2.,2.,2.]
@@ -171,7 +175,7 @@ def main():
     a,asa,ac=scan(old,oldcal,idx,'2022-01-01');del old
     sn=v.summarize([x for x in a if x['trend']=='DOWN224' and x['duration']=='LONG_5_PLUS'])['20']
     need(sn['n']==53 and sn['win']==20 and abs(sn['mean']-1.362980156172229)<1e-9,'HISTORICAL_53_PARITY')
-    result=dict(status='RESEARCH_ONLY',authority='NO_PROMOTION',historical=report(a,['2022','2023','2024'],oldcal),reference=report(r,['2025','2026'],refcal),manifest=manifest,reference_hashes=hashes,calendar_sha256=base.sha(json.dumps(idx,sort_keys=True).encode()),independent_daily=daily,segmentation={'historical':asa,'reference':rs},checks={'historical':ac,'reference':rc},limits=['Video frame/subtitle interpretation; original rainbow formula unknown. MA spread is proxy only.','Fixed 60 and 120 sessions, 1 ATR floor tolerance/1 and 2 ATR directional changes are experimental, not video rules.','Raw OHLC segmentation avoids >=40% gaps, not complete corporate-action adjustment.','Previous temporal replay archive scope; not live supplement or prospective OOS.','D1 open D20 close net 0.3pp cost, MFE/MAE gross, no stops changed.','No label means good or bad until results replicate; no live promotion.'])
+    result=dict(status='RESEARCH_ONLY',authority='NO_PROMOTION',historical=report(a,['2022','2023','2024'],oldcal),reference=report(r,['2025','2026'],refcal),manifest=manifest,reference_hashes=hashes,calendar_sha256=base.sha(json.dumps(idx,sort_keys=True).encode()),independent_daily=daily,segmentation={'historical':asa,'reference':rs},checks={'historical':ac,'reference':rc},limits=['Video frame/subtitle interpretation; original rainbow formula unknown. MA spread is proxy only.','Fixed 60 primary, 7/30 illustrative and 120 sensitivity, 1 ATR floor tolerance/1 and 2 ATR directional changes experimental; supported_window is longest tested geometry window, not observed continuous duration.','Raw OHLC segmentation avoids >=40% gaps, not complete corporate-action adjustment.','Previous temporal replay archive scope; not live supplement or prospective OOS.','D1 open D20 close net 0.3pp cost, MFE/MAE gross, no stops changed.','No label means good or bad until results replicate; no live promotion.'])
     args.out.mkdir(parents=True,exist_ok=True);result['key_fingerprint']=v.seal(args.out/'cases.sealed.json',dict(historical=a,reference=r),args.key.read_bytes())
     (args.out/'aggregate.json').write_text(json.dumps(base.clean(result),indent=2,sort_keys=True,allow_nan=False)+'\n')
     for name in ('historical','reference'):
