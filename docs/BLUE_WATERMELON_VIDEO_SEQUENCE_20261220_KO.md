@@ -13,3 +13,10 @@ D+1 실제 시가 모델 진입, D+3/5/10/20 종가 수익률 왕복비용 0.3%p
 2024-01-02~2026-12-18 동일 아카이브 및 EOD 해시 검증, 67일 140595 exact membership, 4288 기존 샘플 등의 base parity와 기존 성과 대조. 실제 결과는 Actions 산출물 확인 전 미확정. 독립 첫 접촉 열거, 구름대 scalar 대조, 매물대 별도 벡터 대조, Decimal 성과 독립 계산. 로컬 기존 TypeScript 100개 합성 입력 대비 구름대/매물대 100/100. 합성 통과와 실증 통과는 별개.
 운영 변경 없음. 회사가치/기업행위 독립 검증과 새로운 미래 OOS는 별도 필요. 개별 사례 JSON은 기존 사용자 연구용 RSA 공개키로 암호화해서 artifact에만 제공; 일반 aggregate에는 종목/날짜 미포함. 기존 검색·AI 추천 순위·DB·배포 변경 금지. 병합 보류.
 실행: https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/50558657660
+
+## 실행 중 확인한 원천 변경과 대응
+- 최초 run 50558657660: KRX 로그인 JSONDecodeError, 실데이터 결과 없음. EOD reader 120/120 receipt, 318507행(이전 318424행에서 +83), G80 67일/4288 samples. 두 번째 run 50558939125: FROZEN_MANIFEST 거부. 기존 연구 결과를 새 데이터로 자동 인정하지 않는다.
+- 세 번째 대기 실행 대체. 최신 50559165702: 동일 immutable archive, 현재 receipt별 exact hash 재검증, OHLCV/market/amount 독립 overlap 무충돌, 기존 G80 exact membership 및 4288 samples, 1888 duration, 기존 eligibility counts, 672/646 접촉·성숙, 13건 연도별 총계 및 평균/중앙/승/최저/MFE20 개수까지 strict parity 요구. 이전 individual IDs 미확보로 identity parity는 주장하지 않는다. 실패 시 성과 산출 없음.
+- KRX login 일시 실패 때만 이전 exact KRX 상호 대조가 확인된 frozen archive 날짜와 2026-12-04~18 verified ledger 세션(723 전체; archive 종료 후 가능한 모든 평일 일치)을 재구축. 지수 값/시황 방향은 UNKNOWN(임의 값 사용 금지). KRX 응답 성공이면 이전 exact index hash 일치 필수.
+- 9/10 기간 제한 없음. 상단 색 조합, 돌파 전 BB20 연속 수축일과 수축 구간 종가 방향 전환 횟수(삼각형 반복파동의 완전한 정의 아님) 추가. D+3 미성숙 방어. 독립 random first-contact reference 6438/6438 및 maturity 29/29 로컬 통과. 이전 실행의 산출물을 최신 실행 결과로 대체하거나 혼합하지 않음.
+최신 실행: https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/50559165702
