@@ -149,7 +149,7 @@ def zones(h,l,vol,c,i):
     return dict(nearest_center=old_center,zone_count=len(overhead),zone_position='NONE' if nearest is None else 'IN_OR_AT_ZONE' if nearest[0]*w<=p0+1e-8 else 'BELOW_ZONE',zone_lower_gap=None if nearest is None else pct(nearest[0]*w),zone_upper_gap=None if nearest is None else pct((nearest[1]+1)*w),zone_width=None if nearest is None else 100*(nearest[1]+1-nearest[0])*w/p0,next_zone_gap=None if next_ is None else pct(next_[0]*w),space_after_zone=None if next_ is None else 100*(next_[0]-nearest[1]-1)*w/p0)
 
 def scan(a,cal,idx,start):
-    frame,seginfo=segment(a,cal);del a
+    frame,seginfo=segment(a,cal)
     rows=[];checks=Counter();ci={x:i for i,x in enumerate(cal)}
     for _,g in frame.groupby('seg',sort=False):
         if len(g)<225:continue
@@ -190,6 +190,20 @@ def scan(a,cal,idx,start):
             if '20' in out:row['path']=[dict(date=dates[t],o=o[t],h=h[t],l=l[t],c=c[t],volume=vol[t]) for t in range(i+1,i+21)]
             rows.append(row)
     need(len({(r['code'],r['day']) for r in rows})==len(rows),'DUPLICATE_EVENTS')
+    # Diagnose censored paths without manufacturing later bars or replacing the outcome.
+    for r in rows:
+        if '20' in r['out']:continue
+        days=cal[ci[r['day']]+1:ci[r['day']]+21];g=frame[frame.code==r['code']].set_index('date');raw=a[a.code==r['code']]
+        prev=g.loc[r['day']];reason='RIGHT_EDGE' if len(days)<20 else 'UNEXPLAINED'
+        for day in days:
+            if day not in g.index:
+                rr=raw[raw.date==day];reason='INVALID_OR_ZERO_BAR' if len(rr) else 'MISSING_ARCHIVE_BAR';r['censor_day']=day;break
+            now=g.loc[day]
+            if now.market!=prev.market:reason='MARKET_CHANGE';r['censor_day']=day;break
+            if abs(now.open/prev.close-1)>=.4:reason='OPENING_GAP_40_PLUS';r['censor_day']=day;break
+            prev=now
+        r['censor_reason']=reason
+        need(reason!='UNEXPLAINED','CENSOR_UNEXPLAINED')
     return rows,seginfo,dict(checks)
 
 def top_path_audit(rows):
@@ -216,7 +230,13 @@ def top_path_audit(rows):
                 a.index=a.index.strftime('%Y-%m-%d')
                 if all(x['date'] in a.index and float(a.loc[x['date'],'종가'])>0 for x in p):
                     ratios=[float(a.loc[x['date'],'종가'])/x['c'] for x in p]
-                    report['adjusted_scale']='STABLE_WITHIN_0_5_PCT' if max(ratios)/min(ratios)-1<=.005 else 'CHANGING_SCALE'
+                    span=100*(max(ratios)/min(ratios)-1)
+                    report.update(adjusted_scale='STABLE_WITHIN_0_5_PCT' if span<=.5 else 'CHANGING_SCALE',adjusted_ratio_min=min(ratios),adjusted_ratio_max=max(ratios),adjusted_ratio_span_pct=span)
+                    if {'시가','고가','저가','종가'}<=set(a.columns):
+                        az=[dict(date=x['date'],o=float(a.loc[x['date'],'시가']),h=float(a.loc[x['date'],'고가']),l=float(a.loc[x['date'],'저가']),c=float(a.loc[x['date'],'종가']),ratio=ratio) for x,ratio in zip(p,ratios)]
+                        if az[0]['o']>0 and all(min(x['o'],x['h'],x['l'],x['c'])>0 for x in az):
+                            report.update(adjusted_return20=100*(az[-1]['c']/az[0]['o']-1)-.3,adjusted_mfe20=100*(max(x['h'] for x in az)/az[0]['o']-1),adjusted_mae20=100*(min(x['l'] for x in az)/az[0]['o']-1))
+                            r['adjusted_path']=az
             except Exception as e:report['adjusted_error']=type(e).__name__
     except Exception as e:report['raw_error']=type(e).__name__
     r['top_path_audit']=report
@@ -243,6 +263,8 @@ def report(rows,years):
         counts=Counter(round(x['supply']['gap_pct'],8) for x in q if x['supply'].get('gap_pct') is not None)
         s=dict(base=summary(a),cloud_before=summary(before),cloud_other=summary(other),winners=summary(qw),non_winners=summary(ql),prior_gap_unique=len(counts),prior_gap_mode=counts.most_common(1),zones=dict(Counter(x['zone']['zone_position'] for x in q)))
         n=s['base']['20'];b=s['cloud_before']['20']
+        s['exploratory_pre_cross_compression']={label:summary([x for x in a if fn(x['compression_before_cross'])]) for label,fn in [('NONE',lambda x:x==0),('1_4',lambda x:1<=x<=4),('5_PLUS',lambda x:x>=5)]}
+        s['censor_reasons']=dict(Counter(x.get('censor_reason','UNKNOWN') for x in a if '20' not in x['out']))
         s['retention']=dict(winners=b['win']/n['win'] if n['win'] else None,mfe20=b.get('mfe20',0)/n['mfe20'] if n.get('mfe20',0) else None,tail_loss=b['loss20']/n['loss20'] if n['loss20'] else None)
         # Pre-specified only; no promotion from a single sample.
         if min(b['n'],s['cloud_other']['20']['n'])<30 or min(s['cloud_before']['stocks'],s['cloud_other']['stocks'])<20 or min(s['cloud_before']['dates'],s['cloud_other']['dates'])<20:s['descriptive_gate']='INSUFFICIENT'
