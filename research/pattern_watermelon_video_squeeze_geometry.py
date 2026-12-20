@@ -64,6 +64,34 @@ def geometry(o,h,l,c,anchor,n):
     # Absolute amount of confirmed upward movement, measured in ATR units.
     return dict(shape=shape,wave=wave,atr_log=atr,highs=highs.tolist(),lows=lows.tolist(),range_ratio=float(widths[2]/widths[0]) if widths[0]>0 else None,major_rallies=len(r2),small_rallies=sum(x<2*atr for x in r1),nested_rallies=nested,rally_energy_atr=float(sum(r1)/atr),floor_move_atr=float((lows[2]-lows[0])/atr),high_move_atr=float((highs[2]-highs[0])/atr),path_efficiency=hist.efficiency(cc))
 
+def post_wave(h,l,c,anchor,peak,signal):
+    """Known at signal close. Exclude signal bar from pullback shape.
+    This is a block geometry proxy, not the presenter's exact drawn trendlines.
+    The first-wave peak is the existing sequence classifier's peak.
+    """
+    n=signal-peak
+    result=dict(bars=int(n),shape='INSUFFICIENT',floor='CLOSE_HOLDS_START' if c[signal]>=c[anchor] else 'CLOSE_BELOW_START',
+                close_to_start=float(100*(c[signal]/c[anchor]-1)),
+                low_to_start=float(100*(min(l[peak:signal+1])/c[anchor]-1)))
+    if n<6:return result
+    hh=np.log(h[peak:signal]);ll=np.log(l[peak:signal])
+    hi=np.array([max(z) for z in np.array_split(hh,3)]);lo=np.array([min(z) for z in np.array_split(ll,3)])
+    widths=hi-lo
+    shrink=widths[2]<min(widths[:2]);downhi=hi[0]>hi[1]>hi[2];downlo=lo[0]>lo[1]>lo[2]
+    if shrink and downhi and downlo:shape='DESCENDING_WEDGE'
+    elif shrink and downhi and lo[2]>=lo[0]:shape='SUPPORTED_CONVERGENCE'
+    elif shrink:shape='OTHER_CONTRACTION'
+    elif lo[2]<lo[0]:shape='FALLING_NONCONTRACTION'
+    else:shape='OTHER_NONCONTRACTION'
+    result.update(shape=shape,highs=hi.tolist(),lows=lo.tolist(),last_block_high_reclaimed=bool(c[signal]>np.exp(hi[2])))
+    return result
+
+def resistance(c,upper,lower,i):
+    if not np.isfinite(upper[i]) or not np.isfinite(lower[i]):return dict(cloud='INSUFFICIENT')
+    p=c[i];u=upper[i];l=lower[i]
+    return dict(cloud='ABOVE' if p>u else 'BELOW' if p<l else 'INSIDE',
+                cloud_lower_distance=float(100*(l/p-1)),cloud_upper_distance=float(100*(u/p-1)))
+
 def rainbow(c,anchor):
     # This is an explicitly named MA-spread proxy, NOT the proprietary rainbow.
     if anchor<244:return dict(state='INSUFFICIENT')
@@ -110,7 +138,7 @@ def scan(a,cal,idx,start):
                 t=[max(np.log(h[t]/l[t]),abs(np.log(h[t]/c[t-1])),abs(np.log(l[t]/c[t-1]))) for t in range(a0,anchor)]
                 need(abs(q['atr_log']-np.median(t))<1e-12,'ATR_REFERENCE');checks['geometry_reference']+=1
             day=dates[i];m=market[i];j=ci[day]
-            rows.append(dict(code=str(g.code.iloc[0]),day=str(day),market=str(m),market_dir='DOWN' if idx[m][day]<idx[m][cal[j-1]] else 'NOT_DOWN',trend=str(f['trend'][i]),duration=str(f['duration'][i]),cross_day=str(dates[anchor]),onset_day=str(dates[last]),wave_gain=float(100*(c[pk]/c[anchor]-1)),pullback_pct=float(100*(c[i]/c[pk]-1)),volume_ratio=float(np.mean(vol[pk+1:i+1])/np.mean(vol[anchor:pk+1])),water=cl,cloud=cloud,ma_spread=rainbow(c,anchor),g7=q7,g30=q30,g60=q,g120=q2,g_onset60=on,supported_window=support_horizon,out=out))
+            rows.append(dict(code=str(g.code.iloc[0]),day=str(day),market=str(m),market_dir='DOWN' if idx[m][day]<idx[m][cal[j-1]] else 'NOT_DOWN',trend=str(f['trend'][i]),duration=str(f['duration'][i]),cross_day=str(dates[anchor]),onset_day=str(dates[last]),wave_gain=float(100*(c[pk]/c[anchor]-1)),pullback_pct=float(100*(c[i]/c[pk]-1)),volume_ratio=float(np.mean(vol[pk+1:i+1])/np.mean(vol[anchor:pk+1])),water=cl,cloud=cloud,ma_spread=rainbow(c,anchor),g7=q7,g30=q30,g60=q,g120=q2,g_onset60=on,supported_window=support_horizon,post=post_wave(h,l,c,anchor,pk,i),resistance=resistance(c,upper,lower,i),out=out))
     need(len({(r['code'],r['day']) for r in rows})==len(rows),'DUPLICATE_EVENTS')
     return rows,seg,dict(checks)
 
@@ -131,7 +159,7 @@ def report(rows,years,cal):
         groups={'PRIOR_HELD_ALL':a,'DOWN224':[r for r in a if r['trend']=='DOWN224'],'NARROW':[r for r in a if r['trend']=='DOWN224' and r['duration']=='LONG_5_PLUS']}
         year={}
         for name,z in groups.items():
-            dims={'shape60':lambda r:r['g60']['shape'],'wave60':lambda r:r['g60']['wave'],'shape_wave60':lambda r:r['g60']['shape']+'|'+r['g60']['wave'],'shape7':lambda r:r['g7']['shape'],'shape30':lambda r:r['g30']['shape'],'shape120':lambda r:r['g120']['shape'],'supported_window':lambda r:str(r['supported_window']),'shape_onset60':lambda r:r['g_onset60']['shape'],'ma_spread':lambda r:r['ma_spread']['state'],'ma_spread_shape60':lambda r:r['ma_spread']['state']+'|'+r['g60']['shape'],'bb_duration':lambda r:r['duration']}
+            dims={'post_shape':lambda r:r['post']['shape'],'post_floor':lambda r:r['post']['floor'],'post_shape_floor':lambda r:r['post']['shape']+'|'+r['post']['floor'],'post_shape_cloud':lambda r:r['post']['shape']+'|'+r['resistance']['cloud'],'post_reclaim':lambda r:('YES' if r['post']['last_block_high_reclaimed'] else 'NO') if 'last_block_high_reclaimed' in r['post'] else 'INSUFFICIENT','cloud_position':lambda r:r['resistance']['cloud'],'shape60':lambda r:r['g60']['shape'],'wave60':lambda r:r['g60']['wave'],'shape_wave60':lambda r:r['g60']['shape']+'|'+r['g60']['wave'],'shape7':lambda r:r['g7']['shape'],'shape30':lambda r:r['g30']['shape'],'shape120':lambda r:r['g120']['shape'],'supported_window':lambda r:str(r['supported_window']),'shape_onset60':lambda r:r['g_onset60']['shape'],'ma_spread':lambda r:r['ma_spread']['state'],'ma_spread_shape60':lambda r:r['ma_spread']['state']+'|'+r['g60']['shape'],'bb_duration':lambda r:r['duration']}
             # Fixed ticker 20-session non-overlap sensitivity. No outcome-dependent selection.
             last={};dedup=[]
             for r in sorted(z,key=lambda r:(r['day'],r['code'])):
@@ -157,6 +185,14 @@ def tests():
     assert rises(p)==[2.,2.,2.]
     assert rainbow(np.full(244,100.),244)['state']=='NOT_NARROWING'
     assert rainbow(np.full(243,100.),243)['state']=='INSUFFICIENT'
+    c2=np.array([100,110,108,107,105,104,103,102,106,999.])
+    h2=np.array([101,112,110,108,107,105,104,103,107,1000.])
+    l2=np.array([99,104,103,103,102,101,101,100,105,998.])
+    q=post_wave(h2,l2,c2,0,1,8)
+    assert q['shape']=='DESCENDING_WEDGE' and q['last_block_high_reclaimed'] and q['floor']=='CLOSE_HOLDS_START',q
+    assert q==post_wave(h2[:-1],l2[:-1],c2[:-1],0,1,8)
+    assert post_wave(h2,l2,c2,0,1,5)['shape']=='INSUFFICIENT'
+    assert resistance(c2,np.full(10,108),np.full(10,104),8)['cloud']=='INSIDE'
     print('SQUEEZE_GEOMETRY_SYNTHETIC_PASS')
 
 def main():
@@ -175,7 +211,7 @@ def main():
     a,asa,ac=scan(old,oldcal,idx,'2022-01-01');del old
     sn=v.summarize([x for x in a if x['trend']=='DOWN224' and x['duration']=='LONG_5_PLUS'])['20']
     need(sn['n']==53 and sn['win']==20 and abs(sn['mean']-1.362980156172229)<1e-9,'HISTORICAL_53_PARITY')
-    result=dict(status='RESEARCH_ONLY',authority='NO_PROMOTION',historical=report(a,['2022','2023','2024'],oldcal),reference=report(r,['2025','2026'],refcal),manifest=manifest,reference_hashes=hashes,calendar_sha256=base.sha(json.dumps(idx,sort_keys=True).encode()),independent_daily=daily,segmentation={'historical':asa,'reference':rs},checks={'historical':ac,'reference':rc},limits=['Video frame/subtitle interpretation; original rainbow formula unknown. MA spread is proxy only.','Fixed 60 primary, 7/30 illustrative and 120 sensitivity, 1 ATR floor tolerance/1 and 2 ATR directional changes experimental; supported_window is longest tested geometry window, not observed continuous duration.','Raw OHLC segmentation avoids >=40% gaps, not complete corporate-action adjustment.','Previous temporal replay archive scope; not live supplement or prospective OOS.','D1 open D20 close net 0.3pp cost, MFE/MAE gross, no stops changed.','No label means good or bad until results replicate; no live promotion.'])
+    result=dict(status='RESEARCH_ONLY',authority='NO_PROMOTION',historical=report(a,['2022','2023','2024'],oldcal),reference=report(r,['2025','2026'],refcal),manifest=manifest,reference_hashes=hashes,calendar_sha256=base.sha(json.dumps(idx,sort_keys=True).encode()),independent_daily=daily,segmentation={'historical':asa,'reference':rs},checks={'historical':ac,'reference':rc},limits=['Video frame/subtitle interpretation; original rainbow formula unknown. MA spread is proxy only.','Fixed 60 primary, 7/30 illustrative and 120 sensitivity, 1 ATR floor tolerance/1 and 2 ATR directional changes experimental; supported_window is longest tested geometry window, not observed continuous duration.','Raw OHLC segmentation avoids >=40% gaps, not complete corporate-action adjustment.','Previous temporal replay archive scope; not live supplement or prospective OOS.','D1 open D20 close net 0.3pp cost, MFE/MAE gross, no stops changed.','Post-wave geometry uses peak through signal-1 and >=6 bars; signal close checks last-block-high reclaim (not projected trendline) and first-wave-start close. Cloud position uses signal-day cloud; no intraday claims.', 'No label means good or bad until results replicate; no live promotion.'])
     args.out.mkdir(parents=True,exist_ok=True);result['key_fingerprint']=v.seal(args.out/'cases.sealed.json',dict(historical=a,reference=r),args.key.read_bytes())
     (args.out/'aggregate.json').write_text(json.dumps(base.clean(result),indent=2,sort_keys=True,allow_nan=False)+'\n')
     for name in ('historical','reference'):
