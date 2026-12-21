@@ -366,7 +366,9 @@ test('search recovery fails closed for other codes, sources, auth and overload; 
 test('normal search retains exact selected AI condition in both sources and routes today from AI card',()=>{
  const web=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
  const card=readFileSync(new URL('../web/src/AiPatternSymbols.tsx',import.meta.url),'utf8');
- assert.match(web,/AI 패턴 필터/);
+ const picker=readFileSync(new URL('../web/src/AiPatternPicker.tsx',import.meta.url),'utf8');
+ assert.match(web,/<AiPatternPicker groups=\{aiPickerGroups\}/);
+ assert.match(picker,/AI 패턴 필터/);
  assert.ok(web.includes("caseParams(chosenAiCase).forEach((v,k)=>u.searchParams.set(k,v))"));
  assert.ok(web.includes("caseParams(chosenAiCase).forEach((v,k)=>provisionalUrl.searchParams.set(k,v))"));
  assert.ok(web.includes("sameAiCase(live.ai_case,chosenAiCase)"));
