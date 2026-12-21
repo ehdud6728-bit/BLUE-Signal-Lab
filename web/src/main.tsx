@@ -1,3 +1,4 @@
+import {SearchDraftGate,RecentReadCache,priceReadKey} from './search-request-budget';
 import {dojiWickState,isDojiWickPreset,dojiWickPresetMatch} from './doji-wick-observation';
 import {w03MetricsValid} from './w03-source';
 import {readSearchWithRecovery,searchFailureCode,describeSearchGatewayError,readTursoDatesWithRecovery,describeTursoDateFailure} from './search-read-recovery';
@@ -203,6 +204,14 @@ function App(){
   const [total,setTotal]=useState<number|null>(null);
   const [page,setPage]=useState(1);
   const [busy,setBusy]=useState(false);
+  // Filter edits are drafts. A single explicit Apply submits the full server query.
+  const [filtersDirty,setFiltersDirty]=useState(false);
+  const draftGate=useRef(new SearchDraftGate());
+  const markFilterDraft=()=>{draftGate.current.mark();setFiltersDirty(true);};
+  const clearFilterDraft=()=>{draftGate.current.clear();setFiltersDirty(false);};
+  const [draftAi,setDraftAi]=useState<{aiOnly:boolean;aiCase:AiCaseSelection|null}|null>(null);
+  const selectedAi=draftAi??{aiOnly,aiCase};
+  const chooseAiFilter=(next:{aiOnly:boolean;aiCase:AiCaseSelection|null})=>{setDraftAi(next);markFilterDraft();};
   const [error,setError]=useState('');
   const [selected,setSelected]=useState<Signal|null>(null);
   const [localQuery,setLocalQuery]=useState('');
@@ -260,7 +269,7 @@ function App(){
   // R151_BASKET_TAB: keep both workspaces mounted, toggle only visibility.
   // R152_FOUR_TABS: separate search, live tracking, AI briefing and basket.
   const [activeView,setActiveView]=useState<'research'|'analysis'|'tracking'|'ai'|'basket'>('research');
-  const marketStrengthView=useSearchMarketStrength(API,storageMode==='turso'&&activeView==='research',busy);
+  const marketStrengthView=useSearchMarketStrength(API,storageMode==='turso'&&activeView==='research');
   const [rotationMeta,setRotationMeta]=useState<RotationMeta|null>(null);
   const [rotationFilter,setRotationFilter]=useState<RotationFilter>('off');
   const rotationSelectionRef=useRef<{filter:RotationFilter;at:string;day:string}|null>(null);
@@ -313,6 +322,8 @@ function App(){
   const autoD1Date=useRef(false);
   const invalidateDateResults=()=>{
     rotationSelectionRef.current=null;setRotationFilter('off');setRotationMeta(null);
+    // Date/scope invalidation discards only the unapplied AI selection.
+    setDraftAi(null);clearFilterDraft();
     autoD1Date.current=false;dateSelectionLocked.current=true;
     ++searchVersion.current;searchAbort.current?.abort();evidenceAbort.current?.abort();aiFacetAbort.current?.abort();
     setRows([]);setDays([]);setTotal(null);setAllCount(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setSelected(null);
@@ -345,15 +356,22 @@ function App(){
   const [r1593Error,setR1593Error]=useState('');
   const [r1593AutoStatus,setR1593AutoStatus]=useState('');
   const autoQuoteAttempted=useRef<Set<string>>(new Set());
+  const priceReadCache=useRef(new RecentReadCache<PriceCompare>());
   const priceRows=independentMode?unionVisible:rows;
   const searchPriceBasis=JSON.stringify(priceRows.map(r=>[r.code,r.day,r.close_price,!!r.provisional]));
   useEffect(()=>{
     if(activeView!=='research'||!priceRows.length||priceRows.some(r=>r.provisional))return;
-    const ctrl=new AbortController();setR1593Busy(true);setR1593Error('');setR1593Prices({});
+    const ctrl=new AbortController();
+    const cached:Record<string,PriceCompare>={},missingRows:typeof rows=[];
+    const cacheKey=(r:Signal)=>priceReadKey(patternBackend,r1594Refresh,r);
+    for(const row of priceRows){const prior=priceReadCache.current.get(cacheKey(row));if(prior)cached[comparisonKey(row)]=prior;else missingRows.push(row);}
+    setR1593Busy(missingRows.length>0);setR1593Error('');setR1593Prices(cached);
     setR1593AutoStatus('');
     const readPrices=patternBackend==='turso'?((items:typeof rows,signal:AbortSignal,onBatch:(partial:Record<string,PriceCompare>)=>void)=>fetchComparedTursoFirst(items,signal,onBatch,false,true,true)):fetchCompared;
-    void readPrices(priceRows,ctrl.signal,partial=>{if(!ctrl.signal.aborted)setR1593Prices(prev=>({...prev,...partial}));}).then(result=>{
+    void (missingRows.length?readPrices(missingRows,ctrl.signal,partial=>{if(!ctrl.signal.aborted)setR1593Prices(prev=>({...prev,...partial}));}):Promise.resolve({} as Record<string,PriceCompare>)).then(fetched=>{
       if(ctrl.signal.aborted)return;
+      for(const row of missingRows){const value=fetched[comparisonKey(row)];if(value?.status==='READY'&&value.latest_source==='KRX_VERIFIED_EOD_CLOSE')priceReadCache.current.put(cacheKey(row),value);}
+      const result={...cached,...fetched};
       setR1593Prices(prev=>({...prev,...result}));
       // A search itself authorizes a bounded missing-price check. The server
       // still requires Cloudflare Access and enforces global KIS quotas.
@@ -380,7 +398,7 @@ function App(){
             const fetched=await refreshKisQuoteToTurso(item.code,ctrl.signal);
             if(['SAVED','COOLDOWN'].includes(fetched.status)){
               const latest=await fetchComparedTursoOnly([item],ctrl.signal,undefined,true,true);
-              if(!ctrl.signal.aborted){setR1593Prices(prev=>({...prev,...latest}));
+              if(!ctrl.signal.aborted){for(const row of priceRows)if(row.code===item.code)priceReadCache.current.delete(cacheKey(row));setR1593Prices(prev=>({...prev,...latest}));
                 if(latest[comparisonKey(item)]?.status==='READY')refreshed++;}
             }
             if(!ctrl.signal.aborted)setR1593AutoStatus(`KIS 최신가 자동 확인 ${i+1}/${missing.length}종목 · ${refreshed}종목 반영`);
@@ -606,7 +624,9 @@ function App(){
     }catch(e){setError(String(e));}
     finally{setRequestBusy(false);}
   }
-  async function search(p=1,scroll=true,selectedGc:GcKey[]=gcFields,selectedGcLogic:'any'|'all'=gcLogic,requestedDay?:string,patternOverride?:{enabled?:boolean;threshold?:number|null;minSamples?:number;amountEok?:number},selectedTech:TechKey[]=techFields,selectedTechLogic:'any'|'all'=techLogic,queryOverride?:{q?:string;sort?:ResultSort;aiOnly?:boolean;aiCase?:AiCaseSelection|null;fromAiToday?:boolean},readOnlyAfterReady=false){
+  async function search(p=1,scroll=true,selectedGc:GcKey[]=gcFields,selectedGcLogic:'any'|'all'=gcLogic,requestedDay?:string,patternOverride?:{enabled?:boolean;threshold?:number|null;minSamples?:number;amountEok?:number},selectedTech:TechKey[]=techFields,selectedTechLogic:'any'|'all'=techLogic,queryOverride?:{q?:string;sort?:ResultSort;aiOnly?:boolean;aiCase?:AiCaseSelection|null;fromAiToday?:boolean},readOnlyAfterReady=false,applyDraft=false){
+    // Background completion, refresh and pagination must not silently submit draft filters.
+    if(!draftGate.current.permits(applyDraft))return;
     const selectedDay=requestedDay||date;
     const selectedResultPatterns=[...resultPatternsRef.current];
     const confirmedReadOnly=readOnlyAfterReady||((!!requestedDay||mode==='single')&&tursoReadyDays.current.has(selectedDay));
@@ -625,11 +645,8 @@ function App(){
     const researchTip=selectedResearchTip?'stoch12_5_5_gc':'off';
     let confirmedTodayReady=confirmedReadOnly;
     autoD1Date.current=false;dateSelectionLocked.current=true;
-    const serial=++searchVersion.current;
     const chosenAiCase=queryOverride?.aiOnly===false?null:queryOverride?.aiCase!==undefined?queryOverride.aiCase:aiCaseRef.current;
     if(chosenAiCase&&(source!=='turso'||(!requestedDay&&mode!=='single')||!selectedCase(caseParams(chosenAiCase),true))){setError('AI 개별 조건은 Turso 단일 거래일 기술패턴 검색에서 사용하세요.');return;}
-    rememberAiCase(chosenAiCase);
-    if(chosenAiCase)setAiOnly(true);
     const effectiveAiOnly=(source==='turso'||todaySearch)&&(!!chosenAiCase||(queryOverride?.aiOnly??aiOnly));
     const queryAmountEok=patternOverride?.amountEok??amountEok;
     const queryName=(queryOverride?.q??appliedNameQuery).trim();
@@ -638,6 +655,11 @@ function App(){
     if(!Number.isInteger(queryAmountEok)||queryAmountEok<0||queryAmountEok>50000){
       setError('거래대금은 0~50,000억원 사이 정수로 입력하세요.');return;
     }
+    const serial=++searchVersion.current;
+    const wasDirty=draftGate.current.pending();
+    rememberAiCase(chosenAiCase);
+    if(chosenAiCase)setAiOnly(true);
+    if(applyDraft){clearFilterDraft();setDraftAi(null);}
     searchAbort.current?.abort();evidenceAbort.current?.abort();aiFacetAbort.current?.abort();
     const readController=new AbortController();searchAbort.current=readController;
     const started=Date.now();
@@ -910,9 +932,20 @@ function App(){
           }
         }else setStatus('기간 중 저장된 날짜만 조회했습니다. 미분석 날짜의 일괄 실행은 지원하지 않습니다.');
       }
-    }catch(e){if(serial===searchVersion.current){setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setAllCount(null);setDataStatus('');}}
+    }catch(e){if(serial===searchVersion.current){if(wasDirty&&applyDraft){markFilterDraft();setDraftAi({aiOnly:effectiveAiOnly,aiCase:chosenAiCase});}setSearchReadStatus('검색 실패 · '+((Date.now()-started)/1000).toFixed(1)+'초');setError(readController.signal.aborted?searchStage+' · 30초 응답 제한 초과. 다시 검색해 주세요.':e instanceof TypeError?searchStage+' 오류 · '+e.message+' · 서버 응답 및 연결 상태 확인 필요':String(e));setRows([]);setDays([]);setTotal(null);setAiCount(null);setAiFacets(null);setAiFacetStatus('');setAiContextUnverified(null);setAllCount(null);setDataStatus('');}}
     finally{window.clearTimeout(readTimer);if(serial===searchVersion.current)setBusy(false);}
   }
+  const applySearchFilters=async(scroll=false)=>{
+    if(busy||requestBusy||!draftGate.current.beginApply())return;
+    try{await search(1,scroll,gcFields,gcLogic,undefined,undefined,techFields,techLogic,
+      {q:localQuery,sort:resultSort,aiOnly:selectedAi.aiOnly,aiCase:selectedAi.aiCase},false,true);}
+    finally{draftGate.current.endApply();}
+  };
+  const pendingFilterNotice=()=>filtersDirty&&!independentMode&&<div className="notice" role="status">
+    <div><strong>조건 변경 미적용</strong><small> · 표시된 건수와 종목은 이전 검색 결과입니다. 조건을 모두 선택한 후 한 번에 적용하세요.</small></div>
+    <button type="button" className="primary" disabled={busy||requestBusy} onClick={()=>void applySearchFilters()}>필터 적용</button>
+  </div>;
+
   // R1581_SCAN_RESUME: keep polling while navigating; persist and resume after reload.
   useEffect(()=>{
     if(!watchDate||!patternSearchActive)return;
@@ -1122,24 +1155,23 @@ function App(){
   const visibleRows=rows.filter(r=>!r.provisional||activeProvisional!==null);
   const changeGc=(next:GcKey[],mode:'any'|'all'=gcLogic)=>{
     setGcFields(next);setGcLogic(mode);
-    // Search in D1 across all stored result pages, not only the 100 rows currently loaded.
-    if(!independentMode&&total!==null)void search(1,false,next,mode);
+    // Submit all selected conditions together, before server-side pagination.
+    if(!independentMode)markFilterDraft();
   };
   const changeTech=(next:TechKey[],mode:'any'|'all'=techLogic)=>{
     setTechFields(next);setTechLogic(mode);
-    // Rerun server-side search before pagination; not just the visible 100 rows.
-    if(!independentMode&&total!==null)void search(1,false,gcFields,gcLogic,undefined,undefined,next,mode);
+    if(!independentMode)markFilterDraft();
   };
   const changeResearchTip=(next:boolean)=>{
     researchTipOnlyRef.current=next;setResearchTipOnly(next);
-    if(!independentMode)void search(1,false);
+    if(!independentMode)markFilterDraft();
   };
-  const changeWatermelon=(next:BlueStateMode)=>{blueModeRef.current=next;setBlueMode(next);watermelonOnlyRef.current=next!=='0';setWatermelonOnly(next!=='0');if(!independentMode)void search(1,false);};
+  const changeWatermelon=(next:BlueStateMode)=>{blueModeRef.current=next;setBlueMode(next);watermelonOnlyRef.current=next!=='0';setWatermelonOnly(next!=='0');if(!independentMode)markFilterDraft();};
   const rotationReady=storageMode==='turso'&&searchSource==='patterns'&&patternBackend==='turso'&&mode==='single'&&!activeProvisional&&rotationMeta?.status==='READY'&&rotationMeta.day===date&&!!rotationMeta.observed_at_utc;
   const changeRotation=(next:RotationFilter)=>{
     if(next!=='off'&&(!rotationReady||!rotationMeta?.observed_at_utc||!rotationMeta.day))return;
     rotationSelectionRef.current=next==='off'?null:{filter:next,at:rotationMeta!.observed_at_utc!,day:rotationMeta!.day!};
-    setRotationFilter(next);if(!independentMode)void search(1,false);
+    setRotationFilter(next);if(!independentMode)markFilterDraft();
   };
   const clearUnionCommonFilters=()=>{
     resultPatternsRef.current=[];setResultPatterns([]);
@@ -1148,7 +1180,7 @@ function App(){
     blueModeRef.current='0';setBlueMode('0');watermelonOnlyRef.current=false;setWatermelonOnly(false);
     rotationSelectionRef.current=null;setRotationFilter('off');setOnlyPattern(false);
   };
-  const flip=(t:string)=>setSignals(a=>a.includes(t)?a.filter(s=>s!==t):[...a,t]);
+  const flip=(t:string)=>{setSignals(a=>a.includes(t)?a.filter(s=>s!==t):[...a,t]);if(!independentMode)markFilterDraft();};
   const basketAtLimit=(code:string)=>basketRegularCount>=100||(!basketIds.some(id=>id.split(':')[1]===code)&&new Set(basketIds.map(id=>id.split(':')[1])).size>=50);
   const inBasket=(r:Signal)=>basketIds.includes(`MANUAL:${r.code}:${r.day}`);
   const canBasket=(r:Signal)=>(!r.provisional||typeof r.extras?.provisional_snapshot_id==='string'&&!!r.observed_at_utc&&Number.isFinite(Date.parse(r.observed_at_utc)))&&/^\d{6}$/.test(r.code)&&typeof r.close_price==='number'&&Number.isFinite(r.close_price)&&r.close_price>0;
@@ -1194,6 +1226,8 @@ function App(){
   };
   const refreshCurrentView=()=>{
     if(activeView==='research'){
+      if(draftGate.current.pending()&&!independentMode){void applySearchFilters();return;}
+      marketStrengthView.refresh();
       setR1594Refresh(v=>v+1);
       if(independentMode){setResearchRun(v=>v+1);return;}
       if(storageMode==='turso'&&searchSource==='patterns'){
@@ -1219,6 +1253,7 @@ function App(){
     try{
       if(patternBackend==='turso'){
         const result=await refreshKisQuoteToTurso(r.code);
+        for(const row of priceRows)if(row.code===r.code)priceReadCache.current.delete(priceReadKey(patternBackend,r1594Refresh,row));
         if(['SAVED','COOLDOWN','MARKET_CLOSED'].includes(result.status)){
           const saved=await fetchComparedTursoOnly([{code:r.code,day:r.day}],undefined,undefined,true,true);
           setR1593Prices(prev=>({...prev,...saved}));
@@ -1363,10 +1398,10 @@ function App(){
             </div>
               {supportCard(r)}
               {/* Quote refresh is now visible directly beside the saved quote above. */}
-              </div>):union?null:<div className="mobile-empty"><Search size={30}/><strong>{appliedNameQuery?'전체 검색 결과에서 일치하는 종목이 없습니다.':total===0?'해당 조건의 종목이 없습니다.':'검색 조건을 선택해 주세요.'}</strong><p>{onlyPattern?'토마토 조건은 10거래일 패턴·최소 표본 수에 더해 선택한 골든크로스와 거래대금 조건도 모두 충족해야 합니다. GC 전체 종목 및 거래대금 전체로 비교해 보세요.':gcFields.length?'선택한 골든크로스 조건을 만족하는 종목이 없습니다.':'과거 거래일을 선택한 다음 검색 버튼을 누르세요.'}</p><button onClick={()=>nav('search')}>검색 조건 열기</button></div>}
+              </div>):union?null:<div className="mobile-empty"><Search size={30}/><strong>{appliedNameQuery?'전체 검색 결과에서 일치하는 종목이 없습니다.':total===0?'해당 조건의 종목이 없습니다.':'검색 조건을 선택해 주세요.'}</strong><p>{filtersDirty?'변경한 조건을 적용하면 다시 검색합니다.':onlyPattern?'토마토 조건은 10거래일 패턴·최소 표본 수에 더해 선택한 골든크로스와 거래대금 조건도 모두 충족해야 합니다. GC 전체 종목 및 거래대금 전체로 비교해 보세요.':gcFields.length?'선택한 골든크로스 조건을 만족하는 종목이 없습니다.':'과거 거래일을 선택한 다음 검색 버튼을 누르세요.'}</p><button onClick={()=>nav('search')}>검색 조건 열기</button></div>}
           </div>
   </>;
-  const changeResultPatterns=(next:string[])=>{resultPatternsRef.current=next;setResultPatterns(next);if(!independentMode&&total!==null)void search(1,false);};
+  const changeResultPatterns=(next:string[])=>{resultPatternsRef.current=next;setResultPatterns(next);if(!independentMode)markFilterDraft();};
   const renderCommonFilters=()=>(
           <div className="gc-filter-panel r15102-unified-filter" aria-label="검색식, 골든크로스 및 다중 조건 과거 패턴 필터">
               <details className="g139-filter-group" open><summary>검색식별 필터 <span>{resultPatterns.length?resultPatterns.length+'개 적용':'전체'}</span></summary><div className="g139-filter-body"><small>기존 검색 결과 전체에서 선택한 검색식만 표시 · 복수 선택 OR</small>
@@ -1428,20 +1463,19 @@ function App(){
               </div></details>}
              {(!activeProvisional||activeProvisional.history_ready)&&<details className="g139-filter-group"><summary>토마토 기준 <span>{patternThreshold==='off'?'꺼짐':patternThreshold+'% · '+patternSampleMin+'건'}</span></summary><div className="r15102-tomato-inline" role="group" aria-label="토마토색 과거 패턴 기준">
               <label htmlFor="r1599-pattern">토마토 기준</label>
-              <select id="r1599-pattern" value={patternThreshold} onChange={e=>{
+              <select id="r1599-pattern" value={patternThreshold} disabled={busy} onChange={e=>{
                 const v=e.target.value as typeof patternThreshold;
-                const nextMin=v==='off'?null:Number(v);
                 setPatternThreshold(v);
                 if(v==='off')setOnlyPattern(false);
-                if(!independentMode&&(onlyPattern||activeProvisional)&&total!==null)void search(1,false,gcFields,gcLogic,undefined,{enabled:onlyPattern&&v!=='off',threshold:nextMin});
+                if(!independentMode)markFilterDraft();
               }}>
                 <option value="off">강조 안 함</option><option value="60">60% 이상</option>
                 <option value="70">70% 이상 (기본)</option><option value="80">80% 이상</option><option value="90">90% 이상</option>
               </select>
               <label htmlFor="r15103-min-samples">표본</label>
-              <select id="r15103-min-samples" aria-label="토마토 최소 표본 수" value={patternSampleMin}
+              <select id="r15103-min-samples" aria-label="토마토 최소 표본 수" value={patternSampleMin} disabled={busy}
                 onChange={e=>{const nextMin=Number(e.target.value);setPatternSampleMin(nextMin);
-                  if(!independentMode&&total!==null)void search(1,false,gcFields,gcLogic,undefined,{minSamples:nextMin});
+                  if(!independentMode)markFilterDraft();
                 }}>
                 <option value={3}>3건 (소표본)</option><option value={4}>4건 (소표본)</option>
                 <option value={5}>5건 (소표본)</option><option value={6}>6건 (소표본)</option>
@@ -1449,10 +1483,10 @@ function App(){
                 <option value={10}>10건</option><option value={15}>15건</option>
                 <option value={20}>20건</option><option value={30}>30건</option>
               </select>
-              <label className="r1599-hot-only"><input type="checkbox" checked={onlyPattern} disabled={patternThreshold==='off'}
+              <label className="r1599-hot-only"><input type="checkbox" checked={onlyPattern} disabled={busy||patternThreshold==='off'}
                 onChange={e=>{
                   const checked=e.target.checked;setOnlyPattern(checked);
-                  if(!independentMode&&total!==null)void search(1,false,gcFields,gcLogic,undefined,{enabled:checked});
+                  if(!independentMode)markFilterDraft();
                 }}/> 해당 종목만 보기</label>
             </div></details>}
             <details className="ai-search-help"><summary>필터 적용 안내 ⓘ</summary><p className="gc-filter-note">{activeProvisional?'GC는 당일 잠정 일봉 계산 기준이며 토마토는 직전 거래일까지 완료된 탐색적 사례입니다.':'GC는 당일 발생 기준 · 토마토는 과거 10거래일 상승 관측 비율과 선택한 최소 표본 수를 함께 충족해야 합니다. 표본 3~7건은 소표본으로 통계적 신뢰도가 낮으며 미래 수익을 보장하지 않습니다.'}</p></details>
@@ -1530,26 +1564,21 @@ function App(){
           <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>chooseMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" onClick={()=>chooseMode('range')}>기간 검색</button></div>
           {mode==='single'?<><label htmlFor="scan-date">검색 날짜</label><input id="scan-date" type="date" value={date} onChange={e=>chooseDate(e.target.value)}/></>:
           <><label htmlFor="scan-start">시작일</label><input id="scan-start" type="date" value={start} onChange={e=>chooseStart(e.target.value)}/><label htmlFor="scan-end">종료일</label><input id="scan-end" type="date" value={end} onChange={e=>chooseEnd(e.target.value)}/></>}
-          {searchKinds.includes('technical')&&<><label>기술 신호</label><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
+          {searchKinds.includes('technical')&&<><label>기술 신호</label><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} disabled={busy} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
           <p className="small">하단 돌파도 기본 검색에 포함됩니다. B30 하단 반등은 기존 B30 하락선 돌파와 구분한 별도 탐색 신호이며, 과거 날짜는 재분석 후 표시될 수 있습니다.</p>
-          <label htmlFor="scan-logic">신호 조합</label><select id="scan-logic" value={logic} onChange={e=>setLogic(e.target.value)}><option value="any">하나라도 충족 (OR)</option><option value="all">모두 충족 (AND)</option></select></>}
+          <label htmlFor="scan-logic">신호 조합</label><select id="scan-logic" value={logic} disabled={busy} onChange={e=>{setLogic(e.target.value);if(!independentMode)markFilterDraft();}}><option value="any">하나라도 충족 (OR)</option><option value="all">모두 충족 (AND)</option></select></>}
           <div className="r1599-filters" role="group" aria-label="거래대금 검색 조건">
             <label htmlFor="r1599-amount">검색일 거래대금 최소 (억원)</label>
-            <select id="r1599-amount" value={amountChoice} onChange={e=>{
-              const next=e.target.value;setAmountChoice(next);
-              // Preset turnover changes re-query immediately; custom entry still
-              // needs Search to avoid requests for every keystroke.
-              if(next!=='custom'&&total!==null)void search(1,false,gcFields,gcLogic,undefined,{amountEok:Number(next)});
-            }}>
+            <select id="r1599-amount" value={amountChoice} disabled={busy} onChange={e=>{setAmountChoice(e.target.value);if(!independentMode)markFilterDraft();}}>
               <option value="0">전체 (제한 없음)</option><option value="100">100억원 이상</option>
               <option value="300">300억원 이상</option><option value="500">500억원 이상</option>
               <option value="1000">1,000억원 이상</option><option value="custom">직접 입력</option>
             </select>
             {amountChoice==='custom'&&<input aria-label="최소 거래대금 직접 입력 (억원)" type="number" min="0" max="50000" step="1"
-              value={customAmount} onChange={e=>setCustomAmount(e.target.value)}/>}
+              value={customAmount} disabled={busy} onChange={e=>{setCustomAmount(e.target.value);if(!independentMode)markFilterDraft();}}/>}
             <small>거래대금은 검색일 확정 일봉의 실제 원화 금액입니다. 금액이 저장되지 않은 과거 기록은 기준 검색에서 제외됩니다.</small>
           </div>
-          <button className="primary search-submit" disabled={busy||requestBusy||(!independentMode&&storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{if(independentMode){setResearchRun(v=>v+1);window.setTimeout(()=>resultRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),35)}else void search(1);}}><Search size={18}/>{independentMode?searchKinds.length+'개 검색':busy?'검색 중…':'종목 검색·미분석일 분석 시작'}</button>
+          <button className="primary search-submit" disabled={busy||requestBusy||(!independentMode&&storageMode==='turso'&&patternStatus!=='ready')} onClick={()=>{if(independentMode){setResearchRun(v=>v+1);window.setTimeout(()=>resultRef.current?.scrollIntoView({behavior:'smooth',block:'start'}),35)}else void applySearchFilters(true);}}><Search size={18}/>{independentMode?searchKinds.length+'개 검색':busy?'검색 중…':filtersDirty?'필터 적용 · 검색':'종목 검색·미분석일 분석 시작'}</button>
           {!independentMode&&storageMode==='turso'&&patternStatus!=='ready'&&
             <p className="small" role="status">{patternStatus==='checking'?
               'Turso 패턴 분석 연결을 확인하고 있습니다. 잠시 후 검색할 수 있습니다.':
@@ -1565,18 +1594,18 @@ function App(){
               <label className="r15108-quick-field"><span>종료일</span><QuickSearchDate value={end} label="빠른 검색 종료일" onChange={chooseEnd}/></label>
             </div>}
             <label className="r15108-quick-field r15108-amount-field"><span>거래대금</span>
-              <select aria-label="빠른 검색 최소 거래대금 (억원)" value={amountChoice} onChange={e=>setAmountChoice(e.target.value)}>
+              <select aria-label="빠른 검색 최소 거래대금 (억원)" value={amountChoice} disabled={busy} onChange={e=>{setAmountChoice(e.target.value);if(!independentMode)markFilterDraft();}}>
                 <option value="0">전체</option><option value="100">100억+</option><option value="300">300억+</option>
                 <option value="500">500억+</option><option value="1000">1,000억+</option><option value="custom">직접 입력</option>
               </select>
             </label>
             {amountChoice==='custom'&&<label className="r15108-quick-field r15108-custom-field"><span>억 원</span>
               <input type="number" min="0" max="50000" step="1" value={customAmount}
-                aria-label="빠른 검색 거래대금 직접 입력 (억원)" onChange={e=>setCustomAmount(e.target.value)}/>
+                aria-label="빠른 검색 거래대금 직접 입력 (억원)" disabled={busy} onChange={e=>{setCustomAmount(e.target.value);if(!independentMode)markFilterDraft();}}/>
             </label>}
           </div>
-          <button type="button" className="compact-run" disabled={busy||requestBusy} onClick={()=>{if(independentMode)setResearchRun(v=>v+1);else void search(1);}}>
-            <Search size={16}/>{busy?'검색 중':independentMode?searchKinds.length+'개 검색':'검색'}
+          <button type="button" className="compact-run" disabled={busy||requestBusy} onClick={()=>{if(independentMode)setResearchRun(v=>v+1);else void applySearchFilters(true);}}>
+            <Search size={16}/>{busy?'검색 중':independentMode?searchKinds.length+'개 검색':filtersDirty?'필터 적용':'검색'}
           </button>
         </div>
       </aside>
@@ -1626,18 +1655,19 @@ function App(){
         </section>:<>
         {storageMode==='turso'&&searchSource==='daily'&&<TursoEodRecovery key={eodRefresh} api={API} dates={tursoDays} onUnavailable={onTursoUnavailable}/>}
         <div className={"stats "+(storageMode==="turso"?"ai-summary-four":"")} ref={summaryRef} id="summary-panel">
-          <button type="button" className={'metric ai-summary-all '+(!aiOnly?'active':'')} disabled={busy||total===null} aria-pressed={!aiOnly} onClick={()=>{if(aiOnly)void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:false});}}><span>{aiCase?'기본 신호 후보':'검색 결과'}</span><strong>{total==null?'—':(allCount??total).toLocaleString()}</strong><small>{activeProvisional?'잠정 패턴':total!==null&&appliedResearchTip?'연구 조건 일치':'전체 종목'}</small></button>
-          {storageMode==='turso'&&<button type="button" className={'metric ai-summary-metric '+(aiOnly&&!aiCase?'active':'')} disabled={busy||total===null||(!!activeProvisional&&aiCount===null)} aria-pressed={aiOnly&&!aiCase} onClick={()=>void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:aiCase?true:!aiOnly,aiCase:null})}><span>{aiCase?'선택 AI':'AI 추천'}</span><strong>{total===null||aiCount===null?'—':aiCount}</strong><small>{aiCase?'눌러 AI 전체':activeProvisional?'잠정 일치':aiCount===null?'눌러 조회':'확인 일치 종목'}</small></button>}
+          <button type="button" className={'metric ai-summary-all '+(!selectedAi.aiOnly?'active':'')} disabled={busy||total===null} aria-pressed={!selectedAi.aiOnly} onClick={()=>chooseAiFilter({aiOnly:false,aiCase:null})}><span>{aiCase?'기본 신호 후보':'검색 결과'}</span><strong>{total==null?'—':(allCount??total).toLocaleString()}</strong><small>{activeProvisional?'잠정 패턴':total!==null&&appliedResearchTip?'연구 조건 일치':'전체 종목'}</small></button>
+          {storageMode==='turso'&&<button type="button" className={'metric ai-summary-metric '+(selectedAi.aiOnly&&!selectedAi.aiCase?'active':'')} disabled={busy||total===null||(!!activeProvisional&&aiCount===null)} aria-pressed={selectedAi.aiOnly&&!selectedAi.aiCase} onClick={()=>chooseAiFilter({aiOnly:selectedAi.aiCase?true:!selectedAi.aiOnly,aiCase:null})}><span>{aiCase?'선택 AI':'AI 추천'}</span><strong>{total===null||aiCount===null?'—':aiCount}</strong><small>{aiCase?'눌러 AI 전체':activeProvisional?'잠정 일치':aiCount===null?'눌러 조회':'확인 일치 종목'}</small></button>}
           <div className="metric"><span>검색 거래일</span><strong>{activeProvisional?1:total==null?'—':days.length}</strong><small>{activeProvisional?activeProvisional.day.slice(5).replace('-','.')+' 잠정':'저장된 날짜'}</small></div>
           <div className="metric"><span>확정 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 기준</small></div>
         </div>
         {storageMode==="turso"&&<section className="ai-search-panel" aria-label="AI 패턴 브리핑 및 필터"><div className="ai-brief-compact"><div><strong>AI 패턴 브리핑</strong><small>{RECENT_ASOF} 기준 · 과거 연구 조건 {RECENT_RECOMMENDATIONS.filter(x=>x.tier==="SHORT_RECOMMENDATION").length}개 · 과거 조건 일치 포함</small></div><button type="button" className="filter-toggle" onClick={()=>{setAiResearchTab("recommend");nav("ai");}}>상세 연구</button></div>
-        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><label htmlFor="ai-pattern-filter-select">AI 패턴 필터</label><div className="ai-pattern-filter-control"><select id="ai-pattern-filter-select" aria-label="AI 패턴 필터" disabled={busy||!aiFacets} value={aiCaseAbsent?'NO_MATCH':aiCase?aiCaseKey(aiCase):aiOnly?'ALL_AI':''} onChange={e=>{const v=e.target.value;const item=[...aiPresetOptions,...aiCaseOptions].find(x=>aiCaseKey(x.s)===v);void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{aiOnly:!!item||v==='ALL_AI',aiCase:item?.s??null});}}><option value="">전체 검색{aiFacets?' ('+aiFacets.base_count+'종목)':''}</option>{(aiFacets?.ai_count??0)>0&&<option value="ALL_AI">AI 추천 전체 ({aiFacets!.ai_count}종목)</option>}{aiOnly&&!aiCase&&!(aiFacets?.ai_count)&&<option value="ALL_AI" disabled>AI 추천 일치 없음</option>}{aiCaseAbsent&&<option value="NO_MATCH" disabled>{aiFacets?'선택 조건 일치 없음':'일치 조건 확인 중'}</option>}{aiPresetOptions.length>0&&<optgroup label="빠른 패턴 검색">{aiPresetOptions.map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>{presetLabel(x.s)} ({x.count}종목{x.unknown?' · 미확인 '+x.unknown:''})</option>)}</optgroup>}{[1,2,3,5,10,20].filter(h=>aiCaseOptions.some(x=>x.s.horizon===h)).map(h=><optgroup key={h} label={h+'일 관측'}>{aiCaseOptions.filter(x=>x.s.horizon===h).map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>[{x.count}종목] {patternLabel(x.s.pattern)} · {x.r.up.toFixed(2)}%</option>)}</optgroup>)}</select></div><small className="ai-pattern-filter-note">{aiFacets?aiFacets.options.length+'개 일치 조건 · '+aiFacets.ai_count+'개 AI 추천 종목 (중복 제외)'+(aiFacets.unknown_count?' · 세부조건 미확인 '+aiFacets.unknown_count+'종목':''):total===null?'먼저 검색 버튼을 눌러 주세요.':aiFacetStatus||'AI 조건 집계 미확인 · 다시 검색할 수 있습니다.'}</small>{!aiFacets&&total!==null&&aiFacetStatus.startsWith('AI 조건 집계 실패')&&<button type="button" className="filter-toggle" disabled={busy} onClick={()=>void search(page,false)}>AI 조건 다시 조회</button>}{aiCase&&<small className="ai-pattern-filter-selected">{isSearchPreset(aiCase)?presetLabel(aiCase):patternLabel(aiCase.pattern)} · {isSearchPreset(aiCase)&&(aiCase.pattern==='ENV20_BULL'||isDojiWickPreset(aiCase.pattern))?'캔들 조건':aiCase.horizon+'일 관측'} · {aiFacets?(facetSelectionCount(aiFacets,aiCase)??0)+'종목 일치 · ':''}{activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{aiCase&&isSearchPreset(aiCase)&&<small className="ai-pattern-filter-note">{isDojiWickPreset(aiCase.pattern)?'엔벨20 하단 도지 · 전체 고저폭 중 아래꼬리 50/70/90% 선택 기준 · 미확인 제외 · 보수/균형/일반은 관찰용 이름 · 자동 추천/전체 검색 제외 아님':aiCase.pattern==='IMPROVING_D3'?'최근 5개 성숙 신호일과 이전 비중복 표본 비교 · 소표본 관찰 포함 · 추천 아님':aiCase.pattern==='ENV20_BULL'?'하단 첫 터치와 일반·장대양봉의 정확 일치 · 성과 선별 아님':'기존 게시 우수 조건과 일치 · 독립 검증 전 과거 관측'}{aiContextUnverified?' · 조건 미확인 '+aiContextUnverified+'종목':''}</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
+        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><label htmlFor="ai-pattern-filter-select">AI 패턴 필터</label><div className="ai-pattern-filter-control"><select id="ai-pattern-filter-select" aria-label="AI 패턴 필터" disabled={busy||!aiFacets} value={draftAi?(draftAi.aiCase?aiCaseKey(draftAi.aiCase):draftAi.aiOnly?'ALL_AI':''):aiCaseAbsent?'NO_MATCH':aiCase?aiCaseKey(aiCase):aiOnly?'ALL_AI':''} onChange={e=>{const v=e.target.value;const item=[...aiPresetOptions,...aiCaseOptions].find(x=>aiCaseKey(x.s)===v);chooseAiFilter({aiOnly:!!item||v==='ALL_AI',aiCase:item?.s??null});}}><option value="">전체 검색{aiFacets?' ('+aiFacets.base_count+'종목)':''}</option>{(aiFacets?.ai_count??0)>0&&<option value="ALL_AI">AI 추천 전체 ({aiFacets!.ai_count}종목)</option>}{aiOnly&&!aiCase&&!(aiFacets?.ai_count)&&<option value="ALL_AI" disabled>AI 추천 일치 없음</option>}{aiCaseAbsent&&<option value="NO_MATCH" disabled>{aiFacets?'선택 조건 일치 없음':'일치 조건 확인 중'}</option>}{aiPresetOptions.length>0&&<optgroup label="빠른 패턴 검색">{aiPresetOptions.map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>{presetLabel(x.s)} ({x.count}종목{x.unknown?' · 미확인 '+x.unknown:''})</option>)}</optgroup>}{[1,2,3,5,10,20].filter(h=>aiCaseOptions.some(x=>x.s.horizon===h)).map(h=><optgroup key={h} label={h+'일 관측'}>{aiCaseOptions.filter(x=>x.s.horizon===h).map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>[{x.count}종목] {patternLabel(x.s.pattern)} · {x.r.up.toFixed(2)}%</option>)}</optgroup>)}</select></div><small className="ai-pattern-filter-note">{aiFacets?aiFacets.options.length+'개 일치 조건 · '+aiFacets.ai_count+'개 AI 추천 종목 (중복 제외)'+(aiFacets.unknown_count?' · 세부조건 미확인 '+aiFacets.unknown_count+'종목':''):total===null?'먼저 검색 버튼을 눌러 주세요.':aiFacetStatus||'AI 조건 집계 미확인 · 다시 검색할 수 있습니다.'}</small>{!aiFacets&&total!==null&&aiFacetStatus.startsWith('AI 조건 집계 실패')&&<button type="button" className="filter-toggle" disabled={busy||filtersDirty} onClick={()=>void search(page,false)}>AI 조건 다시 조회</button>}{aiCase&&<small className="ai-pattern-filter-selected">{isSearchPreset(aiCase)?presetLabel(aiCase):patternLabel(aiCase.pattern)} · {isSearchPreset(aiCase)&&(aiCase.pattern==='ENV20_BULL'||isDojiWickPreset(aiCase.pattern))?'캔들 조건':aiCase.horizon+'일 관측'} · {aiFacets?(facetSelectionCount(aiFacets,aiCase)??0)+'종목 일치 · ':''}{activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{aiCase&&isSearchPreset(aiCase)&&<small className="ai-pattern-filter-note">{isDojiWickPreset(aiCase.pattern)?'엔벨20 하단 도지 · 전체 고저폭 중 아래꼬리 50/70/90% 선택 기준 · 미확인 제외 · 보수/균형/일반은 관찰용 이름 · 자동 추천/전체 검색 제외 아님':aiCase.pattern==='IMPROVING_D3'?'최근 5개 성숙 신호일과 이전 비중복 표본 비교 · 소표본 관찰 포함 · 추천 아님':aiCase.pattern==='ENV20_BULL'?'하단 첫 터치와 일반·장대양봉의 정확 일치 · 성과 선별 아님':'기존 게시 우수 조건과 일치 · 독립 검증 전 과거 관측'}{aiContextUnverified?' · 조건 미확인 '+aiContextUnverified+'종목':''}</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
+        {pendingFilterNotice()}
         {searchReadStatus&&<small className="r1599-mobile-meta" role="status">{searchReadStatus}</small>}
         {error&&<div className="notice error" role="alert"><AlertCircle size={17}/>{error}</div>}
         {status&&<div className="notice"><AlertCircle size={17}/><div>{status}
           {showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional})&&<div>
-            <button type="button" className="filter-toggle" disabled={busy||requestBusy}
+            <button type="button" className="filter-toggle" disabled={busy||requestBusy||filtersDirty}
               onClick={()=>{if(latest&&showConfirmedFallback({mode,date,today:todayKST(),latest,dataStatus,hasProvisional:!!activeProvisional}))void search(1,false,gcFields,gcLogic,latest);}}>
               최근 확정 거래일({latest})로 검색
             </button>
@@ -1650,6 +1680,7 @@ function App(){
             stage={tursoStage} info={tursoScanInfo} actionsUrl={tursoActionsUrl}
             startedAt={tursoStartedAt} finishedAt={tursoFinishedAt}
             onViewResults={()=>{
+              if(draftGate.current.pending()){void applySearchFilters();return;}
               const day=tursoCompletedDate;setActiveView('research');
               void search(1,false,gcFields,gcLogic,day,undefined,techFields,techLogic,undefined,true);
             }}/>}
@@ -1661,7 +1692,7 @@ function App(){
           <div className="result-heading"><h2><BarChart3 size={18}/> 검색된 종목 {activeProvisional&&<small>{activeProvisional.day}</small>} <small>{dataStatus==='NOT_IMPORTED'?'일봉 미수집':total===null?'검색 전':total+'건'}</small></h2><span className="eod-pill"><Clock3 size={13}/> {activeProvisional?'KIS 잠정':'EOD'}</span></div>
           {activeProvisional&&<p className="r1599-active-filters">KIS 수집 {activeProvisional.observed_count.toLocaleString()} · 분석 {activeProvisional.eligible_count.toLocaleString()} · 조건 적용 전 검출 {activeProvisional.matched_count.toLocaleString()}종목 · 현재 조건 {activeProvisional.total.toLocaleString()}종목 · 최근 수신 {observedKst(activeProvisional.latest_observed_utc||undefined)} · 패턴 계산 {observedKst(activeProvisional.scan_asof_utc||undefined)} · 미확정 일봉</p>}
           {aiContextUnverified!==null&&aiContextUnverified>0&&<small className="rc-note">AI 세부조건 일부 미확인 {aiContextUnverified}개 발생행 · 확인된 조건만 표시</small>}
-          <p className="r1599-active-filters">검색 결과 기준 · 거래대금 {(appliedAmountEok??amountEok)>0?(appliedAmountEok??amountEok).toLocaleString('ko-KR')+'억원 이상':'전체'} {activeProvisional?' · AI 조건 일치 '+(aiCount===null?'판정 대기':'적용')+' · 토마토 강조 ':' · 토마토 강조 '}{activeProvisional&&!activeProvisional.history_ready?'판정 대기':highlightMin===null?'꺼짐':highlightMin+'% 이상 · 표본 '+patternSampleMin+'건 이상'}{onlyPattern&&highlightMin!==null?' · 해당 종목만 보기':''}{appliedAmountEok!==null&&appliedAmountEok!==amountEok?' · 거래대금 변경 미적용(검색 버튼을 누르세요)':''}</p>
+          {!filtersDirty&&<p className="r1599-active-filters">검색 결과 기준 · 거래대금 {(appliedAmountEok??amountEok)>0?(appliedAmountEok??amountEok).toLocaleString('ko-KR')+'억원 이상':'전체'} {activeProvisional?' · AI 조건 일치 '+(aiCount===null?'판정 대기':'적용')+' · 토마토 강조 ':' · 토마토 강조 '}{activeProvisional&&!activeProvisional.history_ready?'판정 대기':highlightMin===null?'꺼짐':highlightMin+'% 이상 · 표본 '+patternSampleMin+'건 이상'}{onlyPattern&&highlightMin!==null?' · 해당 종목만 보기':''}{appliedAmountEok!==null&&appliedAmountEok!==amountEok?' · 거래대금 변경 미적용(검색 버튼을 누르세요)':''}</p>}
           <details className="ai-search-help"><summary>검색 기준 안내 ⓘ</summary><p>{activeProvisional?'KIS 잠정 시세 기준입니다. 골드 테두리는 이전 AI 연구 조건의 잠정 일치이며 독립 검증 전입니다. 토마토는 전 거래일까지 종료된 과거 사례 기준이며 장바구니는 최초 KIS 관측가를 보존합니다. ':'확정 일봉 기준이며 후속 관측 기간은 불완전할 수 있습니다. '} 골드: 연구 추천 · 토마토: 과거 10일 성과 · 대각선: 두 조건 충족. AI 추천 집계에는 최신 연구 조건의 과거 일치 사례가 포함되며 당시 추천을 뜻하지 않습니다. — 표시는 집계 불가입니다.</p></details>
           {total!==null&&appliedWatermelon&&<p className="r1599-active-filters">파란점선 {BLUE_STATE_LABELS[appliedBlueMode]} · {total}건 (기존 검색 조건과 교집합 · 연속 이력 확인 종목만)</p>}
           {total!==null&&appliedResearchTip&&<p className="r1599-active-filters">연구 중 패턴 필터 적용 · Stoch 12·5·5 GC · {total}건 (기존 검색 조건과 교집합)</p>}
@@ -1674,33 +1705,25 @@ function App(){
           {r1595RequestNote&&<p className="r1595-request-status" role="status">{r1595RequestNote}</p>}
           {rows.length>0&&!activeProvisional&&<details className="ai-search-help"><summary>시세 안내 ⓘ</summary><p>확정 일봉을 기본으로 표시합니다. KIS 최신가 조회 시 시세를 갱신하며 수신 시각과 체결 시각은 다를 수 있습니다.</p></details>}
           {renderCommonFilters()}
+          {pendingFilterNotice()}
           <div className="r15125-result-tools" role="search" aria-label="전체 검색 결과 종목명 검색 및 정렬">
             <label className="result-quick-search"><Search size={16}/><span className="sr-only">전체 페이지에서 종목명 또는 코드 찾기</span>
-              <input type="search" value={localQuery} onChange={e=>{
-                const next=e.target.value;
-                setLocalQuery(next);
-                // Clearing the field also clears the applied server-side query.
-                // Otherwise later sorting/paging silently keeps the last stock.
-                if(!next.trim()&&(appliedNameQuery||localQuery.trim())&&total!==null)
-                  void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{q:''});
-              }}
-                onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{q:localQuery});}}}
+              <input type="search" value={localQuery} disabled={busy} onChange={e=>{setLocalQuery(e.target.value);markFilterDraft();}}
+                onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void applySearchFilters();}}}
                 placeholder="선택한 날짜·기간의 전체 페이지에서 찾기" aria-label="전체 검색 결과에서 종목명 또는 코드 찾기"/>
             </label>
-            <button type="button" disabled={busy} className="r15125-result-run"
-              onClick={()=>{void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{q:localQuery});}}>
+            <button type="button" disabled={busy||requestBusy} className="r15125-result-run"
+              onClick={()=>void applySearchFilters()}>
               <Search size={15}/>{busy?'검색 중':'전체 찾기'}
             </button>
             {(localQuery||appliedNameQuery)&&<button type="button" className="r15125-result-clear" disabled={busy}
-              onClick={()=>{setLocalQuery('');void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{q:''});}}>
+              onClick={()=>{setLocalQuery('');markFilterDraft();}}>
               <X size={14}/>전체 보기
             </button>}
             <label className="r15125-result-sort"><span>전체 검색 결과 정렬</span>
               <select value={resultSort} disabled={busy} onChange={e=>{
                 const next=e.target.value as ResultSort;setResultSort(next);
-                // Sort what the user currently sees in the input, not a stale
-                // applied query from a previous search (e.g. 'LK삼양').
-                if(total!==null)void search(1,false,gcFields,gcLogic,undefined,undefined,techFields,techLogic,{q:localQuery,sort:next});
+                markFilterDraft();
               }}>
                 <option value="recent">최신 발견일순</option>
                 <option value="highest_gain" disabled={!!activeProvisional}>발견가 대비 확인 최고 수익률순</option>
@@ -1714,12 +1737,12 @@ function App(){
           {(appliedNameQuery||localQuery!==appliedNameQuery||appliedSort!=='recent')&&
             <p className="r15125-result-scope" role="status">저장된 전체 검색 결과에서 필터·정렬한 {total===null?'미확인':total.toLocaleString()+'건'}을 페이지별로 표시합니다.
               {appliedNameQuery?` · 종목 검색: ${appliedNameQuery}`:''}
-              {localQuery!==appliedNameQuery?' · 입력한 종목명은 ‘전체 찾기’ 또는 정렬 변경으로 적용됩니다.':''}
+              {localQuery!==appliedNameQuery?' · 입력한 종목명은 ‘필터 적용’ 또는 ‘전체 찾기’로 적용됩니다.':''}
             </p>}
           {(appliedSort==='highest_gain'||appliedSort==='lowest_return')&&
             <p className="r15125-result-scope">최고·최저 수익률은 발견일 이후 저장된 검증 일봉 중 확인된 구간만 사용합니다. 후속 일봉이 없는 종목은 정렬 뒤쪽에 표시되며, 전체 보유기간 최저·최고를 보장하지 않습니다.</p>}
           {renderStockResults(visibleRows)}
-          {total!==null&&total>(activeProvisional?.limit??100)&&<div className="pager"><button disabled={busy||page===1} onClick={()=>{void search(page-1,false);}}>이전</button><span>{page} / {Math.ceil(total/(activeProvisional?.limit??100))}</span><button disabled={busy||page>=Math.ceil(total/(activeProvisional?.limit??100))} onClick={()=>{void search(page+1,false);}}>다음</button></div>}
+          {total!==null&&total>(activeProvisional?.limit??100)&&<div className="pager"><button disabled={busy||filtersDirty||page===1} onClick={()=>{void search(page-1,false);}}>이전</button><span>{page} / {Math.ceil(total/(activeProvisional?.limit??100))}</span><button disabled={busy||filtersDirty||page>=Math.ceil(total/(activeProvisional?.limit??100))} onClick={()=>{void search(page+1,false);}}>다음</button></div>}
         </section>
         {days.length>0&&<section className="panel daily-panel"><h2><CalendarDays size={18}/> 날짜별 요약</h2><div className="tablewrap"><table><thead><tr><th>날짜</th><th>관측 종목</th><th>신호 건수</th><th>신호 종목</th></tr></thead><tbody>{days.map(d=><tr key={d.day}><td>{d.day}</td><td>{d.observed_stocks}</td><td>{d.signal_events}</td><td>{d.matched_stocks}</td></tr>)}</tbody></table></div></section>}
         <p className="disclaimer"><AlertCircle size={14}/> RSI·MACD·유효선 후보·상단 매물대 강도는 연구용 계산값이며 현재가·실제 호가 매물대가 아닙니다. R0.8 이전 분석 기록은 재분석해야 신규 정보가 표시됩니다.</p></>}
@@ -1779,4 +1802,5 @@ function App(){
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
+
 

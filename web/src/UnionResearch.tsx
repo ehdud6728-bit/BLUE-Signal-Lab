@@ -10,12 +10,17 @@ import {fetchUnion,fetchUnionPeriod,SEARCH_LABELS,type SearchKind,type UnionOpti
 import {WATERMELON_COLORS,WATERMELON_STATES,WATERMELON_LABELS,WATERMELON_STATE_LABELS,type WatermelonColor,type WatermelonState} from './watermelon-state';
 type Props={api:string;day:string;period?:UnionPeriod;amount:number;kinds:SearchKind[];signals:string[];logic:string;trigger:number;onVisibleRows:(rows:UnionRow[])=>void;renderRows:(rows:UnionRow[])=>ReactNode;filters:CommonFilters;commonFilters:ReactNode;onRotationMeta:(meta:RotationMeta|null)=>void;onExcludeW03:()=>void;onClearCommonFilters:()=>void};
 const blueLabels:Record<WatermelonState,string>={on:'당일 상향 돌파',maintain:'점선 위 유지',off:'당일 하향 이탈',reappear:'최근 10봉 재돌파',active:'현재 점선 위'};
-export default function UnionResearch({api,day,period,amount,kinds,signals,logic,trigger,onVisibleRows,renderRows,filters,commonFilters,onRotationMeta,onExcludeW03,onClearCommonFilters}:Props){
+export default function UnionResearch({api,day,period,amount,kinds,signals,logic,trigger,onVisibleRows,renderRows,filters:draftFilters,commonFilters,onRotationMeta,onExcludeW03,onClearCommonFilters}:Props){
  const [emaRange,setEmaRange]=useState('20'),[rising,setRising]=useState(false),[blueState,setBlueState]=useState<WatermelonState>('on'),[waterColor,setWaterColor]=useState<WatermelonColor>('upper_green'),[waterState,setWaterState]=useState<WatermelonState>('on');
  const [query,setQuery]=useState<UnionOptions|null>(null),[result,setResult]=useState<Awaited<ReturnType<typeof fetchUnionPeriod>>|null>(null),[page,setPage]=useState(1),[error,setError]=useState(''),[progress,setProgress]=useState(''),[busy,setBusy]=useState(false);
  const lastTrigger=useRef(trigger);
+ const tomatoSelection={floor:draftFilters.floor,threshold:draftFilters.threshold,tomato:draftFilters.tomato};
+ const [appliedTomato,setAppliedTomato]=useState(tomatoSelection);
+ const tomatoPending=JSON.stringify(tomatoSelection)!==JSON.stringify(appliedTomato);
+ const filters={...draftFilters,...appliedTomato};
+
  const clear=()=>{setQuery(null);setResult(null);setError('');setBusy(false);setPage(1);setProgress('')};
- const run=()=>{setResult(null);setPage(1);setError('');setBusy(true);setProgress('원장 확인 중');setView('all');setQuery({day,amount,kinds:[...kinds],signals:[...signals],logic,emaRange,rising,blueState,waterColor,waterState})};
+ const run=()=>{setAppliedTomato(tomatoSelection);setSequence(draftSequence);setResult(null);setPage(1);setError('');setBusy(true);setProgress('원장 확인 중');setView('all');setQuery({day,amount,kinds:[...kinds],signals:[...signals],logic,emaRange,rising,blueState,waterColor,waterState})};
  useEffect(()=>{if(lastTrigger.current!==trigger){lastTrigger.current=trigger;run()}},[trigger]);
  useEffect(()=>{
   if(!query)return;
@@ -29,7 +34,7 @@ export default function UnionResearch({api,day,period,amount,kinds,signals,logic
  const [combo,setCombo]=useState<ComboMode>('all');
  const [w03Preset,setW03Preset]=useState<'all'|W03Preset>(kinds.length===1&&kinds[0]==='w03'?'base':'all');
  const w03Audit=result?.w03Audit??null;
- const [sequence,setSequence]=useState<SequenceMode>('all');
+ const [sequence,setSequence]=useState<SequenceMode>('all'),[draftSequence,setDraftSequence]=useState<SequenceMode>('all');
  const [seqRead,setSeqRead]=useState<{source:NonNullable<typeof result>;mode:SequenceMode;status:'loading'|'ready'|'failed';done:number;total:number;evidence:Awaited<ReturnType<typeof fetchSequenceEvidence>>|null}|null>(null);
  const [seqRetry,setSeqRetry]=useState(0);
  useEffect(()=>{
@@ -52,11 +57,11 @@ export default function UnionResearch({api,day,period,amount,kinds,signals,logic
  const [nameQuery,setNameQuery]=useState(''),[sort,setSort]=useState('amount'),[view,setView]=useState<'all'|'match'|'unknown'|'no'>('all');
  useEffect(()=>{
   setRot(null);onRotationMeta(null);
-  if(period)return; // Today's receipt cannot certify historical rotation.
+  if(period||!query)return; // Only an explicit run needs a rotation receipt.
   const ctrl=new AbortController();
   void fetch(api+'/api/research/rotation-leaders',{credentials:'include',cache:'no-store',signal:ctrl.signal}).then(async r=>{if(!r.ok)throw Error('rotation');return r.json()}).then(v=>{if(!ctrl.signal.aborted){const s=rotationSnapshot(v,day,new Date());setRot(s);onRotationMeta(s.meta)}}).catch(()=>{});
   return ()=>ctrl.abort();
- },[api,day,result,onRotationMeta,period]);
+ },[api,day,query,onRotationMeta,period]);
  useEffect(()=>{
   setIndByDay(new Map());setIndLoading(false);if(!result)return;
   const ctrl=new AbortController();setIndLoading(true);
@@ -120,8 +125,9 @@ export default function UnionResearch({api,day,period,amount,kinds,signals,logic
   {result?.w03Failure&&<div className="g148-search-error" role="alert"><strong>W03 미완료 · 나머지 {kinds.length-1}개 유형 결과</strong><small>{result.w03Failure}</small><small>아래 종목은 확인된 유형의 결과입니다. W03는 0건으로 간주하지 않으며 전체 5개 검색 완료가 아닙니다.</small><button type="button" className="filter-toggle" disabled={busy} onClick={run}>선택한 유형 다시 검색</button></div>}
   {period&&result&&result.byDay.size===0&&<p role="alert">조회 가능한 원천 결과를 확인하지 못했습니다. 아래 날짜별 오류를 확인하세요. 0건으로 판정하지 않습니다.</p>}
   {period&&result&&<div className="g140-union-summary"><strong>조회 시도 {result.requestedDays.length}일 · 전체 유형 확인 {result.byDay.size-result.partialDays.length}일 · 일부 확인 {result.partialDays.length}일 · 조회 실패 {result.failedDays.length}일</strong><small>EOD 날짜 목록 미등재 {result.unlistedDays.length}일 (휴장 포함). 미등재 평일도 원천 검색을 직접 조회합니다. 누락/실패를 0건으로 해석하지 않습니다.</small><details open={result.failedDays.length>0||result.partialDays.length>0||result.byDay.size===0}><summary>날짜별 확인 범위</summary>{result.requestedDays.map(d=>{const part=result.byDay.get(d);return <div key={d}>{d} · {part?part.w03Failure?'일부 확인 · '+part.w03Failure:'전체 유형 확인 · '+part.rows.length+'건':result.failedDays.find(x=>x.day===d)?.reason??'미확인'}</div>})}{result.unlistedDays.length>0&&<small>EOD 목록 미등재: {result.unlistedDays.join(', ')}</small>}</details></div>}
-  <div className="g140-union-summary"><strong>추가 필터: {activeLabels.length?activeLabels.length+'개 적용':'없음'}</strong><small>{activeLabels.length?activeLabels.join(' · '):'원천 검색 조건만 적용합니다.'}</small>{activeLabels.length>0&&<button type="button" className="filter-toggle" onClick={()=>{onClearCommonFilters();setCombo('all');setSequence('all');setW03Preset('all');setView('all')}}>추가 필터 전체 해제</button>}</div>
+  <div className="g140-union-summary"><strong>추가 필터: {activeLabels.length?activeLabels.length+'개 적용':'없음'}</strong><small>{activeLabels.length?activeLabels.join(' · '):'원천 검색 조건만 적용합니다.'}</small>{activeLabels.length>0&&<button type="button" className="filter-toggle" onClick={()=>{onClearCommonFilters();setAppliedTomato(v=>({...v,tomato:false}));setCombo('all');setSequence('all');setDraftSequence('all');setW03Preset('all');setView('all')}}>추가 필터 전체 해제</button>}</div>
   {commonFilters}
+  {tomatoPending&&<div className="g140-union-summary" role="status"><strong>토마토 조건 변경 미적용</strong><small>여러 조건을 선택한 뒤 한 번에 적용합니다.</small><button type="button" className="primary" disabled={busy} onClick={()=>setAppliedTomato(tomatoSelection)}>토마토 필터 적용</button></div>}
   <details className="g139-filter-group"><summary>성과 연구 조합 <span>{combo==='all'&&sequence==='all'&&w03Preset==='all'?'조건 없음':((combo!=='all'?1:0)+(sequence!=='all'?1:0)+(w03Preset!=='all'?1:0))+'개 적용'}</span></summary>
    <div className="g139-filter-body">
     <strong>파란점선·수박 발생 조합 (G135)</strong>
@@ -130,7 +136,8 @@ export default function UnionResearch({api,day,period,amount,kinds,signals,logic
     <details className="g142-help"><summary>연구 근거 및 한계 ⓘ</summary><small>G135: 550종목, 2024-01-02~2026-12-02 자료, 다음 거래일 시가 기준 D+20 종가, 비용 미반영. 중첩 관측 포함, 별도 미사용 기간 검증 전. 모든 집단 중앙 수익률 음수. 상단 수박은 상단 녹색 또는 상단 빨간색의 신규 발생이며 하단 빨강은 파란점선 돌파와 중복됩니다. 원형 공식 미확정. 현재 선택 검색 결과 내 교집합이며, 보관 G80 11봉이 없으면 미판정. 연구 원본과 운영 데이터의 완전한 수치 일치 미검증. 매수 추천 아님.</small></details>
     <hr className="g139-filter-divider"/>
     <strong>구름대 돌파 순서 (G145 탐색)</strong>
-    <div className="g142-chip-grid"><button type="button" className={sequence==='all'?'active':''} aria-pressed={sequence==='all'} onClick={()=>setSequence('all')}>조건 없음</button>{SEQUENCE_PRESETS.map(x=><button key={x.id} type="button" className={sequence===x.id?'active':''} aria-pressed={sequence===x.id} onClick={()=>setSequence(x.id)}>{x.label}</button>)}</div>
+    <div className="g142-chip-grid"><button type="button" className={draftSequence==='all'?'active':''} aria-pressed={draftSequence==='all'} onClick={()=>{setDraftSequence('all');setSequence('all')}}>조건 없음</button>{SEQUENCE_PRESETS.map(x=><button key={x.id} type="button" className={draftSequence===x.id?'active':''} aria-pressed={draftSequence===x.id} onClick={()=>setDraftSequence(x.id)}>{x.label}</button>)}</div>
+    {draftSequence!==sequence&&<div className="g140-union-summary" role="status"><small>구름대 조건 변경 미적용</small><button type="button" className="primary" disabled={busy} onClick={()=>setSequence(draftSequence)}>구름대 조건 적용</button></div>}
     {sequence!=='all'&&<>
      <small>현재 검색 결과 전체에서 조건을 적용합니다. G135 조합과 공통 필터도 선택한 경우 모두 충족해야 합니다.</small>
      {!sequenceSourceSelected?<p className="r159-data-note">전체 후보를 빠뜨리지 않으려면 검색 유형에서 {sequenceNeedsRed?'수박지표':'파란점선'}를 포함하세요.</p>:!sequenceSourceReady?<><p className="r159-data-note">현재 원천 검색 설정에서는 일부 패턴이 빠질 수 있습니다.</p><button type="button" className="primary search-submit" disabled={busy} onClick={selectSequenceSource}>{sequenceNeedsRed?'상단 빨강 신규 발생':'파란점선 당일 돌파'} 검색 조건으로 설정</button><small>설정 후 검색 버튼을 눌러 다시 조회하세요.</small></>:<small>원천 검색 조건: {sequenceNeedsRed?'상단 빨강 신규 발생':'파란점선 당일 돌파'} · 동일 기준일</small>}
@@ -162,3 +169,4 @@ export default function UnionResearch({api,day,period,amount,kinds,signals,logic
   <details className="ai-search-help"><summary>연구 및 저장 안내 ⓘ</summary><small>기준일 확정 종가만 사용합니다. 공통 필터는 전체 합집합에 적용하며 미판정은 일치/불충족과 구분합니다. AI 추천 및 수익률 전체 정렬은 단일 기술 검색에서 이용할 수 있습니다. 차트와 가격은 확인된 자료만 표시하며 미확인 기술·AI 근거는 표시하지 않습니다. 장바구니에는 검증된 종가와 원본 기술 신호만 저장하며 독립 유형 라벨은 카드 표시용입니다. 매수 추천이 아닙니다.</small></details>
  </div>
 }
+

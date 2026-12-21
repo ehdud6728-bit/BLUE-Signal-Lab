@@ -2,11 +2,11 @@ import {useEffect,useState} from 'react';
 import {marketStrength,reportedMarketTheme,type MarketStrength} from './search-market-strength';
 const todayKst=()=>new Date(Date.now()+32400000).toISOString().slice(0,10);
 const fmt=(n:number)=> (n>0?'+':'')+n.toFixed(2);
-export function useSearchMarketStrength(api:string,active:boolean,busy:boolean){
+export function useSearchMarketStrength(api:string,active:boolean){
  const [snapshot,setSnapshot]=useState<MarketStrength|null>(null),[loading,setLoading]=useState(false),[revision,setRevision]=useState(0);
  const today=todayKst();
  useEffect(()=>{
-  if(!active||busy)return;
+  if(!active)return;
   const c=new AbortController();
   setLoading(true);setSnapshot(null);
   fetch(api+'/api/research/market-rotation',{credentials:'include',cache:'no-store',signal:c.signal})
@@ -15,7 +15,7 @@ export function useSearchMarketStrength(api:string,active:boolean,busy:boolean){
    .catch(()=>{if(!c.signal.aborted)setSnapshot(null);})
    .finally(()=>{if(!c.signal.aborted)setLoading(false);});
   return ()=>c.abort();
- },[api,active,busy,revision,today]);
+ },[api,active,revision,today]);
  return {snapshot:snapshot?.receiptDay===today?snapshot:null,loading,refresh:()=>setRevision(x=>x+1)};
 }
 export default function SearchMarketStrength({view}:{view:ReturnType<typeof useSearchMarketStrength>}){
@@ -32,3 +32,4 @@ export default function SearchMarketStrength({view}:{view:ReturnType<typeof useS
   <small>검색일과 별개인 현재 참고 · 매매 추천이나 향후 상승 확률이 아닙니다.</small>
  </div>;
 }
+
