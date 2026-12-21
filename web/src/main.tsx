@@ -1,3 +1,5 @@
+import AiPatternPicker from './AiPatternPicker';
+import {visiblePickerGroups,type PickerGroup} from './ai-pattern-picker';
 import {SearchDraftGate,RecentReadCache,priceReadKey} from './search-request-budget';
 import {dojiWickState,isDojiWickPreset,dojiWickPresetMatch} from './doji-wick-observation';
 import {w03MetricsValid} from './w03-source';
@@ -200,7 +202,6 @@ function App(){
   const aiCaseOptions=(aiFacets?.options??[]).map(x=>({s:x.selection,count:x.count,r:publishedCase(x.selection)!}));
   const aiCaseKey=(s:AiCaseSelection)=>caseParams(s).toString();
   const aiPresetOptions=(aiFacets?.preset_options??[]).map(x=>({s:x.selection,count:x.count,unknown:x.unknown_count}));
-  const aiCaseAbsent=!!aiCase&&![...aiPresetOptions,...aiCaseOptions].some(x=>aiCaseKey(x.s)===aiCaseKey(aiCase));
   const [total,setTotal]=useState<number|null>(null);
   const [page,setPage]=useState(1);
   const [busy,setBusy]=useState(false);
@@ -212,6 +213,21 @@ function App(){
   const [draftAi,setDraftAi]=useState<{aiOnly:boolean;aiCase:AiCaseSelection|null}|null>(null);
   const selectedAi=draftAi??{aiOnly,aiCase};
   const chooseAiFilter=(next:{aiOnly:boolean;aiCase:AiCaseSelection|null})=>{setDraftAi(next);markFilterDraft();};
+  const aiPickerGroups:PickerGroup[]=visiblePickerGroups([
+    {label:'전체',options:[{key:'',label:'전체 검색',count:aiFacets?.base_count??0},{key:'ALL_AI',label:'AI 추천 전체',count:aiFacets?.ai_count??0}]},
+    {label:'빠른 패턴 검색',options:aiPresetOptions.map(x=>({key:aiCaseKey(x.s),label:presetLabel(x.s),count:x.count,unknown:x.unknown}))},
+    ...[1,2,3,5,10,20].map(h=>({label:h+'일 관측',options:aiCaseOptions.filter(x=>x.s.horizon===h).map(x=>({key:aiCaseKey(x.s),label:patternLabel(x.s.pattern),count:x.count,detail:'과거 상승 비율 '+x.r.up.toFixed(2)+'%'}))}))
+  ]);
+  const aiPickerKey=selectedAi.aiCase?aiCaseKey(selectedAi.aiCase):selectedAi.aiOnly?'ALL_AI':'';
+  const aiPickerLabel=selectedAi.aiCase?(isSearchPreset(selectedAi.aiCase)?presetLabel(selectedAi.aiCase):selectedAi.aiCase.horizon+'일 · '+patternLabel(selectedAi.aiCase.pattern)):selectedAi.aiOnly?'AI 추천 전체':'전체 검색';
+  const selectAiPicker=(key:string)=>{
+    if(key===''){chooseAiFilter({aiOnly:false,aiCase:null});return;}
+    if(!aiPickerGroups.some(g=>g.options.some(x=>x.key===key)))return;
+    if(key==='ALL_AI'){chooseAiFilter({aiOnly:true,aiCase:null});return;}
+    const item=[...aiPresetOptions,...aiCaseOptions].find(x=>aiCaseKey(x.s)===key&&x.count>0);
+    if(item)chooseAiFilter({aiOnly:true,aiCase:item.s});
+  };
+
   const [error,setError]=useState('');
   const [selected,setSelected]=useState<Signal|null>(null);
   const [localQuery,setLocalQuery]=useState('');
@@ -1661,7 +1677,7 @@ function App(){
           <div className="metric"><span>확정 저장일</span><strong className="smallnum">{latest?.slice(5)||'—'}</strong><small>종가 기준</small></div>
         </div>
         {storageMode==="turso"&&<section className="ai-search-panel" aria-label="AI 패턴 브리핑 및 필터"><div className="ai-brief-compact"><div><strong>AI 패턴 브리핑</strong><small>{RECENT_ASOF} 기준 · 과거 연구 조건 {RECENT_RECOMMENDATIONS.filter(x=>x.tier==="SHORT_RECOMMENDATION").length}개 · 과거 조건 일치 포함</small></div><button type="button" className="filter-toggle" onClick={()=>{setAiResearchTab("recommend");nav("ai");}}>상세 연구</button></div>
-        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><label htmlFor="ai-pattern-filter-select">AI 패턴 필터</label><div className="ai-pattern-filter-control"><select id="ai-pattern-filter-select" aria-label="AI 패턴 필터" disabled={busy||!aiFacets} value={draftAi?(draftAi.aiCase?aiCaseKey(draftAi.aiCase):draftAi.aiOnly?'ALL_AI':''):aiCaseAbsent?'NO_MATCH':aiCase?aiCaseKey(aiCase):aiOnly?'ALL_AI':''} onChange={e=>{const v=e.target.value;const item=[...aiPresetOptions,...aiCaseOptions].find(x=>aiCaseKey(x.s)===v);chooseAiFilter({aiOnly:!!item||v==='ALL_AI',aiCase:item?.s??null});}}><option value="">전체 검색{aiFacets?' ('+aiFacets.base_count+'종목)':''}</option>{(aiFacets?.ai_count??0)>0&&<option value="ALL_AI">AI 추천 전체 ({aiFacets!.ai_count}종목)</option>}{aiOnly&&!aiCase&&!(aiFacets?.ai_count)&&<option value="ALL_AI" disabled>AI 추천 일치 없음</option>}{aiCaseAbsent&&<option value="NO_MATCH" disabled>{aiFacets?'선택 조건 일치 없음':'일치 조건 확인 중'}</option>}{aiPresetOptions.length>0&&<optgroup label="빠른 패턴 검색">{aiPresetOptions.map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>{presetLabel(x.s)} ({x.count}종목{x.unknown?' · 미확인 '+x.unknown:''})</option>)}</optgroup>}{[1,2,3,5,10,20].filter(h=>aiCaseOptions.some(x=>x.s.horizon===h)).map(h=><optgroup key={h} label={h+'일 관측'}>{aiCaseOptions.filter(x=>x.s.horizon===h).map(x=><option key={aiCaseKey(x.s)} value={aiCaseKey(x.s)}>[{x.count}종목] {patternLabel(x.s.pattern)} · {x.r.up.toFixed(2)}%</option>)}</optgroup>)}</select></div><small className="ai-pattern-filter-note">{aiFacets?aiFacets.options.length+'개 일치 조건 · '+aiFacets.ai_count+'개 AI 추천 종목 (중복 제외)'+(aiFacets.unknown_count?' · 세부조건 미확인 '+aiFacets.unknown_count+'종목':''):total===null?'먼저 검색 버튼을 눌러 주세요.':aiFacetStatus||'AI 조건 집계 미확인 · 다시 검색할 수 있습니다.'}</small>{!aiFacets&&total!==null&&aiFacetStatus.startsWith('AI 조건 집계 실패')&&<button type="button" className="filter-toggle" disabled={busy||filtersDirty} onClick={()=>void search(page,false)}>AI 조건 다시 조회</button>}{aiCase&&<small className="ai-pattern-filter-selected">{isSearchPreset(aiCase)?presetLabel(aiCase):patternLabel(aiCase.pattern)} · {isSearchPreset(aiCase)&&(aiCase.pattern==='ENV20_BULL'||isDojiWickPreset(aiCase.pattern))?'캔들 조건':aiCase.horizon+'일 관측'} · {aiFacets?(facetSelectionCount(aiFacets,aiCase)??0)+'종목 일치 · ':''}{activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{aiCase&&isSearchPreset(aiCase)&&<small className="ai-pattern-filter-note">{isDojiWickPreset(aiCase.pattern)?'엔벨20 하단 도지 · 전체 고저폭 중 아래꼬리 50/70/90% 선택 기준 · 미확인 제외 · 보수/균형/일반은 관찰용 이름 · 자동 추천/전체 검색 제외 아님':aiCase.pattern==='IMPROVING_D3'?'최근 5개 성숙 신호일과 이전 비중복 표본 비교 · 소표본 관찰 포함 · 추천 아님':aiCase.pattern==='ENV20_BULL'?'하단 첫 터치와 일반·장대양봉의 정확 일치 · 성과 선별 아님':'기존 게시 우수 조건과 일치 · 독립 검증 전 과거 관측'}{aiContextUnverified?' · 조건 미확인 '+aiContextUnverified+'종목':''}</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
+        {storageMode==='turso'&&searchSource==='patterns'&&mode==='single'&&!independentMode&&<div className="ai-pattern-filter"><AiPatternPicker groups={aiPickerGroups} selectedKey={aiPickerKey} selectedLabel={aiPickerLabel} ready={!!aiFacets} disabled={busy} onSelect={selectAiPicker}/><small className="ai-pattern-filter-note">{aiFacets?aiFacets.options.length+'개 일치 조건 · '+aiFacets.ai_count+'개 AI 추천 종목 (중복 제외)'+(aiFacets.unknown_count?' · 세부조건 미확인 '+aiFacets.unknown_count+'종목':''):total===null?'먼저 검색 버튼을 눌러 주세요.':aiFacetStatus||'AI 조건 집계 미확인 · 다시 검색할 수 있습니다.'}</small>{!aiFacets&&total!==null&&aiFacetStatus.startsWith('AI 조건 집계 실패')&&<button type="button" className="filter-toggle" disabled={busy||filtersDirty} onClick={()=>void search(page,false)}>AI 조건 다시 조회</button>}{aiCase&&<small className="ai-pattern-filter-selected">{draftAi?'현재 적용 중 · ':''}{isSearchPreset(aiCase)?presetLabel(aiCase):patternLabel(aiCase.pattern)} · {isSearchPreset(aiCase)&&(aiCase.pattern==='ENV20_BULL'||isDojiWickPreset(aiCase.pattern))?'캔들 조건':aiCase.horizon+'일 관측'} · {aiFacets?(facetSelectionCount(aiFacets,aiCase)??0)+'종목 일치 · ':''}{activeProvisional?'KIS 잠정 일치':'확정 조건 일치'} · 기존 검색 필터와 교집합</small>}{aiCase&&isSearchPreset(aiCase)&&<small className="ai-pattern-filter-note">{isDojiWickPreset(aiCase.pattern)?'엔벨20 하단 도지 · 전체 고저폭 중 아래꼬리 50/70/90% 선택 기준 · 미확인 제외 · 보수/균형/일반은 관찰용 이름 · 자동 추천/전체 검색 제외 아님':aiCase.pattern==='IMPROVING_D3'?'최근 5개 성숙 신호일과 이전 비중복 표본 비교 · 소표본 관찰 포함 · 추천 아님':aiCase.pattern==='ENV20_BULL'?'하단 첫 터치와 일반·장대양봉의 정확 일치 · 성과 선별 아님':'기존 게시 우수 조건과 일치 · 독립 검증 전 과거 관측'}{aiContextUnverified?' · 조건 미확인 '+aiContextUnverified+'종목':''}</small>}{activeProvisional&&<small className="ai-pattern-filter-note">누적 거래대금은 직전 확정 일평균과 비교합니다. 시장 전체 상태는 미판정입니다.</small>}</div>}</section>}
         {pendingFilterNotice()}
         {searchReadStatus&&<small className="r1599-mobile-meta" role="status">{searchReadStatus}</small>}
         {error&&<div className="notice error" role="alert"><AlertCircle size={17}/>{error}</div>}
