@@ -1,0 +1,128 @@
+{
+  "research_only": true,
+  "prior_price_source_pins": {
+    "prices": "b68c056e2c4392f65385372a6b08a0607f4e13de82e98f25ed1905573c24f959",
+    "cases": "46abe999f0f0b6a09f6578262c1ecb9a0eae95e1d1aa61ce9d769e6441dd1d78",
+    "frozen": "875c9880fc02bd237f0bc03b3db992f0249266799db4eaf69df0e6b8f6612a21"
+  },
+  "protocol_sha256": "b3908270cf3eff09d984202ee5005c2fa00674de9af112136a1a5c6417fd3de3",
+  "source_checks": 153,
+  "baseline": {
+    "n": 118,
+    "dates": 15,
+    "gap_mean": 1.2880269904368709,
+    "gap_median": 1.0576772490323736,
+    "gap_neg": 31,
+    "gap_m3": 14,
+    "dates_gap_m3": 3,
+    "date_equal_gap_mean": -0.03645217639966634,
+    "net5_mean": 9.67677592698796,
+    "mfe20": 36,
+    "mae20": 7
+  },
+  "groups": {
+    "prior_both_down": {
+      "True": {
+        "n": 102,
+        "dates": 9,
+        "gap_mean": 1.5800742291554355,
+        "gap_median": 1.2209219517527152,
+        "gap_neg": 22,
+        "gap_m3": 10,
+        "dates_gap_m3": 1,
+        "date_equal_gap_mean": 0.36965737716750674,
+        "net5_mean": 11.470001443488131,
+        "mfe20": 33,
+        "mae20": 4
+      },
+      "False": {
+        "n": 16,
+        "dates": 6,
+        "gap_mean": -0.5737741563939793,
+        "gap_median": -0.6827883186972301,
+        "gap_neg": 9,
+        "gap_m3": 4,
+        "dates_gap_m3": 2,
+        "date_equal_gap_mean": -0.6456165067504259,
+        "net5_mean": -1.755036740700635,
+        "mfe20": 3,
+        "mae20": 3
+      },
+      "None": {
+        "n": 0
+      }
+    },
+    "prior_vix_rising": {
+      "True": {
+        "n": 80,
+        "dates": 7,
+        "gap_mean": 1.5755169341883053,
+        "gap_median": 1.1475099688564194,
+        "gap_neg": 21,
+        "gap_m3": 10,
+        "dates_gap_m3": 1,
+        "date_equal_gap_mean": -0.44352656625353554,
+        "net5_mean": 9.208203118954366,
+        "mfe20": 17,
+        "mae20": 3
+      },
+      "False": {
+        "n": 38,
+        "dates": 8,
+        "gap_mean": 0.6827850035917457,
+        "gap_median": 0.7850321226142618,
+        "gap_neg": 10,
+        "gap_m3": 4,
+        "dates_gap_m3": 2,
+        "date_equal_gap_mean": 0.3197379147224692,
+        "net5_mean": 10.66324499653237,
+        "mfe20": 19,
+        "mae20": 4
+      },
+      "None": {
+        "n": 0
+      }
+    },
+    "after_entry_both_down": {
+      "True": {
+        "n": 49,
+        "dates": 8,
+        "gap_mean": -1.2303168111068483,
+        "gap_median": -0.5305039787798409,
+        "gap_neg": 26,
+        "gap_m3": 14,
+        "dates_gap_m3": 3,
+        "date_equal_gap_mean": -1.5427040703168,
+        "net5_mean": 11.402087715400885,
+        "mfe20": 18,
+        "mae20": 3
+      },
+      "False": {
+        "n": 69,
+        "dates": 7,
+        "gap_mean": 3.076416066895454,
+        "gap_median": 2.664576802507837,
+        "gap_neg": 5,
+        "gap_m3": 0,
+        "dates_gap_m3": 0,
+        "date_equal_gap_mean": 1.6849785595056292,
+        "net5_mean": 8.451554512028057,
+        "mfe20": 18,
+        "mae20": 4
+      },
+      "None": {
+        "n": 0
+      }
+    }
+  },
+  "coverage": {
+    "ESZ26_prior_pct": 15,
+    "NQZ26_prior_pct": 15,
+    "GCZ26_prior_pct": 15,
+    "after_entry_both_down": 15
+  },
+  "excluded_vix_non_us_cash_dates": [
+    "2026-11-26"
+  ],
+  "timing": "prior US cash/session-close benchmark only; after_entry fields explanatory, never predictors. No verified 15:15 or 16:15 quotes."
+}
