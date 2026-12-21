@@ -1,0 +1,1846 @@
+{
+  "protocol_sha256": "43c46f56ee6935493735a208b048a22ab2d2e22a496cd6a6d590aa359f55471e",
+  "input_sha256": "36473b34eeb2c0715bbafcf233d5c78323d644cbc657d3a31a1fd3e79aeea08f",
+  "checks": 3444,
+  "result": {
+    "historical": {
+      "prior": {
+        "base": {
+          "n": 2067,
+          "mae20": 217,
+          "positive": 799,
+          "mfe20": 377,
+          "median": -2.4959459459459428,
+          "max_mfe": 226.8965517241379
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 16,
+            "mae20": 4,
+            "positive": 4,
+            "mfe20": 1,
+            "median": -7.052525252525255,
+            "max_mfe": 21.090534979423857
+          },
+          "unknown": {
+            "n": 1663,
+            "mae20": 170,
+            "positive": 648,
+            "mfe20": 315,
+            "median": -2.454398563734294,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 2051,
+            "mae20": 213,
+            "positive": 795,
+            "mfe20": 376,
+            "median": -2.4556886227544923,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 0.9949937421777222,
+          "mfe20_retention": 0.9973474801061007,
+          "tail_capture": 0.018433179723502304,
+          "relative_risk_reduction": 0.010775905650160511,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 18,
+            "mae20": 5,
+            "positive": 3,
+            "mfe20": 1,
+            "median": -9.72499949711343,
+            "max_mfe": 30.201342281879185
+          },
+          "unknown": {
+            "n": 1663,
+            "mae20": 170,
+            "positive": 648,
+            "mfe20": 315,
+            "median": -2.454398563734294,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 2049,
+            "mae20": 212,
+            "positive": 796,
+            "mfe20": 376,
+            "median": -2.3997375328083987,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 0.9962453066332916,
+          "mfe20_retention": 0.9973474801061007,
+          "tail_capture": 0.02304147465437788,
+          "relative_risk_reduction": 0.01445911572015568,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 2,
+            "mae20": 0,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -2.244664031620552,
+            "max_mfe": 18.454545454545457
+          },
+          "unknown": {
+            "n": 1663,
+            "mae20": 170,
+            "positive": 648,
+            "mfe20": 315,
+            "median": -2.454398563734294,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 2065,
+            "mae20": 217,
+            "positive": 798,
+            "mfe20": 377,
+            "median": -2.4959459459459428,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 0.9987484355444305,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": -0.0009685230024212288,
+          "meets": false
+        }
+      },
+      "down224": {
+        "base": {
+          "n": 248,
+          "mae20": 13,
+          "positive": 98,
+          "mfe20": 45,
+          "median": -2.1805834500290437,
+          "max_mfe": 126.76579925650557
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -15.183720930232559,
+            "max_mfe": 7.751937984496116
+          },
+          "unknown": {
+            "n": 226,
+            "mae20": 10,
+            "positive": 92,
+            "mfe20": 44,
+            "median": -2.128894584354806,
+            "max_mfe": 126.76579925650557
+          },
+          "retained": {
+            "n": 247,
+            "mae20": 12,
+            "positive": 98,
+            "mfe20": 45,
+            "median": -2.1720748829953225,
+            "max_mfe": 126.76579925650557
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.07692307692307693,
+          "relative_risk_reduction": 0.07318592338835261,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -15.183720930232559,
+            "max_mfe": 7.751937984496116
+          },
+          "unknown": {
+            "n": 226,
+            "mae20": 10,
+            "positive": 92,
+            "mfe20": 44,
+            "median": -2.128894584354806,
+            "max_mfe": 126.76579925650557
+          },
+          "retained": {
+            "n": 247,
+            "mae20": 12,
+            "positive": 98,
+            "mfe20": 45,
+            "median": -2.1720748829953225,
+            "max_mfe": 126.76579925650557
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.07692307692307693,
+          "relative_risk_reduction": 0.07318592338835261,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 226,
+            "mae20": 10,
+            "positive": 92,
+            "mfe20": 44,
+            "median": -2.128894584354806,
+            "max_mfe": 126.76579925650557
+          },
+          "retained": {
+            "n": 248,
+            "mae20": 13,
+            "positive": 98,
+            "mfe20": 45,
+            "median": -2.1805834500290437,
+            "max_mfe": 126.76579925650557
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        }
+      },
+      "narrow": {
+        "base": {
+          "n": 53,
+          "mae20": 1,
+          "positive": 20,
+          "mfe20": 14,
+          "median": -3.520338983050852,
+          "max_mfe": 126.76579925650557
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -15.183720930232559,
+            "max_mfe": 7.751937984496116
+          },
+          "unknown": {
+            "n": 45,
+            "mae20": 0,
+            "positive": 18,
+            "mfe20": 13,
+            "median": -3.520338983050852,
+            "max_mfe": 126.76579925650557
+          },
+          "retained": {
+            "n": 52,
+            "mae20": 0,
+            "positive": 20,
+            "mfe20": 14,
+            "median": -3.2453967642526997,
+            "max_mfe": 126.76579925650557
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 1.0,
+          "relative_risk_reduction": 1.0,
+          "meets": true
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -15.183720930232559,
+            "max_mfe": 7.751937984496116
+          },
+          "unknown": {
+            "n": 45,
+            "mae20": 0,
+            "positive": 18,
+            "mfe20": 13,
+            "median": -3.520338983050852,
+            "max_mfe": 126.76579925650557
+          },
+          "retained": {
+            "n": 52,
+            "mae20": 0,
+            "positive": 20,
+            "mfe20": 14,
+            "median": -3.2453967642526997,
+            "max_mfe": 126.76579925650557
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 1.0,
+          "relative_risk_reduction": 1.0,
+          "meets": true
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 45,
+            "mae20": 0,
+            "positive": 18,
+            "mfe20": 13,
+            "median": -3.520338983050852,
+            "max_mfe": 126.76579925650557
+          },
+          "retained": {
+            "n": 53,
+            "mae20": 1,
+            "positive": 20,
+            "mfe20": 14,
+            "median": -3.520338983050852,
+            "max_mfe": 126.76579925650557
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        }
+      },
+      "nonoverlap": {
+        "base": {
+          "n": 1972,
+          "mae20": 204,
+          "positive": 765,
+          "mfe20": 365,
+          "median": -2.347933527636542,
+          "max_mfe": 226.8965517241379
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 16,
+            "mae20": 4,
+            "positive": 4,
+            "mfe20": 1,
+            "median": -7.052525252525255,
+            "max_mfe": 21.090534979423857
+          },
+          "unknown": {
+            "n": 1574,
+            "mae20": 157,
+            "positive": 615,
+            "mfe20": 304,
+            "median": -2.297506234413965,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 1956,
+            "mae20": 200,
+            "positive": 761,
+            "mfe20": 364,
+            "median": -2.3431354359925822,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 0.9947712418300654,
+          "mfe20_retention": 0.9972602739726028,
+          "tail_capture": 0.0196078431372549,
+          "relative_risk_reduction": 0.011588275391956393,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 18,
+            "mae20": 5,
+            "positive": 3,
+            "mfe20": 1,
+            "median": -9.72499949711343,
+            "max_mfe": 30.201342281879185
+          },
+          "unknown": {
+            "n": 1574,
+            "mae20": 157,
+            "positive": 615,
+            "mfe20": 304,
+            "median": -2.297506234413965,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 1954,
+            "mae20": 199,
+            "positive": 762,
+            "mfe20": 364,
+            "median": -2.297506234413965,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 0.996078431372549,
+          "mfe20_retention": 0.9972602739726028,
+          "tail_capture": 0.024509803921568627,
+          "relative_risk_reduction": 0.01552371204367109,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 2,
+            "mae20": 0,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -2.244664031620552,
+            "max_mfe": 18.454545454545457
+          },
+          "unknown": {
+            "n": 1574,
+            "mae20": 157,
+            "positive": 615,
+            "mfe20": 304,
+            "median": -2.297506234413965,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 1970,
+            "mae20": 204,
+            "positive": 764,
+            "mfe20": 365,
+            "median": -2.347933527636542,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 0.9986928104575163,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": -0.0010152284263960087,
+          "meets": false
+        }
+      },
+      "market_DOWN": {
+        "base": {
+          "n": 1163,
+          "mae20": 124,
+          "positive": 451,
+          "mfe20": 210,
+          "median": -2.3477815699658673,
+          "max_mfe": 157.02005730659025
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 11,
+            "mae20": 4,
+            "positive": 3,
+            "mfe20": 1,
+            "median": -8.75454545454546,
+            "max_mfe": 21.090534979423857
+          },
+          "unknown": {
+            "n": 943,
+            "mae20": 96,
+            "positive": 370,
+            "mfe20": 182,
+            "median": -2.3000000000000016,
+            "max_mfe": 157.02005730659025
+          },
+          "retained": {
+            "n": 1152,
+            "mae20": 120,
+            "positive": 448,
+            "mfe20": 209,
+            "median": -2.320408163265308,
+            "max_mfe": 157.02005730659025
+          },
+          "positive_retention": 0.9933481152993349,
+          "mfe20_retention": 0.9952380952380953,
+          "tail_capture": 0.03225806451612903,
+          "relative_risk_reduction": 0.023017473118279508,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 13,
+            "mae20": 5,
+            "positive": 3,
+            "mfe20": 1,
+            "median": -10.486757215619692,
+            "max_mfe": 30.201342281879185
+          },
+          "unknown": {
+            "n": 943,
+            "mae20": 96,
+            "positive": 370,
+            "mfe20": 182,
+            "median": -2.3000000000000016,
+            "max_mfe": 157.02005730659025
+          },
+          "retained": {
+            "n": 1150,
+            "mae20": 119,
+            "positive": 448,
+            "mfe20": 209,
+            "median": -2.2944751381215482,
+            "max_mfe": 157.02005730659025
+          },
+          "positive_retention": 0.9933481152993349,
+          "mfe20_retention": 0.9952380952380953,
+          "tail_capture": 0.04032258064516129,
+          "relative_risk_reduction": 0.029474053295932667,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 2,
+            "mae20": 0,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -2.244664031620552,
+            "max_mfe": 18.454545454545457
+          },
+          "unknown": {
+            "n": 943,
+            "mae20": 96,
+            "positive": 370,
+            "mfe20": 182,
+            "median": -2.3000000000000016,
+            "max_mfe": 157.02005730659025
+          },
+          "retained": {
+            "n": 1161,
+            "mae20": 124,
+            "positive": 450,
+            "mfe20": 210,
+            "median": -2.3477815699658673,
+            "max_mfe": 157.02005730659025
+          },
+          "positive_retention": 0.9977827050997783,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": -0.0017226528854434875,
+          "meets": false
+        }
+      },
+      "market_NOT_DOWN": {
+        "base": {
+          "n": 904,
+          "mae20": 93,
+          "positive": 348,
+          "mfe20": 167,
+          "median": -2.600722381367542,
+          "max_mfe": 226.8965517241379
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 5,
+            "mae20": 0,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -5.35050505050505,
+            "max_mfe": 12.525252525252517
+          },
+          "unknown": {
+            "n": 720,
+            "mae20": 74,
+            "positive": 278,
+            "mfe20": 133,
+            "median": -2.568291067483802,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 899,
+            "mae20": 93,
+            "positive": 347,
+            "mfe20": 167,
+            "median": -2.597297297297296,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 0.9971264367816092,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": -0.00556173526140169,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 5,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -9.69794419970631,
+            "max_mfe": 7.195301027900136
+          },
+          "unknown": {
+            "n": 720,
+            "mae20": 74,
+            "positive": 278,
+            "mfe20": 133,
+            "median": -2.568291067483802,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 899,
+            "mae20": 93,
+            "positive": 348,
+            "mfe20": 167,
+            "median": -2.5199798183652917,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": -0.00556173526140169,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 720,
+            "mae20": 74,
+            "positive": 278,
+            "mfe20": 133,
+            "median": -2.568291067483802,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 904,
+            "mae20": 93,
+            "positive": 348,
+            "mfe20": 167,
+            "median": -2.600722381367542,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        }
+      },
+      "year_2022": {
+        "base": {
+          "n": 533,
+          "mae20": 68,
+          "positive": 198,
+          "mfe20": 90,
+          "median": -3.202374670184693,
+          "max_mfe": 226.8965517241379
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 455,
+            "mae20": 57,
+            "positive": 165,
+            "mfe20": 81,
+            "median": -3.4674208144796377,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 533,
+            "mae20": 68,
+            "positive": 198,
+            "mfe20": 90,
+            "median": -3.202374670184693,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 2,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -14.402990033222597,
+            "max_mfe": 5.91836734693878
+          },
+          "unknown": {
+            "n": 455,
+            "mae20": 57,
+            "positive": 165,
+            "mfe20": 81,
+            "median": -3.4674208144796377,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 531,
+            "mae20": 67,
+            "positive": 198,
+            "mfe20": 90,
+            "median": -3.143601895734593,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.014705882352941176,
+          "relative_risk_reduction": 0.010994793397584801,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 455,
+            "mae20": 57,
+            "positive": 165,
+            "mfe20": 81,
+            "median": -3.4674208144796377,
+            "max_mfe": 226.8965517241379
+          },
+          "retained": {
+            "n": 533,
+            "mae20": 68,
+            "positive": 198,
+            "mfe20": 90,
+            "median": -3.202374670184693,
+            "max_mfe": 226.8965517241379
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        }
+      },
+      "year_2023": {
+        "base": {
+          "n": 852,
+          "mae20": 69,
+          "positive": 326,
+          "mfe20": 160,
+          "median": -2.386138196456011,
+          "max_mfe": 132.08955223880596
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 9,
+            "mae20": 1,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -8.75454545454546,
+            "max_mfe": 18.454545454545457
+          },
+          "unknown": {
+            "n": 658,
+            "mae20": 52,
+            "positive": 261,
+            "mfe20": 125,
+            "median": -2.2541092926773416,
+            "max_mfe": 132.08955223880596
+          },
+          "retained": {
+            "n": 843,
+            "mae20": 68,
+            "positive": 325,
+            "mfe20": 160,
+            "median": -2.34545454545455,
+            "max_mfe": 132.08955223880596
+          },
+          "positive_retention": 0.9969325153374233,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.014492753623188406,
+          "relative_risk_reduction": 0.003971323946567629,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 11,
+            "mae20": 2,
+            "positive": 2,
+            "mfe20": 1,
+            "median": -9.752054794520548,
+            "max_mfe": 30.201342281879185
+          },
+          "unknown": {
+            "n": 658,
+            "mae20": 52,
+            "positive": 261,
+            "mfe20": 125,
+            "median": -2.2541092926773416,
+            "max_mfe": 132.08955223880596
+          },
+          "retained": {
+            "n": 841,
+            "mae20": 67,
+            "positive": 324,
+            "mfe20": 159,
+            "median": -2.34545454545455,
+            "max_mfe": 132.08955223880596
+          },
+          "positive_retention": 0.9938650306748467,
+          "mfe20_retention": 0.99375,
+          "tail_capture": 0.028985507246376812,
+          "relative_risk_reduction": 0.016284960967791973,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 2,
+            "mae20": 0,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -2.244664031620552,
+            "max_mfe": 18.454545454545457
+          },
+          "unknown": {
+            "n": 658,
+            "mae20": 52,
+            "positive": 261,
+            "mfe20": 125,
+            "median": -2.2541092926773416,
+            "max_mfe": 132.08955223880596
+          },
+          "retained": {
+            "n": 850,
+            "mae20": 69,
+            "positive": 325,
+            "mfe20": 160,
+            "median": -2.386138196456011,
+            "max_mfe": 132.08955223880596
+          },
+          "positive_retention": 0.9969325153374233,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": -0.0023529411764704466,
+          "meets": false
+        }
+      },
+      "year_2024": {
+        "base": {
+          "n": 682,
+          "mae20": 80,
+          "positive": 275,
+          "mfe20": 127,
+          "median": -2.1715719453845255,
+          "max_mfe": 129.24226254002136
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 7,
+            "mae20": 3,
+            "positive": 3,
+            "mfe20": 1,
+            "median": -0.3,
+            "max_mfe": 21.090534979423857
+          },
+          "unknown": {
+            "n": 550,
+            "mae20": 61,
+            "positive": 222,
+            "mfe20": 109,
+            "median": -2.161255185274102,
+            "max_mfe": 129.24226254002136
+          },
+          "retained": {
+            "n": 675,
+            "mae20": 77,
+            "positive": 272,
+            "mfe20": 126,
+            "median": -2.213875598086123,
+            "max_mfe": 129.24226254002136
+          },
+          "positive_retention": 0.9890909090909091,
+          "mfe20_retention": 0.9921259842519685,
+          "tail_capture": 0.0375,
+          "relative_risk_reduction": 0.027518518518518498,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 5,
+            "mae20": 2,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -9.69794419970631,
+            "max_mfe": 18.486171761280936
+          },
+          "unknown": {
+            "n": 550,
+            "mae20": 61,
+            "positive": 222,
+            "mfe20": 109,
+            "median": -2.161255185274102,
+            "max_mfe": 129.24226254002136
+          },
+          "retained": {
+            "n": 677,
+            "mae20": 78,
+            "positive": 274,
+            "mfe20": 127,
+            "median": -2.1292682926829283,
+            "max_mfe": 129.24226254002136
+          },
+          "positive_retention": 0.9963636363636363,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.025,
+          "relative_risk_reduction": 0.017799113737075434,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 550,
+            "mae20": 61,
+            "positive": 222,
+            "mfe20": 109,
+            "median": -2.161255185274102,
+            "max_mfe": 129.24226254002136
+          },
+          "retained": {
+            "n": 682,
+            "mae20": 80,
+            "positive": 275,
+            "mfe20": 127,
+            "median": -2.1715719453845255,
+            "max_mfe": 129.24226254002136
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        }
+      },
+      "coverage_reasons": {
+        "short_postpeak_0_4": {
+          "n": 1486,
+          "mae20": 146,
+          "positive": 576,
+          "mfe20": 281,
+          "median": -2.414776399085316,
+          "max_mfe": 226.8965517241379
+        },
+        "no_repeat_known": {
+          "n": 225,
+          "mae20": 21,
+          "positive": 85,
+          "mfe20": 38,
+          "median": -2.0195767195767207,
+          "max_mfe": 72.05882352941177
+        },
+        "advance_lt5_ranges": {
+          "n": 173,
+          "mae20": 23,
+          "positive": 71,
+          "mfe20": 34,
+          "median": -2.5199798183652917,
+          "max_mfe": 132.08955223880596
+        },
+        "measured_repeat": {
+          "n": 179,
+          "mae20": 26,
+          "positive": 66,
+          "mfe20": 24,
+          "median": -3.9303630363036297,
+          "max_mfe": 77.8443113772455
+        },
+        "post_truncated": {
+          "n": 4,
+          "mae20": 1,
+          "positive": 1,
+          "mfe20": 0,
+          "median": -2.959859490354843,
+          "max_mfe": 10.729613733905573
+        }
+      }
+    },
+    "reference": {
+      "prior": {
+        "base": {
+          "n": 1934,
+          "mae20": 295,
+          "positive": 800,
+          "mfe20": 431,
+          "median": -1.960214869351101,
+          "max_mfe": 220.27649769585253
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 19,
+            "mae20": 7,
+            "positive": 4,
+            "mfe20": 2,
+            "median": -4.961016949152541,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 1502,
+            "mae20": 225,
+            "positive": 620,
+            "mfe20": 339,
+            "median": -2.0960088691795993,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1915,
+            "mae20": 288,
+            "positive": 796,
+            "mfe20": 429,
+            "median": -1.9279069767441868,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.995,
+          "mfe20_retention": 0.9953596287703016,
+          "tail_capture": 0.023728813559322035,
+          "relative_risk_reduction": 0.014042572022834876,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 15,
+            "mae20": 4,
+            "positive": 4,
+            "mfe20": 2,
+            "median": -4.600000000000004,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 1502,
+            "mae20": 225,
+            "positive": 620,
+            "mfe20": 339,
+            "median": -2.0960088691795993,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1919,
+            "mae20": 291,
+            "positive": 796,
+            "mfe20": 429,
+            "median": -1.9474464579901205,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.995,
+          "mfe20_retention": 0.9953596287703016,
+          "tail_capture": 0.013559322033898305,
+          "relative_risk_reduction": 0.0058487383082643785,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 3,
+            "mae20": 3,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -26.6013698630137,
+            "max_mfe": 18.235730170496666
+          },
+          "unknown": {
+            "n": 1502,
+            "mae20": 225,
+            "positive": 620,
+            "mfe20": 339,
+            "median": -2.0960088691795993,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1931,
+            "mae20": 292,
+            "positive": 800,
+            "mfe20": 431,
+            "median": -1.9483516483516536,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.010169491525423728,
+          "relative_risk_reduction": 0.00863169166761757,
+          "meets": false
+        }
+      },
+      "down224": {
+        "base": {
+          "n": 114,
+          "mae20": 13,
+          "positive": 48,
+          "mfe20": 24,
+          "median": -1.1600767269302368,
+          "max_mfe": 220.27649769585253
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -0.03684210526316817,
+            "max_mfe": 11.578947368421044
+          },
+          "unknown": {
+            "n": 107,
+            "mae20": 10,
+            "positive": 45,
+            "mfe20": 22,
+            "median": -1.2280742459396807,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 113,
+            "mae20": 12,
+            "positive": 48,
+            "mfe20": 24,
+            "median": -1.2280742459396807,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.07692307692307693,
+          "relative_risk_reduction": 0.06875425459496254,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -0.03684210526316817,
+            "max_mfe": 11.578947368421044
+          },
+          "unknown": {
+            "n": 107,
+            "mae20": 10,
+            "positive": 45,
+            "mfe20": 22,
+            "median": -1.2280742459396807,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 113,
+            "mae20": 12,
+            "positive": 48,
+            "mfe20": 24,
+            "median": -1.2280742459396807,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.07692307692307693,
+          "relative_risk_reduction": 0.06875425459496254,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 107,
+            "mae20": 10,
+            "positive": 45,
+            "mfe20": 22,
+            "median": -1.2280742459396807,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 114,
+            "mae20": 13,
+            "positive": 48,
+            "mfe20": 24,
+            "median": -1.1600767269302368,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        }
+      },
+      "narrow": {
+        "base": {
+          "n": 16,
+          "mae20": 1,
+          "positive": 9,
+          "mfe20": 5,
+          "median": 2.782861538269888,
+          "max_mfe": 220.27649769585253
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -0.03684210526316817,
+            "max_mfe": 11.578947368421044
+          },
+          "unknown": {
+            "n": 13,
+            "mae20": 0,
+            "positive": 8,
+            "mfe20": 4,
+            "median": 4.440061162079501,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 15,
+            "mae20": 0,
+            "positive": 9,
+            "mfe20": 5,
+            "median": 4.440061162079501,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 1.0,
+          "relative_risk_reduction": 1.0,
+          "meets": true
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -0.03684210526316817,
+            "max_mfe": 11.578947368421044
+          },
+          "unknown": {
+            "n": 13,
+            "mae20": 0,
+            "positive": 8,
+            "mfe20": 4,
+            "median": 4.440061162079501,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 15,
+            "mae20": 0,
+            "positive": 9,
+            "mfe20": 5,
+            "median": 4.440061162079501,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 1.0,
+          "relative_risk_reduction": 1.0,
+          "meets": true
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 0,
+            "mae20": 0,
+            "positive": 0,
+            "mfe20": 0,
+            "median": null,
+            "max_mfe": null
+          },
+          "unknown": {
+            "n": 13,
+            "mae20": 0,
+            "positive": 8,
+            "mfe20": 4,
+            "median": 4.440061162079501,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 16,
+            "mae20": 1,
+            "positive": 9,
+            "mfe20": 5,
+            "median": 2.782861538269888,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.0,
+          "relative_risk_reduction": 0.0,
+          "meets": false
+        }
+      },
+      "nonoverlap": {
+        "base": {
+          "n": 1832,
+          "mae20": 277,
+          "positive": 762,
+          "mfe20": 410,
+          "median": -1.9529051059437805,
+          "max_mfe": 220.27649769585253
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 18,
+            "mae20": 6,
+            "positive": 4,
+            "mfe20": 2,
+            "median": -4.891378039793665,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 1412,
+            "mae20": 210,
+            "positive": 586,
+            "mfe20": 319,
+            "median": -2.130749895266026,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1814,
+            "mae20": 271,
+            "positive": 758,
+            "mfe20": 408,
+            "median": -1.9260184535693112,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.994750656167979,
+          "mfe20_retention": 0.9951219512195122,
+          "tail_capture": 0.021660649819494584,
+          "relative_risk_reduction": 0.011952762110978066,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 14,
+            "mae20": 3,
+            "positive": 4,
+            "mfe20": 2,
+            "median": -4.075239005736142,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 1412,
+            "mae20": 210,
+            "positive": 586,
+            "mfe20": 319,
+            "median": -2.130749895266026,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1818,
+            "mae20": 274,
+            "positive": 758,
+            "mfe20": 408,
+            "median": -1.9429756611507196,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.994750656167979,
+          "mfe20_retention": 0.9951219512195122,
+          "tail_capture": 0.010830324909747292,
+          "relative_risk_reduction": 0.003212956674728873,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 2,
+            "mae20": 2,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -27.979965880357852,
+            "max_mfe": 18.235730170496666
+          },
+          "unknown": {
+            "n": 1412,
+            "mae20": 210,
+            "positive": 586,
+            "mfe20": 319,
+            "median": -2.130749895266026,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1830,
+            "mae20": 275,
+            "positive": 762,
+            "mfe20": 410,
+            "median": -1.947899053170887,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.007220216606498195,
+          "relative_risk_reduction": 0.006135211378745731,
+          "meets": false
+        }
+      },
+      "market_DOWN": {
+        "base": {
+          "n": 1034,
+          "mae20": 186,
+          "positive": 434,
+          "mfe20": 244,
+          "median": -1.9766683495502144,
+          "max_mfe": 220.27649769585253
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 9,
+            "mae20": 4,
+            "positive": 3,
+            "mfe20": 2,
+            "median": -4.961016949152541,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 820,
+            "mae20": 143,
+            "positive": 341,
+            "mfe20": 200,
+            "median": -2.4520712856411992,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1025,
+            "mae20": 182,
+            "positive": 431,
+            "mfe20": 242,
+            "median": -1.970644391408116,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.9930875576036866,
+          "mfe20_retention": 0.9918032786885246,
+          "tail_capture": 0.021505376344086023,
+          "relative_risk_reduction": 0.012913716233936556,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 7,
+            "mae20": 2,
+            "positive": 3,
+            "mfe20": 2,
+            "median": -0.03684210526316817,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 820,
+            "mae20": 143,
+            "positive": 341,
+            "mfe20": 200,
+            "median": -2.4520712856411992,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1027,
+            "mae20": 184,
+            "positive": 431,
+            "mfe20": 242,
+            "median": -1.9826923076923129,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.9930875576036866,
+          "mfe20_retention": 0.9918032786885246,
+          "tail_capture": 0.010752688172043012,
+          "relative_risk_reduction": 0.004010009318298313,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -29.358561897702007,
+            "max_mfe": 18.235730170496666
+          },
+          "unknown": {
+            "n": 820,
+            "mae20": 143,
+            "positive": 341,
+            "mfe20": 200,
+            "median": -2.4520712856411992,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 1033,
+            "mae20": 185,
+            "positive": 434,
+            "mfe20": 244,
+            "median": -1.970644391408116,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.005376344086021506,
+          "relative_risk_reduction": 0.004413494467518153,
+          "meets": false
+        }
+      },
+      "market_NOT_DOWN": {
+        "base": {
+          "n": 900,
+          "mae20": 109,
+          "positive": 366,
+          "mfe20": 187,
+          "median": -1.9381293125479202,
+          "max_mfe": 153.63901018922851
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 10,
+            "mae20": 3,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -5.455606407322655,
+            "max_mfe": 10.02548853016143
+          },
+          "unknown": {
+            "n": 682,
+            "mae20": 82,
+            "positive": 279,
+            "mfe20": 139,
+            "median": -1.9381293125479202,
+            "max_mfe": 107.74410774410774
+          },
+          "retained": {
+            "n": 890,
+            "mae20": 106,
+            "positive": 365,
+            "mfe20": 187,
+            "median": -1.8620393432623392,
+            "max_mfe": 153.63901018922851
+          },
+          "positive_retention": 0.9972677595628415,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.027522935779816515,
+          "relative_risk_reduction": 0.016596227193072854,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 8,
+            "mae20": 2,
+            "positive": 1,
+            "mfe20": 0,
+            "median": -5.344736842105263,
+            "max_mfe": 19.7080291970803
+          },
+          "unknown": {
+            "n": 682,
+            "mae20": 82,
+            "positive": 279,
+            "mfe20": 139,
+            "median": -1.9381293125479202,
+            "max_mfe": 107.74410774410774
+          },
+          "retained": {
+            "n": 892,
+            "mae20": 107,
+            "positive": 365,
+            "mfe20": 187,
+            "median": -1.8877051790009867,
+            "max_mfe": 153.63901018922851
+          },
+          "positive_retention": 0.9972677595628415,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.01834862385321101,
+          "relative_risk_reduction": 0.0095445756366479,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 2,
+            "mae20": 2,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -19.226858216705406,
+            "max_mfe": 1.0228640192539107
+          },
+          "unknown": {
+            "n": 682,
+            "mae20": 82,
+            "positive": 279,
+            "mfe20": 139,
+            "median": -1.9381293125479202,
+            "max_mfe": 107.74410774410774
+          },
+          "retained": {
+            "n": 898,
+            "mae20": 107,
+            "positive": 366,
+            "mfe20": 187,
+            "median": -1.9260184535693112,
+            "max_mfe": 153.63901018922851
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.01834862385321101,
+          "relative_risk_reduction": 0.016162317892973177,
+          "meets": false
+        }
+      },
+      "year_2025": {
+        "base": {
+          "n": 1173,
+          "mae20": 72,
+          "positive": 525,
+          "mfe20": 223,
+          "median": -0.8305039787798394,
+          "max_mfe": 140.3669724770642
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 10,
+            "mae20": 2,
+            "positive": 2,
+            "mfe20": 0,
+            "median": -4.891378039793665,
+            "max_mfe": 11.578947368421044
+          },
+          "unknown": {
+            "n": 890,
+            "mae20": 56,
+            "positive": 400,
+            "mfe20": 175,
+            "median": -0.8828020340767293,
+            "max_mfe": 140.3669724770642
+          },
+          "retained": {
+            "n": 1163,
+            "mae20": 70,
+            "positive": 523,
+            "mfe20": 223,
+            "median": -0.8000000000000005,
+            "max_mfe": 140.3669724770642
+          },
+          "positive_retention": 0.9961904761904762,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.027777777777777776,
+          "relative_risk_reduction": 0.019418171395815476,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 9,
+            "mae20": 2,
+            "positive": 2,
+            "mfe20": 0,
+            "median": -4.961016949152541,
+            "max_mfe": 19.7080291970803
+          },
+          "unknown": {
+            "n": 890,
+            "mae20": 56,
+            "positive": 400,
+            "mfe20": 175,
+            "median": -0.8828020340767293,
+            "max_mfe": 140.3669724770642
+          },
+          "retained": {
+            "n": 1164,
+            "mae20": 70,
+            "positive": 523,
+            "mfe20": 223,
+            "median": -0.807400257400259,
+            "max_mfe": 140.3669724770642
+          },
+          "positive_retention": 0.9961904761904762,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.027777777777777776,
+          "relative_risk_reduction": 0.020260595647193624,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 1,
+            "mae20": 1,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -11.85234657039711,
+            "max_mfe": 1.0228640192539107
+          },
+          "unknown": {
+            "n": 890,
+            "mae20": 56,
+            "positive": 400,
+            "mfe20": 175,
+            "median": -0.8828020340767293,
+            "max_mfe": 140.3669724770642
+          },
+          "retained": {
+            "n": 1172,
+            "mae20": 71,
+            "positive": 525,
+            "mfe20": 223,
+            "median": -0.8226522467901785,
+            "max_mfe": 140.3669724770642
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.013888888888888888,
+          "relative_risk_reduction": 0.013047497155858956,
+          "meets": false
+        }
+      },
+      "year_2026": {
+        "base": {
+          "n": 761,
+          "mae20": 223,
+          "positive": 275,
+          "mfe20": 208,
+          "median": -4.3293040293040255,
+          "max_mfe": 220.27649769585253
+        },
+        "FIXED5_FULL": {
+          "excluded": {
+            "n": 9,
+            "mae20": 5,
+            "positive": 2,
+            "mfe20": 2,
+            "median": -20.480528691166988,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 612,
+            "mae20": 169,
+            "positive": 220,
+            "mfe20": 164,
+            "median": -4.369446535199961,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 752,
+            "mae20": 218,
+            "positive": 273,
+            "mfe20": 206,
+            "median": -4.1883458238296924,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.9927272727272727,
+          "mfe20_retention": 0.9903846153846154,
+          "tail_capture": 0.02242152466367713,
+          "relative_risk_reduction": 0.010721782272683833,
+          "meets": false
+        },
+        "VOL1": {
+          "excluded": {
+            "n": 6,
+            "mae20": 2,
+            "positive": 2,
+            "mfe20": 2,
+            "median": -3.3300521512385934,
+            "max_mfe": 60.361842105263165
+          },
+          "unknown": {
+            "n": 612,
+            "mae20": 169,
+            "positive": 220,
+            "mfe20": 164,
+            "median": -4.369446535199961,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 755,
+            "mae20": 221,
+            "positive": 273,
+            "mfe20": 206,
+            "median": -4.3293040293040255,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 0.9927272727272727,
+          "mfe20_retention": 0.9903846153846154,
+          "tail_capture": 0.008968609865470852,
+          "relative_risk_reduction": 0.0010928637187063162,
+          "meets": false
+        },
+        "VOL2": {
+          "excluded": {
+            "n": 2,
+            "mae20": 2,
+            "positive": 0,
+            "mfe20": 0,
+            "median": -27.979965880357852,
+            "max_mfe": 18.235730170496666
+          },
+          "unknown": {
+            "n": 612,
+            "mae20": 169,
+            "positive": 220,
+            "mfe20": 164,
+            "median": -4.369446535199961,
+            "max_mfe": 220.27649769585253
+          },
+          "retained": {
+            "n": 759,
+            "mae20": 221,
+            "positive": 275,
+            "mfe20": 208,
+            "median": -4.205723905723901,
+            "max_mfe": 220.27649769585253
+          },
+          "positive_retention": 1.0,
+          "mfe20_retention": 1.0,
+          "tail_capture": 0.008968609865470852,
+          "relative_risk_reduction": 0.006357196452731473,
+          "meets": false
+        }
+      },
+      "coverage_reasons": {
+        "short_postpeak_0_4": {
+          "n": 1350,
+          "mae20": 198,
+          "positive": 574,
+          "mfe20": 310,
+          "median": -1.7719423681074595,
+          "max_mfe": 220.27649769585253
+        },
+        "advance_lt5_ranges": {
+          "n": 149,
+          "mae20": 26,
+          "positive": 45,
+          "mfe20": 29,
+          "median": -6.334482758620685,
+          "max_mfe": 68.6217008797654
+        },
+        "measured_repeat": {
+          "n": 192,
+          "mae20": 36,
+          "positive": 65,
+          "mfe20": 38,
+          "median": -3.503234014610523,
+          "max_mfe": 136.49635036496352
+        },
+        "no_repeat_known": {
+          "n": 240,
+          "mae20": 34,
+          "positive": 115,
+          "mfe20": 54,
+          "median": -0.25157384987893855,
+          "max_mfe": 153.63901018922851
+        },
+        "post_truncated": {
+          "n": 3,
+          "mae20": 1,
+          "positive": 1,
+          "mfe20": 0,
+          "median": -2.0123287671232832,
+          "max_mfe": 12.150837988826812
+        }
+      }
+    }
+  }
+}
