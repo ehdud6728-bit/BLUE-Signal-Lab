@@ -1,0 +1,162 @@
+{
+  "baseline": {
+    "n": 229,
+    "dates": 76,
+    "mae20": 104,
+    "mfe20": 45,
+    "mae5": 19,
+    "mfe5": 20,
+    "positive20": 50,
+    "mean20": -10.746859927217388,
+    "median20": -12.447887323943663,
+    "date_equal_mean20": -5.865039401556579,
+    "mean5": -2.687058218924839
+  },
+  "audit": {
+    "^GSPC": {
+      "outside": 0,
+      "null": 0,
+      "misaligned": 0,
+      "invalid": 0,
+      "valid": 135,
+      "sha256": "c2f2c715213b5715b9da5b18991801ec4b4b8290e309471d723be2fc1c779977",
+      "source": "^GSPC"
+    },
+    "^IXIC": {
+      "outside": 0,
+      "null": 0,
+      "misaligned": 0,
+      "invalid": 0,
+      "valid": 135,
+      "sha256": "c4a12f9b5828688f808bc314d4e377eb0013769a4eaa10f0db28d3bc868b382e",
+      "source": "^IXIC"
+    },
+    "ES=F": {
+      "outside": 1,
+      "null": 852,
+      "misaligned": 0,
+      "invalid": 0,
+      "valid": 3036,
+      "sha256": "d5a61cf9f92b444f67e19909a44a87ce511659f549e5918e4e134ed538349904",
+      "source": "ES=F"
+    },
+    "NQ=F": {
+      "outside": 1,
+      "null": 854,
+      "misaligned": 0,
+      "invalid": 0,
+      "valid": 3034,
+      "sha256": "da108c3f66b8e816d4c13741f288d996f61c7dab1abbd73875ef7916774d2a80",
+      "source": "NQ=F"
+    },
+    "ESZ26.CME": {
+      "outside": 2,
+      "null": 400,
+      "misaligned": 4,
+      "invalid": 0,
+      "valid": 1593,
+      "sha256": "e5deb2d9179a5f82aeaaee331947812437882856a8487fad11f8629039208de4",
+      "source": "ESZ26.CME"
+    },
+    "NQZ26.CME": {
+      "outside": 2,
+      "null": 402,
+      "misaligned": 4,
+      "invalid": 0,
+      "valid": 1591,
+      "sha256": "5c35c6dd71e9cf4782d16f431f5e9f1955a74c608faadc211fca8b63394b74b3",
+      "source": "NQZ26.CME"
+    }
+  },
+  "groups": {
+    "A": {
+      "True": {
+        "n": 108,
+        "dates": 28,
+        "mae20": 57,
+        "mfe20": 23,
+        "mae5": 11,
+        "mfe5": 8,
+        "positive20": 24,
+        "mean20": -10.434078430856108,
+        "median20": -14.110631229235882,
+        "date_equal_mean20": -0.6580011179342455,
+        "mean5": -3.5585846204585794
+      },
+      "False": {
+        "n": 98,
+        "dates": 33,
+        "mae20": 40,
+        "mfe20": 18,
+        "mae5": 6,
+        "mfe5": 11,
+        "positive20": 18,
+        "mean20": -12.348564136916842,
+        "median20": -12.539484202512375,
+        "date_equal_mean20": -11.037495515476932,
+        "mean5": -1.569288794203828
+      },
+      "None": {
+        "n": 23,
+        "dates": 15,
+        "mae20": 7,
+        "mfe20": 4,
+        "mae5": 2,
+        "mfe5": 1,
+        "positive20": 8,
+        "mean20": -5.3909203209770205,
+        "median20": -8.074798927613946,
+        "date_equal_mean20": -4.205440747026823,
+        "mean5": -3.357343099664628
+      }
+    },
+    "B": {
+      "True": {
+        "n": 96,
+        "dates": 29,
+        "mae20": 43,
+        "mfe20": 19,
+        "mae5": 7,
+        "mfe5": 6,
+        "positive20": 27,
+        "mean20": -7.843983677607873,
+        "median20": -11.74153957879448,
+        "date_equal_mean20": 0.19802901142323492,
+        "mean5": -2.8947296618450857
+      },
+      "False": {
+        "n": 97,
+        "dates": 29,
+        "mae20": 47,
+        "mfe20": 21,
+        "mae5": 10,
+        "mfe5": 12,
+        "positive20": 14,
+        "mean20": -14.617532394749094,
+        "median20": -14.300000000000002,
+        "date_equal_mean20": -11.970527388373894,
+        "mean5": -2.5611893336212814
+      },
+      "None": {
+        "n": 36,
+        "dates": 18,
+        "mae20": 14,
+        "mfe20": 5,
+        "mae5": 2,
+        "mfe5": 2,
+        "positive20": 9,
+        "mean20": -8.058551333104546,
+        "median20": -9.660019526482795,
+        "date_equal_mean20": -5.796696754818383,
+        "mean5": -2.472414423205434
+      }
+    }
+  },
+  "fixed_comparison": {
+    "observations": 36,
+    "matches": 36,
+    "mismatches": 0
+  },
+  "roll_excluded_events": 22,
+  "roll_excluded_dates": 14
+}
