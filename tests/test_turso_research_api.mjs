@@ -609,15 +609,28 @@ test('private historical AI case route uses immutable published sample, rejects 
  t.after(()=>RECENT_RECOMMENDATIONS.splice(0,RECENT_RECOMMENDATIONS.length,...saved));
  const sel={asof:RECENT_ASOF,group:rec.group,pattern:rec.pattern,horizon:3},q=caseParams(sel);
  const sqlite=new DatabaseSync(':memory:');t.after(()=>sqlite.close());
- const db={execute:async({sql,args})=>({rows:/^SELECT/.test(sql)?sqlite.prepare(sql).all(...args):(sqlite.prepare(sql).run(...args),[])}),close(){}};
+ const db={execute:async({sql,args})=>({rows:/^(SELECT|WITH)/.test(sql)?sqlite.prepare(sql).all(...args):(sqlite.prepare(sql).run(...args),[])}),close(){}};
  assert.equal((await privateAiCases(env,q,()=>db)).status,'NOT_CAPTURED');
- const ds=[6,5,4,3].map(n=>new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')-n*86400000).toISOString().slice(0,10));
- const rows=[{code:'000001',day:ds[0],name:'A',market:'KOSPI',close:100,end_day:ds[2],end_close:110,path:null},{code:'000002',day:ds[1],name:null,market:'KOSDAQ',close:100,end_day:ds[3],end_close:90,path:null}];
+ const ds=[10,9,8,7,6,5,4,3].map(n=>new Date(Date.parse(RECENT_ASOF+'T00:00:00Z')-n*86400000).toISOString().slice(0,10));
+ const bars=ds.map((day,i)=>({day,open:[100,102,105,110,112,115,117,119][i],high:[101,103,106,111,113,116,118,120][i],low:[99,101,104,109,111,114,116,118][i],close:[100,102,105,110,112,115,117,119][i]}));
+ const rows=[{code:'000001',day:ds[0],name:'A',market:'KOSPI',close:100,end_day:ds[3],end_close:110,path:bars.slice(0,4)},{code:'000002',day:ds[1],name:null,market:'KOSDAQ',close:100,end_day:ds[4],end_close:90,path:null}];
  const b={schema:'BLUE_PRIVATE_SHORT_CASES_V1',asof:RECENT_ASOF,window_start:ds[0],source_sha256:'a'.repeat(64),snapshot_sha256:'b'.repeat(64),groups:[{group:rec.group,pattern:rec.pattern,horizon:3,published:rec,rows}]};
  await persist(db,JSON.stringify(b),'apply');
  const d=await privateAiCases(env,q,()=>db);assert.equal(d.total,2);assert.deepEqual(d.selection,sel);
  assert.deepEqual(d.rows,[{...rows[0],display_name:'A',name_source:'SIGNAL_EOD',name_asof_day:rows[0].day},{...rows[1],display_name:null,name_source:'UNKNOWN',name_asof_day:null}]);
  const before=sqlite.prepare('SELECT * FROM blue_private_ai_short_cases_v1').get();
+ q.set('include_followup','1');
+ assert.deepEqual(await privateAiCases(env,q,()=>db),d); // no audit table: archived response still valid
+ sqlite.exec('CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT PRIMARY KEY,row_count INTEGER); CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,market TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,PRIMARY KEY(trade_day,code));');
+ const ia=sqlite.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES(?,?)'),ib=sqlite.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?)');
+ for(const b of bars){ia.run(b.day,2000);ib.run(b.day,'000001','KOSPI',b.open,b.high,b.low,b.close);}
+ const extended=await privateAiCases(env,q,()=>db);
+ assert.deepEqual(extended.rows[0].followup,{basis:'AUDITED_POST_STUDY_V1',study_end_day:ds[3],study_end_close:110,bars:bars.slice(4)});
+ assert.deepEqual(extended.rows[0].path,d.rows[0].path);assert.equal(extended.rows[1].followup,undefined);assert.equal(extended.snapshot,d.snapshot);
+ assert.deepEqual(sqlite.prepare('SELECT * FROM blue_private_ai_short_cases_v1').get(),before);
+ q.delete('include_followup');
+ assert.deepEqual(await privateAiCases(env,q,()=>db),d);
+
  sqlite.exec("CREATE TABLE blue_symbol_directory_v1(code TEXT,market TEXT,name TEXT,asof_day TEXT)");
  const add=sqlite.prepare('INSERT INTO blue_symbol_directory_v1 VALUES(?,?,?,?)');
  add.run('000001','KOSPI','Do not replace A',RECENT_ASOF);

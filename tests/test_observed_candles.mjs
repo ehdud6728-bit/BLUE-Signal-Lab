@@ -238,3 +238,64 @@ test('historical shared mini chart preserves full 20-session outcome without liv
  const future={...ctx,days:[...ctx.days,all[start+1].day],bars:[...ctx.bars,mini(all[start+1])]};
  assert.equal(historicalMiniData(row,h,future).chart_context_v1,null);
 });
+
+import {DatabaseSync} from 'node:sqlite';
+import {readHistoricalFollowup} from '../worker/src/private-ai-followup.ts';
+import {historicalDisplayBars} from '../web/src/historical-mini-chart.ts';
+const followBars=Array.from({length:24},(_,i)=>({day:new Date(Date.UTC(2026,10,1+i)).toISOString().slice(0,10),open:100+i,high:105+i,low:98+i,close:102+i}));
+const followCase=(h=5,code='000001',start=0)=>{const path=followBars.slice(start,start+h+1);return {code,market:'KOSPI',day:path[0].day,close:path[0].close,end_day:path.at(-1).day,end_close:path.at(-1).close,path}};
+function followDb(t){
+ const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
+ sql.exec('CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT PRIMARY KEY,row_count INTEGER); CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,market TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,PRIMARY KEY(trade_day,code));');
+ const insert=sql.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?)'),audit=sql.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES(?,?)');
+ for(const b of followBars){audit.run(b.day,2000);for(let i=1;i<=20;i++)insert.run(b.day,String(i).padStart(6,'0'),'KOSPI',b.open,b.high,b.low,b.close);}
+ let calls=0,returns=0;const db={execute:async({sql:s,args})=>{calls++;const rows=sql.prepare(s).all(...args);returns=rows.length;return {rows}}};
+ return {sql,db,calls:()=>calls,returns:()=>returns};
+}
+test('5-session case: one audited page read, D+15 cap, immutable study and actual historical rendering',async t=>{
+ const x=followDb(t),rows=Array.from({length:20},(_,i)=>followCase(5,String(i+1).padStart(6,'0'))),first=rows[0],original=JSON.stringify(rows);
+ const f=await readHistoricalFollowup(x.db,rows,5,followBars.at(-1).day);
+ assert.equal(x.calls(),1);assert.equal(x.returns(),320);assert.equal(f.size,20);assert.equal(JSON.stringify(rows),original);
+ const extension=f.get(first.code+':'+first.day);
+ assert.deepEqual(extension.bars,followBars.slice(6,16));
+ const row={...first,followup:extension};
+ const bars=historicalDisplayBars(row,5),data=historicalMiniData(row,5);
+ assert.deepEqual(bars,followBars.slice(0,16));assert.equal(row.end_close,followBars[5].close);assert.equal(row.path.length,6);
+ const plot=observedCandleWindow(row.day,row.close,bars.at(-1).day,undefined,data.mini_path,{...data,latest_day:followBars[23].day,latest_price:999,latest_source:'KRX_VERIFIED_EOD_CLOSE'},undefined,[],null,true);
+ assert.equal(plot.after,15);assert.equal(plot.candles.length,16);assert.equal(plot.lastDay,followBars[15].day);assert.equal(plot.marker,null);
+ assert.ok(plot.candles.every(b=>b.x<plot.viewWidth));
+});
+test('partial followup ends at last available audited slot and never reads after cutoff',async t=>{
+ const x=followDb(t),r=followCase(),key=r.code+':'+r.day;
+ const a=await readHistoricalFollowup(x.db,[r],5,followBars[9].day);
+ assert.deepEqual(a.get(key).bars,followBars.slice(6,10));
+ x.sql.prepare('DELETE FROM blue_eod_daily_v1 WHERE code=? AND trade_day=?').run(r.code,followBars[8].day);
+ const b=await readHistoricalFollowup(x.db,[r],5,followBars[23].day);
+ assert.deepEqual(b.get(key).bars,followBars.slice(6,8)); // do not jump over missing symbol candle
+ x.sql.prepare('UPDATE blue_eod_ingest_audit_v1 SET row_count=100 WHERE trade_day=?').run(followBars[7].day);
+ assert.deepEqual((await readHistoricalFollowup(x.db,[r],5,followBars[23].day)).get(key).bars,followBars.slice(6,7)); // known insufficient audit cannot be skipped
+});
+test('reject altered study OHLC, shifted audit slots, invalid market, jump and unavailable path',async t=>{
+ const x=followDb(t),r=followCase(),key=r.code+':'+r.day;
+ x.sql.prepare('UPDATE blue_eod_daily_v1 SET high=high+1 WHERE code=? AND trade_day=?').run(r.code,followBars[2].day);
+ assert.equal((await readHistoricalFollowup(x.db,[r],5,followBars[23].day)).size,0);
+ x.sql.prepare('UPDATE blue_eod_daily_v1 SET high=high-1 WHERE code=? AND trade_day=?').run(r.code,followBars[2].day);
+ x.sql.prepare('UPDATE blue_eod_ingest_audit_v1 SET row_count=100 WHERE trade_day=?').run(followBars[2].day);
+ assert.equal((await readHistoricalFollowup(x.db,[r],5,followBars[23].day)).size,0);
+ x.sql.prepare('UPDATE blue_eod_ingest_audit_v1 SET row_count=2000 WHERE trade_day=?').run(followBars[2].day);
+ x.sql.prepare("UPDATE blue_eod_daily_v1 SET market='KOSDAQ' WHERE code=? AND trade_day=?").run(r.code,followBars[8].day);
+ assert.deepEqual((await readHistoricalFollowup(x.db,[r],5,followBars[23].day)).get(key).bars,followBars.slice(6,8));
+ x.sql.prepare("UPDATE blue_eod_daily_v1 SET market='KOSPI',open=500,high=510 WHERE code=? AND trade_day=?").run(r.code,followBars[8].day);
+ assert.deepEqual((await readHistoricalFollowup(x.db,[r],5,followBars[23].day)).get(key).bars,followBars.slice(6,8));
+ const before=x.calls();
+ assert.equal((await readHistoricalFollowup(x.db,[{...r,path:null}],5)).size,0);
+ assert.equal((await readHistoricalFollowup(x.db,[followCase(20)],20)).size,0);
+ assert.equal(x.calls(),before);
+});
+test('frontend discards malformed, excessive or conflicting followup while preserving original historical chart',()=>{
+ const row=followCase(),valid={basis:'AUDITED_POST_STUDY_V1',study_end_day:row.end_day,study_end_close:row.end_close,bars:followBars.slice(6,16)};
+ for(const f of [null,{...valid,study_end_close:99},{...valid,bars:followBars.slice(6,17)},{...valid,bars:[row.path.at(-1),...valid.bars.slice(1)]},{...valid,bars:[{...valid.bars[0],open:900},...valid.bars.slice(1)]},{...valid,bars:[null]}]){
+  assert.deepEqual(historicalDisplayBars({...row,followup:f},5),row.path);
+ }
+ assert.deepEqual(historicalDisplayBars({...followCase(20),followup:valid},20),followCase(20).path);
+});
