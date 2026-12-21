@@ -2,6 +2,7 @@ import {createClient} from '@libsql/client/web';
 import {selectedCase,publishedCase} from '../../web/src/ai-case-selection.ts';
 import {verifyCaseGroup,hashOK} from './private-ai-case-contract.mjs';
 import {privateCaseDisplayNames} from './private-case-display-names.ts';
+import {readHistoricalFollowup} from './private-ai-followup.ts';
 type Env={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type DB=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
 type Factory=(opts:{url:string;authToken:string;intMode:'string'})=>DB;
@@ -30,6 +31,12 @@ export async function privateAiCases(env:Env,q:URLSearchParams,factory:Factory=c
   const page=Number(p),size=20,total=g.rows.length;
   if(page>Math.ceil(total/size))throw new InvalidAiCaseQuery();
   const rows=await privateCaseDisplayNames(db,g.rows.slice((page-1)*size,page*size));
-  return {status:'READY',selection:sel,snapshot:hash,source_sha256:String(r.source_sha256),snapshot_sha256:String(r.snapshot_sha256),window_start:b.window_start,total,page,page_size:size,rows};
+  // Opt-in, best effort, same request. Never alter a published case or suppress it on an optional read failure.
+  let followup=new Map();
+  if(q.get('include_followup')==='1'&&q.getAll('include_followup').length===1){
+   try{followup=await readHistoricalFollowup(db,rows,sel.horizon);}catch{/* Original archived results remain available. */}
+  }
+  const displayed=rows.map(row=>{const f=followup.get(row.code+':'+row.day);return f?{...row,followup:f}:row;});
+  return {status:'READY',selection:sel,snapshot:hash,source_sha256:String(r.source_sha256),snapshot_sha256:String(r.snapshot_sha256),window_start:b.window_start,total,page,page_size:size,rows:displayed};
  }finally{db.close();}
 }

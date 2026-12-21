@@ -3,11 +3,11 @@ import {caseParams,matchesSelectedCase,type AiCaseSelection} from './ai-case-sel
 import {patternLabel} from './research-pattern-label';
 import StockChart from './StockChart';
 import ObservedPriceMiniChart from './ObservedPriceMiniChart';
-import {historicalMiniData} from './historical-mini-chart';
+import {historicalMiniData,historicalDisplayBars,HISTORICAL_FOLLOWUP_MAX,type HistoricalFollowup} from './historical-mini-chart';
 import './r1593-price-compare.css';
 import './research-center.css';
 type Bar={day:string;open:number;high:number;low:number;close:number};
-type Row={code:string;day:string;name:string|null;display_name?:string|null;name_source?:string;name_asof_day?:string|null;market?:string;close:number;end_day?:string;end_close?:number;path?:Bar[]|null};
+type Row={code:string;day:string;name:string|null;display_name?:string|null;name_source?:string;name_asof_day?:string|null;market?:string;close:number;end_day?:string;end_close?:number;path?:Bar[]|null;followup?:HistoricalFollowup};
 type Result={rows:Row[];total:number;unknown:number|null;asof:string;snapshot?:string};
 const fmt=(v:number)=>v.toLocaleString('ko-KR')+'원';
 const pct=(v:number)=>(v>0?'+':'')+v.toFixed(2)+'%';
@@ -31,13 +31,18 @@ function OutcomePath({row,horizon,api}:{row:Row;horizon:number;api:string}){
    .finally(()=>{window.clearTimeout(timer);if(active)setLoading(false);});
   return()=>{active=false;ctrl.abort();window.clearTimeout(timer);};
  },[request,api,row,horizon]);
- const data=historicalMiniData(row,horizon,context),bars=row.path;
+ const data=historicalMiniData(row,horizon,context),bars=historicalDisplayBars(row,horizon);
  if(!data||!bars?.length||!row.end_day)return <small>기간 중 연속 가격 경로 미확인 · 종료 종가만 확인</small>;
+ const extended=bars.length>horizon+1,last=bars.at(-1)!,after=bars.slice(1);
+ const peak=after.reduce((best,b)=>b.high>best.high?b:best);
  return <>
- <ObservedPriceMiniChart historical data={data} baseline={row.close} today={row.end_day} day={row.day}/>
+ <ObservedPriceMiniChart historical historicalHorizon={horizon} data={data} baseline={row.close} today={last.day} day={row.day}/>
+ <small>연구 D+{horizon} 종가 {pct(100*(row.end_close!/row.close-1))} · {extended?'추후 D+'+(bars.length-1)+'까지 확인':horizon<HISTORICAL_FOLLOWUP_MAX?'추후 일봉 미확보':'연구 구간 전체 표시'} (저장봉 기준)</small>
+ {extended&&<div className="rc-filter" aria-label="후속 종가 수익률">{[5,10,15].filter(n=>n>horizon&&n<bars.length).map(n=><small key={n}>D+{n} <b className={bars[n].close>row.close?'rc-up':bars[n].close<row.close?'rc-down':''}>{pct(100*(bars[n].close/row.close-1))}</b></small>)}{![5,10,15].includes(bars.length-1)&&<small>D+{bars.length-1} <b className={last.close>row.close?'rc-up':last.close<row.close?'rc-down':''}>{pct(100*(last.close/row.close-1))}</b></small>}</div>}
+ <small>표시 구간 최고 고가 수익률 {pct(100*(peak.high/row.close-1))} · {peak.day} (D+{bars.indexOf(peak)}) · 장중 고가 기준</small>
  {!loaded&&<button type="button" disabled={loading} onClick={()=>setRequest(v=>v+1)}>{loading?'발견 전 일봉 조회 중…':'발견 전 일봉·비교선 확장'}</button>}
  {error&&<small role="status">{error} · 저장된 연구 기간 차트는 유지됩니다.</small>}
- <small>다음 시가 {fmt(bars[1].open)} · 이후 최고 {fmt(Math.max(...bars.slice(1).map(b=>b.high)))} · 최저 {fmt(Math.min(...bars.slice(1).map(b=>b.low)))}</small>
+ <small>다음 시가 {fmt(bars[1].open)} · 표시 구간 최고 {fmt(Math.max(...bars.slice(1).map(b=>b.high)))} · 최저 {fmt(Math.min(...bars.slice(1).map(b=>b.low)))}</small>
  <details><summary>일별 OHLC 확인</summary>{bars.map(b=><small key={b.day}>{b.day} · 시 {fmt(b.open)} / 고 {fmt(b.high)} / 저 {fmt(b.low)} / 종 {fmt(b.close)}</small>)}</details></>;
 }
 export default function AiPatternSymbols({selection,expected,api,latestDay,onSearchToday}:{selection:AiCaseSelection;expected:number;api:string;latestDay:string|null;onSearchToday?:(s:AiCaseSelection)=>void}){
@@ -52,6 +57,7 @@ export default function AiPatternSymbols({selection,expected,api,latestDay,onSea
   const ctrl=new AbortController(),timeout=window.setTimeout(()=>ctrl.abort(),30000);
   let active=true;setResult(null);setChart(null);setLoading(true);setError('');
   const q=caseParams(selection);q.set('page',String(page));
+  if(mode==='history')q.set('include_followup','1');
   if(mode==='current'){q.set('date',queryDay);q.set('mode','single');q.set('ai_only','1');q.set('limit','20');q.set('sort','recent');}
   const route=mode==='history'?'/api/research/private-ai-cases':'/api/research/search';
   const same=(s:any)=>s?.asof===selection.asof&&s?.group===selection.group&&s?.pattern===selection.pattern&&s?.horizon===selection.horizon;
@@ -77,7 +83,7 @@ export default function AiPatternSymbols({selection,expected,api,latestDay,onSea
  return <div className="rc-section">
  <div className="rc-filter"><button className="rc-action" type="button" aria-pressed={mode==='history'} onClick={()=>show('history')}>과거 종목보기 ({expected}건)</button><button className="rc-action" type="button" aria-pressed={mode==='current'} onClick={()=>show('current')}>확정일 일치 종목보기</button>{onSearchToday&&<button type="button" className="rc-action" onClick={()=>onSearchToday(selection)}>당일 검색에 적용</button>}{mode&&<button type="button" onClick={()=>{setMode(null);setResult(null);setChart(null);}}>닫기</button>}</div>
  {mode&&<div className="rc-note"><strong>{patternLabel(selection.pattern)} · {selection.horizon}일</strong>
- {mode==='history'?<small>{selection.asof} 기준 실제 연구 표본 · 발견일 종가 → 종료 종가 · 체결 수익 아님</small>:<><small>확정 기술검색 신호 중 동일 조건 일치 · 기존 과거 표본과 별개</small><label>확정 검색일 <input type="date" value={day} max={latestDay||undefined} onChange={e=>setDay(e.target.value)}/></label><button type="button" disabled={!day||loading} onClick={()=>{setPage(1);setResult(null);setQueryDay(day);setRev(v=>v+1);}}>조회</button>{!queryDay&&<small>확정 검색 날짜를 선택하세요.</small>}</>}
+ {mode==='history'?<small>{selection.asof} 기준 실제 연구 표본 · 발견일 종가 → 연구 종료 종가 · 체결 수익 아님 · 미니차트 후속 최대 D+15</small>:<><small>확정 기술검색 신호 중 동일 조건 일치 · 기존 과거 표본과 별개</small><label>확정 검색일 <input type="date" value={day} max={latestDay||undefined} onChange={e=>setDay(e.target.value)}/></label><button type="button" disabled={!day||loading} onClick={()=>{setPage(1);setResult(null);setQueryDay(day);setRev(v=>v+1);}}>조회</button>{!queryDay&&<small>확정 검색 날짜를 선택하세요.</small>}</>}
  {loading&&<small>조회 중…</small>}{error&&<p role="status">{error}</p>}
  {result&&<><small>{result.asof} · 확인 {result.total}건{result.unknown?' · 세부조건 미확인 '+result.unknown+'건':''}</small>{!result.total&&<p>확인된 일치 종목이 없습니다. 미확인 자료는 제외됩니다.</p>}
  {result.rows.map(row=><article key={row.day+'/'+row.code} className="rc-profit-row"><div className="rc-heading"><strong>{(row.name_source==='UNKNOWN'?null:row.display_name||row.name)||'종목명 미확인'} ({row.code})</strong>{row.end_close&&<b className={row.end_close>row.close?'rc-up':row.end_close<row.close?'rc-down':''}>{pct(100*(row.end_close/row.close-1))}</b>}</div><small>발견일 {row.day} · 발견가 {fmt(row.close)}{row.end_close?' · 종료 '+row.end_day+' '+fmt(row.end_close):''}</small>{row.name_source==='SYMBOL_DIRECTORY'&&<small>종목 사전 명칭 · {row.name_asof_day} 기준 · 발견일 명칭 미확인</small>}
