@@ -1,10 +1,10 @@
 name: BLUE Post Peak Wick Observer CI (NO DEPLOY)
 on:
   push:
-    branches: ['research/post-peak-wick-observer-20261220']
-    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','worker/scripts/post-peak-wick-live-readonly.mjs','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
+    branches: ['research/post-peak-wick-observer-20261220','research/support-depth-observer-20261221']
+    paths: ['web/src/main.tsx','web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','worker/scripts/post-peak-wick-live-readonly.mjs','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
   pull_request:
-    paths: ['web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
+    paths: ['web/src/main.tsx','web/src/post-peak-wick.ts','web/src/PostPeakWickObservation.tsx','worker/src/turso-post-peak-wick.ts','worker/src/g80-wick-suffix.ts','tests/test_post_peak_wick_observation.mjs','.github/workflows/blue_post_peak_wick_observer_ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
         working-directory: worker
         run: npx wrangler deploy --dry-run --outdir /tmp/blue-wick-worker
   stored-readonly:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/research/post-peak-wick-observer-20261220' && github.actor == github.repository_owner && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/research/post-peak-wick-observer-20261220' || github.ref == 'refs/heads/research/support-depth-observer-20261221') && github.actor == github.repository_owner && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
     needs: tests
     runs-on: ubuntu-latest
     steps:
@@ -36,3 +36,4 @@ jobs:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
         run: node --experimental-strip-types worker/scripts/post-peak-wick-live-readonly.mjs
+

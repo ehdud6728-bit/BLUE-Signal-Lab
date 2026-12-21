@@ -31,6 +31,7 @@ import CombinedPatternResearch from './CombinedPatternResearch';
 import AdaptiveRadar from './AdaptiveRadar';
 import MarketRotation from './MarketRotation';
 import StockChart from './StockChart';
+import PostPeakWickObservation from './PostPeakWickObservation';
 import LiveMarket from './LiveMarket';
 import SmartBasket, {type BasketQuickAddRequest} from './SmartBasket';
 import PriceCompareMini from './PriceCompareMini';
@@ -1265,6 +1266,8 @@ function App(){
   const unionTags=(r:Signal)=>r.unionSources?.map(k=><span className="tag g141-source-tag" key={'source:'+k}>{SEARCH_LABELS[k]}</span>);
   const w03Card=(r:Signal)=>{const x=r.extras?.g147_w03_observation;if(!r.unionSources?.includes('w03')||!w03MetricsValid(x,r.day))return null;return <small className="g141-union-values">W03 {x.lanes.map(v=>v==='new'?'신규선':'기존선').join('·')} 첫 지지 · 이격 {x.gap.toFixed(2)}% · 대금 {x.relativeAmount.toFixed(2)}배 · 61봉 저점 대비 {x.rise61.toFixed(2)}% · {x.shape==='STRICT'?'G106 엄격 형태 충족':x.shape==='OLD_ONLY'?'신규선 형태 별도 미판정':'G106 엄격 형태 미충족'}</small>};
   const unionValues=(r:Signal)=>r.unionSources&&<><small className="g141-union-values">{r.unionEma===undefined?'':' · EMA112 '+money(r.unionEma)}{r.unionGap===undefined?'':' ('+r.unionGap.toFixed(2)+'%)'}{r.unionBlue===undefined?'':' · 파란점선 '+money(r.unionBlue)}</small>{w03Card(r)}</>;
+  const supportCard=(r:Signal)=>storageMode==='turso'&&patternBackend==='turso'&&!r.provisional&&typeof r.close_price==='number'&&Number.isSafeInteger(r.close_price)&&r.close_price>0
+    ?<PostPeakWickObservation compact key={'support:'+r.code+':'+r.day+':'+r.close_price} api={API} code={r.code} day={r.day} close={r.close_price}/>:null;
   const renderStockResults=(cardRows:Signal[],union=false)=><>
           <div className="desktop-results blue-desktop-results" aria-label="PC 종목 검색 결과">
             {cardRows.length?cardRows.map((r,i)=><article key={`${r.code}-${r.day}-${i}`} className={'clickable'+stockHighlight(r)}>
@@ -1303,6 +1306,7 @@ function App(){
               </div>
               
               {techBadges(r).length>0&&<div className="r1591-mobile-tech blue-pc-tech-tags">{techBadges(r).map(t=><span className="r1591-search-tech" key={t}>{t}</span>)}</div>}
+              {supportCard(r)}
               <div className="blue-pc-stock-actions">
                 <button type="button" onClick={()=>openDetail(r)}>종목 상세 분석 <ChevronRight size={15}/></button>
                 <details className="blue-pc-stock-research"><summary>기술·연구 상세 보기</summary>
@@ -1357,6 +1361,7 @@ function App(){
                 </div>
               </details>
             </div>
+              {supportCard(r)}
               {/* Quote refresh is now visible directly beside the saved quote above. */}
               </div>):union?null:<div className="mobile-empty"><Search size={30}/><strong>{appliedNameQuery?'전체 검색 결과에서 일치하는 종목이 없습니다.':total===0?'해당 조건의 종목이 없습니다.':'검색 조건을 선택해 주세요.'}</strong><p>{onlyPattern?'토마토 조건은 10거래일 패턴·최소 표본 수에 더해 선택한 골든크로스와 거래대금 조건도 모두 충족해야 합니다. GC 전체 종목 및 거래대금 전체로 비교해 보세요.':gcFields.length?'선택한 골든크로스 조건을 만족하는 종목이 없습니다.':'과거 거래일을 선택한 다음 검색 버튼을 누르세요.'}</p><button onClick={()=>nav('search')}>검색 조건 열기</button></div>}
           </div>
@@ -1774,3 +1779,4 @@ function App(){
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
+
