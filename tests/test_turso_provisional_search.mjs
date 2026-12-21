@@ -381,12 +381,15 @@ test('AI pattern filter uses a full-width mobile control inside the existing bri
  const css=readFileSync(new URL('../web/src/ai-search-summary.css',import.meta.url),'utf8');
  const panel=web.slice(web.indexOf('className="ai-search-panel"'),web.indexOf('{searchReadStatus&&<small'));
  assert.match(panel,/className="ai-brief-compact"/);
- assert.match(panel,/className="ai-pattern-filter-control"><select id="ai-pattern-filter-select"/);
- assert.match(panel,/htmlFor="ai-pattern-filter-select"/);
+ const picker=readFileSync(new URL('../web/src/AiPatternPicker.tsx',import.meta.url),'utf8');
+ const pickerCss=readFileSync(new URL('../web/src/ai-pattern-picker.css',import.meta.url),'utf8');
+ assert.match(panel,/<AiPatternPicker groups=\{aiPickerGroups\}/);
+ assert.match(picker,/htmlFor="ai-pattern-filter-select"/);
+ assert.match(picker,/<dialog ref=\{dialog\}/);
  assert.match(panel,/className="ai-pattern-filter-selected"/);
- assert.match(panel,/caseKey|aiCaseKey/);
+ assert.match(panel,/selectedKey=\{aiPickerKey\}/);
  assert.doesNotMatch(panel,/className="rc-filter"/);
- assert.match(css,/\.ai-search-panel \.ai-pattern-filter-control select\s*\{[^}]*width:100%[^}]*min-height:44px[^}]*border-radius:9px/);
+ assert.match(pickerCss,/\.ai-pattern-filter \.ai-picker-trigger\s*\{[^}]*width:100%[^}]*min-height:48px[^}]*border-radius:11px/);
  assert.match(css,/\.ai-search-panel \.ai-pattern-filter-selected,[\s\S]*?white-space:normal;overflow-wrap:anywhere/);
 });
 
@@ -399,8 +402,10 @@ test('mobile AI picker lists only server-verified positive counts and preserves 
  assert.ok(web.includes('AI 조건 다시 조회'));
  assert.ok(web.includes('aiFacetAbort.current?.abort()'));
  assert.ok(web.includes("provisionalUrl.searchParams.set('ai_facets','1')"));
- assert.ok(web.includes('disabled={busy||!aiFacets}'));
- assert.ok(web.includes('[{x.count}종목]'));
+ const picker=readFileSync(new URL('../web/src/AiPatternPicker.tsx',import.meta.url),'utf8');
+ assert.ok(web.includes('ready={!!aiFacets} disabled={busy}'));
+ assert.ok(picker.includes('disabled={disabled||!ready}'));
+ assert.ok(picker.includes('{option.count.toLocaleString()}종목'));
  assert.ok(web.includes('setAiFacets(null)'));
  assert.ok(web.includes('AI_FACET_COUNT_CHANGED'));
  assert.ok(!web.includes('const aiCaseOptions=RECENT_RECOMMENDATIONS.filter'));
