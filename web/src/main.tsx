@@ -1266,7 +1266,7 @@ function App(){
   const unionTags=(r:Signal)=>r.unionSources?.map(k=><span className="tag g141-source-tag" key={'source:'+k}>{SEARCH_LABELS[k]}</span>);
   const w03Card=(r:Signal)=>{const x=r.extras?.g147_w03_observation;if(!r.unionSources?.includes('w03')||!w03MetricsValid(x,r.day))return null;return <small className="g141-union-values">W03 {x.lanes.map(v=>v==='new'?'신규선':'기존선').join('·')} 첫 지지 · 이격 {x.gap.toFixed(2)}% · 대금 {x.relativeAmount.toFixed(2)}배 · 61봉 저점 대비 {x.rise61.toFixed(2)}% · {x.shape==='STRICT'?'G106 엄격 형태 충족':x.shape==='OLD_ONLY'?'신규선 형태 별도 미판정':'G106 엄격 형태 미충족'}</small>};
   const unionValues=(r:Signal)=>r.unionSources&&<><small className="g141-union-values">{r.unionEma===undefined?'':' · EMA112 '+money(r.unionEma)}{r.unionGap===undefined?'':' ('+r.unionGap.toFixed(2)+'%)'}{r.unionBlue===undefined?'':' · 파란점선 '+money(r.unionBlue)}</small>{w03Card(r)}</>;
-  const supportCard=(r:Signal)=>storageMode==='turso'&&patternBackend==='turso'&&!r.provisional&&Number.isSafeInteger(r.close_price)&&r.close_price>0
+  const supportCard=(r:Signal)=>storageMode==='turso'&&patternBackend==='turso'&&!r.provisional&&typeof r.close_price==='number'&&Number.isSafeInteger(r.close_price)&&r.close_price>0
     ?<PostPeakWickObservation compact key={'support:'+r.code+':'+r.day+':'+r.close_price} api={API} code={r.code} day={r.day} close={r.close_price}/>:null;
   const renderStockResults=(cardRows:Signal[],union=false)=><>
           <div className="desktop-results blue-desktop-results" aria-label="PC 종목 검색 결과">

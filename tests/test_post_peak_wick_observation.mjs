@@ -116,7 +116,7 @@ test('result-card observer is explicit read-only opt-in with no provisional bran
  const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
  const ui=readFileSync(new URL('../web/src/PostPeakWickObservation.tsx',import.meta.url),'utf8');
  assert.equal((main.match(/\{supportCard\(r\)\}/g)||[]).length,2);
- assert.ok(main.includes("patternBackend==='turso'&&!r.provisional&&Number.isSafeInteger(r.close_price)"));
+ assert.ok(main.includes("patternBackend==='turso'&&!r.provisional&&typeof r.close_price==='number'&&Number.isSafeInteger(r.close_price)"));
  assert.ok(ui.includes('if(!request)return;'));assert.ok(ui.includes("credentials:'include',cache:'no-store'"));
  assert.ok(ui.includes("support.last_below?'종가 하회 유지':'종가 회복'"));assert.ok(ui.includes('조건 제외·손절 아님'));
 });
