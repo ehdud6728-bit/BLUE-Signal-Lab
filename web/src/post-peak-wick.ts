@@ -1,12 +1,25 @@
 /** Observation only. Frozen post-peak repeated-wick context; never a search predicate. */
 import {w03Lines,type W03Bar} from './w03-research.ts';
 type Bar=W03Bar;
-export type WickContext={n:number;advance_n:number;repeat:boolean|null;count:number|null;up:number|null;down:number|null;amount_ratio:number|null;wick_amount_ratio:number|null;body_ratio:number|null;range_ratio:number|null;support_fail:boolean|null};
+export type SupportStructure={breakout_close:number;breakout_low:number;peak_close:number;min_close:number;last_close:number;depth_pct:number;intraday_depth_pct:number;below_count:number;longest_below:number;last_below:boolean;breakout_low_broken:boolean;recovered:boolean;intraday_only:boolean;giveback_pct:number};
+/** Same frozen pre-D0 prices and window; fact measurements, not a risk grade. */
+export function supportStructure(advance:Bar[],post:Bar[],complete:boolean):SupportStructure|null{
+ if(!complete||!advance.length||post.length<5||post.length>20||![...advance,...post].every(valid))return null;
+ const cross=advance[0].c,low=advance[0].l,peak=advance.at(-1)!.c;
+ if(cross<=0||peak<=cross)return null;
+ const min=Math.min(...post.map(b=>b.c)),minLow=Math.min(...post.map(b=>b.l)),last=post.at(-1)!.c;
+ let count=0,run=0,longest=0;for(const b of post){if(b.c<cross){count++;run++;longest=Math.max(longest,run)}else run=0}
+ return {breakout_close:cross,breakout_low:low,peak_close:peak,min_close:min,last_close:last,
+  depth_pct:Math.max(0,100*(cross-min)/cross),intraday_depth_pct:Math.max(0,100*(cross-minLow)/cross),
+  below_count:count,longest_below:longest,last_below:last<cross,breakout_low_broken:min<low,
+  recovered:count>0&&last>=cross,intraday_only:count===0&&minLow<cross,giveback_pct:Math.max(0,100*(peak-min)/(peak-cross))};
+}
+export type WickContext={n:number;advance_n:number;repeat:boolean|null;count:number|null;up:number|null;down:number|null;amount_ratio:number|null;wick_amount_ratio:number|null;body_ratio:number|null;range_ratio:number|null;support_fail:boolean|null;support_structure?:SupportStructure|null};
 const med=(a:number[])=>{const x=[...a].sort((a,b)=>a-b),n=x.length;return n%2?x[(n-1)/2]:(x[n/2-1]+x[n/2])/2};
 const ratio=(a:number[],b:number[])=>a.length&&b.length&&med(b)>0?med(a)/med(b):null;
 const valid=(b:Bar)=>[b.o,b.h,b.l,b.c,b.v,b.amount].every(Number.isSafeInteger)&&b.l>0&&b.h>=Math.max(b.o,b.c)&&b.l<=Math.min(b.o,b.c)&&b.v>0&&b.amount>=0;
 export function wickContext(advance:Bar[],post:Bar[],complete:boolean):WickContext{
- const blank={n:post.length,advance_n:advance.length,repeat:null,count:null,up:null,down:null,amount_ratio:null,wick_amount_ratio:null,body_ratio:null,range_ratio:null,support_fail:null};
+ const blank={n:post.length,advance_n:advance.length,repeat:null,count:null,up:null,down:null,amount_ratio:null,wick_amount_ratio:null,body_ratio:null,range_ratio:null,support_fail:null,support_structure:null};
  if(!complete||post.length<5||post.length>20||![...advance,...post].every(valid))return blank;
  const flags=post.map(b=>{const body=Math.abs(b.c-b.o);return body>0?Number(b.h-Math.max(b.o,b.c)>body)+2*Number(Math.min(b.o,b.c)-b.l>body):0});
  const count=flags.filter(Boolean).length,up=flags.filter(x=>x&1).length,down=flags.filter(x=>x&2).length,n=post.length;
@@ -18,9 +31,9 @@ export function wickContext(advance:Bar[],post:Bar[],complete:boolean):WickConte
  wick_amount_ratio:pa.length&&count>=2&&n-count>=2?ratio(pa.filter((_,i)=>flags[i]!==0),pa.filter((_,i)=>flags[i]===0)):null,
  body_ratio:advance.length>=3?ratio(post.map(body),advance.map(body)):null,
  range_ratio:advance.length>=3?ratio(post.map(range),advance.map(range)):null,
- support_fail:advance.length?post.some(b=>b.c<advance[0].c):null};
+ support_fail:advance.length?post.some(b=>b.c<advance[0].c):null,support_structure:supportStructure(advance,post,complete)};
 }
-export type WaveResult={status:'UNKNOWN'|'NOT_MATCH'|'OBSERVED';reason:string;cross_day?:string;peak_day?:string;prior_upper?:boolean;context?:WickContext};
+export type WaveResult={status:'UNKNOWN'|'NOT_MATCH'|'OBSERVED';reason:string;cross_day?:string;peak_day?:string;prior_upper?:boolean;post_window_truncated?:boolean;context?:WickContext};
 /** Uses same G79 proxy as research. Latest cross; first geometric touch consumes it.
  * No look-ahead, no fixed age, peak = highest close strictly between cross and D0. */
 export function observeWickWave(bars:Bar[],lines:NonNullable<ReturnType<typeof w03Lines>>|null=w03Lines(bars),verifiedSuffix=false):WaveResult{
@@ -53,7 +66,7 @@ export function observeWickWave(bars:Bar[],lines:NonNullable<ReturnType<typeof w
  const prior=active&&!currentOn&&last>=0&&last<=a;
  if(!prior)return no('PRIOR_UPPER_NOT_HELD');
  const context=wickContext(bars.slice(a,p+1),bars.slice(Math.max(t-20,p+1),t),verifiedSuffix||t>=20);
- return {status:'OBSERVED',reason:context.repeat===null?'POST_PEAK_WINDOW_SHORT':'COMPLETE',cross_day:bars[a].t,peak_day:bars[p].t,prior_upper:prior,context};
+ return {status:'OBSERVED',reason:context.repeat===null?'POST_PEAK_WINDOW_SHORT':'COMPLETE',cross_day:bars[a].t,peak_day:bars[p].t,prior_upper:prior,post_window_truncated:t-p-1>20,context};
 }
 /** Separate outcome path, never passed to observeWickWave. Stored session basis only. */
 export function wickOutcome(dates:string[],rows:Bar[],anchorClose:number){
@@ -65,3 +78,4 @@ export function wickOutcome(dates:string[],rows:Bar[],anchorClose:number){
   mfe:entry&&z.length===n?100*(Math.max(...z.map(b=>b.h))/entry-1):null,mae:entry&&z.length===n?100*(Math.min(...z.map(b=>b.l))/entry-1):null};
  })};
 }
+

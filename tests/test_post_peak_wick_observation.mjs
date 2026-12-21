@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {wickContext,observeWickWave,wickOutcome} from '../web/src/post-peak-wick.ts';
+import {wickContext,observeWickWave,wickOutcome,supportStructure} from '../web/src/post-peak-wick.ts';
 import {wickQuery,readPostPeakWick,InvalidWickQuery} from '../worker/src/turso-post-peak-wick.ts';
 import {w03Lines} from '../web/src/w03-research.ts';
 import {allowedGatewayRequest,WEB_ORIGIN} from '../worker/src/gateway-policy.mjs';
@@ -97,4 +97,26 @@ test('same-seed authenticated overlapping G80 receipts and audited amounts; conf
  const r=receipts.map(x=>({...x}));r[1].row_sha256='f'.repeat(64);
  assert.equal((await call(r,hist)).bars.length,11);
  assert.equal(await call(receipts,hist.slice(0,-1)),null);
+});
+
+
+test('structural support depth, duration, recovery, low vs close and short window',()=>{
+ const a=[bar(0,100,105,96,100),bar(1,110,122,108,120)];
+ const p=[bar(2,100,105,96,99),bar(3,99,100,97,98),bar(4,103,105,95,103),bar(5,98,99,94,95),bar(6,100,105,99,100)];
+ const m=supportStructure(a,p,true);
+ assert.equal(m.breakout_close,100);assert.equal(m.breakout_low,96);assert.equal(m.peak_close,120);
+ assert.equal(m.depth_pct,5);assert.equal(m.intraday_depth_pct,6);assert.equal(m.below_count,3);assert.equal(m.longest_below,2);
+ assert.equal(m.recovered,true);assert.equal(m.last_below,false);assert.equal(m.breakout_low_broken,true);assert.equal(m.giveback_pct,125);
+ assert.equal(supportStructure(a,p.slice(0,4),true),null);assert.equal(supportStructure(a,p,false),null);
+ const touch=supportStructure(a,Array.from({length:5},(_,i)=>bar(i+2,100,105,95,100)),true);
+ assert.equal(touch.intraday_only,true);assert.equal(touch.depth_pct,0);assert.equal(touch.breakout_low_broken,false);
+});
+test('result-card observer is explicit read-only opt-in with no provisional branch and no rank/filter coupling',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const ui=readFileSync(new URL('../web/src/PostPeakWickObservation.tsx',import.meta.url),'utf8');
+ assert.equal((main.match(/\{supportCard\(r\)\}/g)||[]).length,2);
+ assert.ok(main.includes("patternBackend==='turso'&&!r.provisional&&Number.isSafeInteger(r.close_price)"));
+ assert.ok(ui.includes('if(!request)return;'));assert.ok(ui.includes("credentials:'include',cache:'no-store'"));
+ assert.ok(ui.includes("support.last_below?'종가 하회 유지':'종가 회복'"));assert.ok(ui.includes('조건 제외·손절 아님'));
 });
