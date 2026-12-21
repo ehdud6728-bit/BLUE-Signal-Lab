@@ -1252,8 +1252,8 @@ function App(){
     setR1595Requesting(key);setR1595RequestNote('');
     try{
       if(patternBackend==='turso'){
-        for(const row of priceRows)if(row.code===r.code)priceReadCache.current.delete(priceReadKey(patternBackend,r1594Refresh,row));
         const result=await refreshKisQuoteToTurso(r.code);
+        for(const row of priceRows)if(row.code===r.code)priceReadCache.current.delete(priceReadKey(patternBackend,r1594Refresh,row));
         if(['SAVED','COOLDOWN','MARKET_CLOSED'].includes(result.status)){
           const saved=await fetchComparedTursoOnly([{code:r.code,day:r.day}],undefined,undefined,true,true);
           setR1593Prices(prev=>({...prev,...saved}));
