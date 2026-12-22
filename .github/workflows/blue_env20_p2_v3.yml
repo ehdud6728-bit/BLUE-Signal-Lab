@@ -1,0 +1,60 @@
+name: BLUE ENV20 P2 V3 Original Signal Evidence (RESEARCH ONLY)
+on:
+  push:
+    branches: ['research/env20-second-pullback-pilot-20261222']
+    paths: ['.github/workflows/blue_env20_p2_v3.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-p2-v3-owner-research
+  cancel-in-progress: false
+jobs:
+  research:
+    if: >-
+      github.ref == 'refs/heads/research/env20-second-pullback-pilot-20261222' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: scripts:research
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up owner-only private workspace
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/blue-p2-v3-private" output/p2-v3
+          test "$(openssl pkey -pubin -in research/env20_second_pullback_v3/public.pem -outform DER | sha256sum | cut -d' ' -f1)" = 04703831f4373bb635e0a6bad53627553c8d477340f37f4f1e5541c08e6fdb6c
+          python -m pip install 'pykrx==1.2.9' 'cryptography>=42,<51'
+      - name: Read existing audited BLUE source once
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+          node research/env20_second_pullback_v3/read_frozen_source.mjs "$RUNNER_TEMP/blue-p2-v3-private/source.json"
+      - name: Select actual historical discovery records and seal evidence
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python research/env20_second_pullback_v3/export_candidates.py --source "$RUNNER_TEMP/blue-p2-v3-private/source.json" --public-key research/env20_second_pullback_v3/public.pem --out output/p2-v3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_ENV20_P2_V3_ORIGINAL_SIGNALS_SEALED
+          path: output/p2-v3
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/blue-p2-v3-private"
