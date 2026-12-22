@@ -9,7 +9,7 @@ import {patternLabel} from './research-pattern-label';
 import {currentHighReturn} from './HighReturnProfiles';
 import {currentCombined} from './CombinedPatternResearch';
 import './research-center.css';
-export type ResearchTab='center'|'market'|'overview'|'ranking'|'recommend'|'radar'|'profit'|'highreturn'|'combined';
+export type ResearchTab='center'|'market'|'overview'|'ranking'|'recommend'|'radar'|'profit'|'highreturn'|'combined'|'p2forward';
 type ProfitRow={calculation_audit?:string;group:string;pattern:string;horizon:number;n:number;dates:number;stocks:number;up_pct:number;mean_pct:number;median_pct:number;min_pct:number;mean_gain_pct:number|null;mean_loss_pct:number|null;payoff_ratio:number|null;profit_factor:number|null;worst_5pct_mean_pct:number;tail_count:number;target_5_pct:number;target_10_pct:number;target_20_pct:number;win_count:number;loss_count:number;flat_count:number};
 type ProfitData={asof:string;sessions:number;rows:ProfitRow[];audit?:{source_sha256:string;report_sha256:string;checked:number;unsupported:number;failed:number;scope:string}|null};
 const periods=[1,2,3,5,10,20];
@@ -60,7 +60,7 @@ export default function ResearchCenter({onNavigate}:{onNavigate:(tab:ResearchTab
  const ranked=useMemo(()=>Object.entries(RECENT_ROWS).sort((a,b)=>(b[1].find(r=>r[0]===h)?.[3]??-Infinity)-(a[1].find(r=>r[0]===h)?.[3]??-Infinity)||a[0].localeCompare(b[0])),[h]);
  const i=metric==='up'?3:metric==='mean'?4:5;
  return <section className="rc-center">
- <header className="rc-title"><div><h2>BLUE 통합 연구센터</h2><small>{RECENT_ASOF} 기준 · 최근 {RECENT_SESSIONS}개 감사 관측일 범위</small></div><span>연구용</span></header>
+ <header className="rc-title"><div><h2>BLUE 통합 연구센터</h2><small>{RECENT_ASOF} 기준 · 최근 {RECENT_SESSIONS}개 감사 관측일 범위</small></div><button type="button" className="rc-link" onClick={()=>onNavigate('p2forward')}>실전 검증 ›</button></header>
  <small className="rc-basis-note">신호일 종가 기준 과거 관측 · 미래 상승 확률 아님 · 기간별 표본 상이 · 독립 검증 전</small>
  <section className="rc-section rc-primary-result"><div className="rc-heading"><h3>핵심 상승 관찰 조건</h3><button type="button" className="rc-link" onClick={()=>onNavigate('recommend')}>전체 보기 ›</button></div>
  <Periods value={h} onChange={setH}/>
