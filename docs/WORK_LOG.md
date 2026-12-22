@@ -984,3 +984,9 @@
 - 기준 main 106e865564ccf671bb4c831dba5a2f51e91ef2b0 (PR580 병합). Access 전용 기존 /api/research/private-ai-cases 요청의 include_followup=1만 확장; page 20건 이내, 추가 SELECT 1회, 사건별 최초 16개 감사 원장 슬롯·최대 320행 (+1 방어), 기존 archive 정확 OHLC/날짜/시장 전부 대조. KST 현재일 초과 금지, 누락/불충분 감사/가격 불일치/시장 변경/40% 이상 시가 단절에서 중단. 원래 연구 path 없으면 임의 보완 금지. 후속 읽기 실패·불일치·없음은 기존 응답 유지. 저장봉 기준이며 독립 거래소 캘린더나 수정주가 검증 아님. 추가 저장/스키마/KIS/D1/새 엔드포인트 없음.
 - 변경: worker/src/private-ai-followup.ts, turso-private-ai-cases.ts, web/src/historical-mini-chart.ts, AiPatternSymbols.tsx, ObservedPriceMiniChart.tsx, 기존 관측 candle/연구 API 테스트. 로컬 Node24 SQLite fixture 포함 기존 test_observed_candles.mjs 22/22 통과(신규4). 20건 320행 단일조회·D+15·누락·감사불충분·가격 불연속·기존 20일·확장 실패 방어; 변경 TS/TSX 5개 transpile 통과. 실제 미니차트 합성 자료 브라우저 320/360/900px D+5 표식·D+15·넘침 없음 검증. 전체 연구 API 통합 테스트 fixture 추가(전체 repo/의존성 미설치로 로컬 전체 실행 미확인), 전체 tsc/build·원격 CI·실제 Access 화면/실데이터/원격 Turso 비용과 배포 미검증. 기존 PR579 연구 draft 별도 유지.
 - 다음: 새 PR의 read-only CI 확인 후 병합, 기존 Worker API 및 Web 배포(양쪽 필요) 상태를 각각 검증. 과거 종목보기에서 실제 후속 데이터와 D+N을 표본 대조; 데이터 없으면 기존 기간 유지. 신규 조회마다 별도 카드 API 호출 추가 없음.
+
+
+## 2026-12-22 (KST) — ENV20 2차 눌림 동결 전향 관찰 V1
+- 사용자 결정: 과거 조건 재튜닝 중단, 기존 특징의 신규 발생 사례 전향 검증 전환. V3 과거 연구와 별도이며 원 검색·AI 순위·D1·Worker 변경 없음.
+- `tools/turso/env20-p2-forward.mjs`, 검증 테스트와 `research/p2-forward-protocol.md` 추가. 원본 거래일별 신호/수집 audit, 공식 달력, 정확한 20일 거래대금, 동일일 immutable ledger와 확인 시점 prefix, 미래 결과의 exact endpoint 검증. 22:45 KST 평일 main만 capture. 브랜치 preview는 무쓰기/암호화 케이스 자료. 결과 현재 확정 전, 자동 추천/필터 승격 금지.
+- 로컬 node --test 10/10 성공(합성 데이터, 소스 누락·변경·중복·시점·지연 결과 등). 실데이터 preview Actions #50956027933 시작; 실시간 전향 결과·독립 수정주가 검증은 미완료.
