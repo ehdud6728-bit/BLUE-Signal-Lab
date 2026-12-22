@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           umask 077
           (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
-          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$RUNNER_TEMP/blue-p2-v3-private/source.json"
+          node research/env20_second_pullback_v3/read_frozen_source.mjs "$RUNNER_TEMP/blue-p2-v3-private/source.json"
       - name: Select actual historical discovery records and seal evidence
         env:
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
