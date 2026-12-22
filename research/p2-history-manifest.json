@@ -67,7 +67,8 @@
     "source_count": 79,
     "target_count": 11,
     "reference": "50956447390",
-    "source_path_sha256": "c7f0f4723d0f0045bf62b6403800e8ad90b920aca01ed8c9576566f6cd30d9be"
+    "source_path_sha256": "c7f0f4723d0f0045bf62b6403800e8ad90b920aca01ed8c9576566f6cd30d9be",
+    "preview_payload_sha256": "1cc1865f78edeb2b24df5338b1a6aff97985ed0a5195abb52392838e0b75c2e1"
   },
   "v3": {
     "calendar": [
@@ -555,6 +556,7 @@
     "target_count": 65,
     "reference": "50950145309",
     "source_start": "2025-01-22",
-    "source_path_sha256": "9b1d6503be2984bfa64b085a42364dd132e4b0c26151aa03cfac419338f0af86"
+    "source_path_sha256": "9b1d6503be2984bfa64b085a42364dd132e4b0c26151aa03cfac419338f0af86",
+    "preview_payload_sha256": "e2efbf75d64e7f630923ebd13288ccea93d2aaad8b6758c11076d2c793"
   }
 }

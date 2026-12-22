@@ -16,7 +16,7 @@ const projection=b=>[b.day,b.code,b.market,b.open,b.high,b.low,b.close,b.amount]
 function validateManifest(m){
  need(m?.version===HISTORY_VERSION,'HISTORY_MANIFEST');
  for(const [id,v] of Object.entries({recent:m.recent,v3:m.v3})){
-  need(v.calendar.length>=36&&v.calendar.length<=500&&v.calendar.every((d,i)=>day(d)&&(!i||d>v.calendar[i-1]))&&v.calendar.at(-1)===v.end&&v.end<'2026-12-22'&&v.days.length<=20&&v.days.every((d,i)=>v.calendar.includes(d)&&(!i||d>v.days[i-1]))&&/^[a-f0-9]{64}$/.test(v.member_sha256)&&/^[a-f0-9]{64}$/.test(v.source_path_sha256),'HISTORY_MANIFEST_DATES');
+  need(v.calendar.length>=36&&v.calendar.length<=500&&v.calendar.every((d,i)=>day(d)&&(!i||d>v.calendar[i-1]))&&v.calendar.at(-1)===v.end&&v.end<'2026-12-22'&&v.days.length<=20&&v.days.every((d,i)=>v.calendar.includes(d)&&(!i||d>v.days[i-1]))&&/^[a-f0-9]{64}$/.test(v.member_sha256)&&/^[a-f0-9]{64}$/.test(v.source_path_sha256)&&/^[a-f0-9]{64}$/.test(v.preview_payload_sha256),'HISTORY_MANIFEST_DATES');
   need(v.target_count===(id==='recent'?11:65),'HISTORY_EXPECTED_COUNT');
  }
 }
@@ -111,7 +111,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const output={version:HISTORY_VERSION,mode,lanes:[]};
   for(const id of ['recent','v3']){
    try{
-    const lane=await buildLane(db,id,manifest[id]);
+    const lane=await buildLane(db,id,manifest[id]),raw=JSON.stringify(lane);
+    // Lock the independently inspected real-data preview, including volume and all feature values.
+    need(sha(raw)===manifest[id].preview_payload_sha256,'HISTORY_PREVIEW_PAYLOAD_CHANGED');
+    const {validateHistoryLane}=await import('../../worker/src/turso-p2-history-view.ts');
+    await validateHistoryLane(id,raw,sha(raw));
     if(mode==='publish')await publish(db,lane);
     output.lanes.push({lane:id,status:'READY',total:lane.total,member_sha256:lane.member_sha256,source_path_sha256:lane.source_path_sha256,payload_sha256:hash(lane),groups:lane.groups,quality:count(lane.rows,'history_quality'),chart_count:lane.rows.filter(r=>r.bars.length).length,d15:lane.rows.filter(r=>r.bars.length===16).length,cohorts:lane.cohorts});
    }catch(e){output.lanes.push({lane:id,status:'BLOCKED',reason:/^(HISTORY|P2)_[A-Z_]+$/.test(String(e?.message))?e.message:'SOURCE_OR_STORAGE_ERROR'});}

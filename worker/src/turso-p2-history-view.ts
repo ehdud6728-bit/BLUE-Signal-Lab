@@ -15,7 +15,7 @@ const pos=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&
 const hex=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const need=(x:unknown)=>{if(!x)throw Error('P2_HISTORY_INVALID_ARCHIVE')};
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,'0')).join('');
-async function parse(id:keyof typeof LOCK,raw:string,hash:string):Promise<P2HistoryLane>{
+export async function validateHistoryLane(id:keyof typeof LOCK,raw:string,hash:string):Promise<P2HistoryLane>{
  const lock=LOCK[id];need(raw.length<=1024*1024&&hex(hash)&&await digest(raw)===hash);
  const p=JSON.parse(raw) as P2HistoryLane;
  need(p.status==='READY'&&p.version===VERSION&&p.lane===id&&p.member_sha256===lock.hash&&p.source_path_sha256===lock.path&&p.reference===lock.reference&&p.asof===lock.asof&&p.total===lock.total&&p.page===1&&p.page_size===lock.total&&Array.isArray(p.rows)&&p.rows.length===p.total&&day(p.from)&&p.from<=p.asof&&Array.isArray(p.capture_days)&&p.capture_days.every((d,i)=>day(d)&&d<=p.asof&&(!i||d>p.capture_days[i-1]))&&p.capture_days[0]===p.from);
@@ -51,7 +51,7 @@ export async function tursoP2HistoryView(env:Env,params:URLSearchParams,factory:
   need(data.length===meta.length);const lanes:P2HistoryLane[]=[],unavailable:string[]=[];
   for(const [i,r] of data.entries()){
    need(String(r.lane)===String(meta[i].lane));
-   try{lanes.push(await parse(String(r.lane) as keyof typeof LOCK,String(r.payload_json),String(r.payload_sha256)));}catch{unavailable.push(String(r.lane));}
+   try{lanes.push(await validateHistoryLane(String(r.lane) as keyof typeof LOCK,String(r.payload_json),String(r.payload_sha256)));}catch{unavailable.push(String(r.lane));}
   }
   if(!lanes.length)throw Error('P2_HISTORY_ALL_INVALID');
   const all=lanes.flatMap(l=>l.rows);
