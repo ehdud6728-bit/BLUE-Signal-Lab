@@ -8,7 +8,7 @@ on:
     branches: ['research/env20-p2-forward-20261222']
     paths: ['.github/workflows/blue_env20_p2_forward.yml']
   schedule:
-    # 22:45 KST weekdays, after EOD; exact-day audit and official calendar required.
+    # 22:45 KST weekdays (encrypted preview candle evidence), after EOD; exact-day audit and official calendar required.
     - cron: '45 13 * * 1-5'
   workflow_dispatch:
     inputs:
