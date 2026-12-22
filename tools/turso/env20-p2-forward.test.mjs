@@ -33,7 +33,7 @@ test('path chronology +3% / -3% exact boundaries; no future D0 filtering',()=>{
  assert.equal(pathState([{close:100,day:days[0]}]).stage,'WAIT_FIRST_WAVE');
 });
 test('preview reads confirmed actual fixture, does not create/write ledger',async()=>{const db=fixture();const d=days[at+5],r=await run(db,{mode:'preview',target:d,calendar:calendar(d),now:clock(d)});const s=summary(r);
- assert.equal(s.decisions.CONFIRM,1);assert.equal(s.prospective,false);assert.equal(db.writes.length,0);assert.equal(s.current_discoveries.TARGET,undefined);db.sql.close();});
+ assert.equal(s.decisions.CONFIRM,1);assert.equal(s.prospective,false);assert.equal(r.payload.preview_charts.length,1);assert.equal(r.payload.preview_charts[0].bars.length,26);assert.equal(r.payload.preview_charts[0].bars.at(-1).day,d);assert.equal(db.writes.length,0);assert.equal(s.current_discoveries.TARGET,undefined);db.sql.close();});
 test('strict same-day, freeze D0 and P2+2 confirmation, next open and exact endpoints',async()=>{
  const db=fixture();const a=await cap(db,at);assert.equal(a.payload.discoveries[0].status,'TARGET');assert.equal(a.payload.observations[0].stage,'WAIT_FIRST_WAVE');const replay=await cap(db,at);assert.equal(replay.retained,true);
  const p=await cap(db,at+3);assert.equal(p.payload.observations[0].stage,'P2');
