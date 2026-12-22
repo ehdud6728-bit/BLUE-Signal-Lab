@@ -1,0 +1,47 @@
+name: BLUE ENV20 P2 Historical Reference (ISOLATED)
+on:
+  pull_request:
+    paths: ['tools/turso/env20-p2-history.mjs','research/p2-history-manifest.json','tests/test_turso_p2_history_view.mjs','.github/workflows/blue_env20_p2_history.yml']
+  push:
+    branches: ['main','feature/p2-history-20261222']
+    paths: ['tools/turso/env20-p2-history.mjs','research/p2-history-manifest.json','.github/workflows/blue_env20_p2_history.yml']
+permissions:
+  contents: read
+concurrency:
+  group: blue-p2-history-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm --prefix worker install --no-package-lock --no-audit --no-fund
+      - run: node --test tests/test_turso_p2_history_view.mjs
+  archive:
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/feature/p2-history-20261222' && github.actor == github.repository_owner))
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: npm --prefix worker install --no-package-lock --no-audit --no-fund
+      - name: Reproduce frozen original membership and audited candle paths
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          MODE: ${{ github.ref == 'refs/heads/main' && 'publish' || 'preview' }}
+        run: node tools/turso/env20-p2-history.mjs "$MODE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_P2_HISTORY_AGGREGATE
+          path: output/p2-history/aggregate.json
+          if-no-files-found: warn
+          retention-days: 14

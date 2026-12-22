@@ -30,7 +30,7 @@ export async function targetDay(db,mode,now=new Date()){
  const r=(await q(db,'SELECT trade_day FROM blue_eod_ingest_audit_v1 WHERE trade_day '+(hh<'16:00'?'<':'<=')+' ? ORDER BY trade_day DESC LIMIT 1',[today])).rows;
  return r.length===1&&day(String(r[0].trade_day))?String(r[0].trade_day):null;
 }
-async function receipts(db,days){
+export async function receipts(db,days){
  const a=(await q(db,'SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day BETWEEN ? AND ? ORDER BY trade_day',[days[0],days.at(-1)])).rows;
  const set=new Set(days);need(a.every(r=>set.has(String(r.trade_day))),'P2_EOD_CALENDAR_MISMATCH');
  const counts=(await q(db,'SELECT trade_day,COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day BETWEEN ? AND ? GROUP BY trade_day',[days[0],days.at(-1)])).rows;
@@ -40,7 +40,7 @@ async function receipts(db,days){
  if(pos(n)&&n>=1700&&n<=10000&&cm.get(d)===n&&String(r.source).startsWith('KRX_')&&HASH.test(String(r.day_sha256)))out.set(d,{n,hash:String(r.day_sha256)});}
  return out;
 }
-async function signals(db,days,verified){
+export async function signals(db,days,verified){
  const a=(await q(db,'SELECT trade_day,row_count,observed_stocks,signal_events,source_payload_sha256 FROM blue_research_signal_audit_v1 WHERE trade_day BETWEEN ? AND ? ORDER BY trade_day',[days[0],days.at(-1)])).rows;
  const am=new Map();for(const r of a){const d=String(r.trade_day),n=num(r.row_count),events=num(r.signal_events),v=verified.get(d);
   if(!v||v.n!==num(r.observed_stocks)||!Number.isSafeInteger(n)||n<0||n>v.n||!Number.isSafeInteger(events)||events<n||events>30*n||!HASH.test(String(r.source_payload_sha256)))continue;
@@ -56,14 +56,14 @@ async function signals(db,days,verified){
  for(const r of v.rows)if(r.names.includes(PATTERN))seeds.push({day:d,code:r.code,name:r.name,signal_hash:v.hash});}
  return {seeds,audited:[...am.keys()].sort()};
 }
-async function readPrices(db,days,codes){
+export async function readPrices(db,days,codes){
  const map=new Map();need(codes.length<=1000,'P2_CODE_BOUND');
  for(let i=0;i<codes.length;i+=40){const cs=codes.slice(i,i+40);
   const r=(await q(db,'SELECT trade_day,code,market,open,high,low,close,volume,amount FROM blue_eod_daily_v1 WHERE trade_day IN ('+ph(days)+') AND code IN ('+ph(cs)+') ORDER BY code,trade_day LIMIT '+(days.length*cs.length+1),[...days,...cs])).rows;
   need(r.length<=days.length*cs.length,'P2_PRICE_BOUND');for(const z of r){const b=clean(z),k=key(b.day,b.code);need(days.includes(b.day)&&cs.includes(b.code)&&!map.has(k),'P2_PRICE_KEY');map.set(k,b);}
  }return map;
 }
-const window=(d,c,cal,prices,verified,lo,hi)=>{const i=cal.indexOf(d);if(i+lo<0||i+hi>=cal.length)return null;const ds=cal.slice(i+lo,i+hi+1);const bars=ds.map(t=>verified.has(t)?prices.get(key(t,c)):undefined);return contiguous(bars)?bars:null;};
+export const window=(d,c,cal,prices,verified,lo,hi)=>{const i=cal.indexOf(d);if(i+lo<0||i+hi>=cal.length)return null;const ds=cal.slice(i+lo,i+hi+1);const bars=ds.map(t=>verified.has(t)?prices.get(key(t,c)):undefined);return contiguous(bars)?bars:null;};
 export function classifyDiscovery(r,cal,prices,verified){
  const b=window(r.day,r.code,cal,prices,verified,-20,0);
  if(!b||b.some(z=>!Number.isSafeInteger(z.amount)||z.amount<0))return {...r,status:'UNKNOWN_HISTORY'};

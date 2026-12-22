@@ -1000,3 +1000,14 @@
 - `web/src/P2ForwardResearch.tsx`, `p2-forward-view.ts`, CSS, 기존 AI 패턴 메뉴와 종합 상단 바로가기. 1차 대기·눌림·확인/미확인/조기회복·파동 미발생·관찰 미확인 및 사실 기반 저점 이탈(추천 필터 아님). 0건인 필터 숨김. D+1 이후 최고/최저(발견일 장중 제외), 판정일 고정 특징·두 그룹 P2+5/D0+15 성과를 분리. 필터/성과기간/8건 더 보기 모두 클라이언트, 네트워크는 화면 진입/명시적 새로고침/80건 페이지 변경만. 미저장/빈 대상/401/503 구분. UI 집계 최근 21개 저장일 한정, 전체 누적 아님. 22:45 KST 관찰 워크플로는 수정하지 않음.
 - 실제 로컬: 신규 API+기존 navigation 8/8 (원래 observer `run` 생성 합성 SQLite 원장, D+15, 확인/미확인/조기 회복, hash/원천 변경, 범위, read-only 및 batch, 81건 페이지), 신규 TS/TSX strict typecheck 통과. Chromium 합성 응답 320/360/900px 차트·필터·기간 변경 동안 1 HTTP 요청/overflow 없음, 빈 원장 차트 0 통과. 테스트 날짜와 가격은 합성값; 실제 신규 원장 성과는 미확인. 기존 전체 workflow CI 및 배포/사용자 Access 실제 화면은 신규 PR 후 확인 필요.
 - 다음: PR CI 전체 회귀 / PWA build 검증 → 사용자 병합 → 기존 API Worker 및 Web Worker 배포 상태 각각 확인 → 최초 정규 캡처 후 실제 원장 화면/차트 대조. 원장 비어있으면 가상 데이터 게시 금지.
+
+
+## 2026-12-22 (KST) — 기존 종목을 실전 검증에서 즉시 복기하는 과거 사례
+- 기준 main 5069427c83207da215923e55b800d7be11181f3c (PR #584). 사용자가 신규 표본 기다리지 않고 기존 실제 사례를 직접 확인하고 싶다고 요청. 기본 과거 사례, 신규 실전 검증 탭 별도. 최근 11/V3 65 고정 코호트를 섞지 않음. D+1/3/5/10/15 발견가 기준 종가 및 누적 고저 관측 추가. 성공/실패/조기 회복/미확인 포함, 0건 가짜 생성 없음.
+- 출처: #50956447390 (12/21 preview) 79발견 중 11 대상, #50950145309 (V3) 65 원래 D15 시간 적격. 기존 개인 보관 실제 snapshot에서 최근 11/11 stage 일치, V3 65/65 회원집합 및 원본 OHLC/amount 전체 hash 일치. V3 원본(외부 보완봉 제외) D15 연속 45/65, 차트 prefix 65/65; 로컬 export 자체는 volume 미수록(재구성 시 null, Worker archive는 실제 감사 DB에서 읽음). DB 원격 재현은 branch preview 후 확인; 원본 달라지면 해당 lane 미저장. 수정주가/거래량 독립 전수 대조 미완료. 기존 V3 외부 검증 55와 신규 archive 65/45는 다른 커버리지.
+- 신규 `tools/turso/env20-p2-history.mjs`, manifest, Access 전용 기존 GET scope=history, bounded immutable 2 lane SELECT, UI 전체 local filter/기간/더 보기; 신규 전향 로드도 분리. 원장 쓰기는 동일 repo/main push 전용, immutable INSERT+검증; 기존 source/forward table 쓰기 없음. PR 브랜치 실제 조회는 preview only. 단위 및 이전 회귀 10/10 통과, 새 TS/TSX strict 검사 통과. 전체 CI/원격 자료 재현/실 운영 배포 및 실제 화면 확인은 별도. 합성 테스트와 실자료 혼합 금지.
+- 다음: 실제 branch preview 집계 확인 → PR CI → 병합(별도 과거 원장 publish) → 기존 배포 확인 → 사용자가 과거 차트와 신규 전향 사례 분리 비교. 데이터 실패 시 소스 기준 변경하지 않고 원인 조사.
+
+- [실제 DB 읽기 전용 preview #51004375879](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/51004375879) 성공: 최근 11/11 차트, 4대기·5파동 미발생·1미충족·1조기회복, 현재 D15 0(아직 미도달); V3 65/65 prefix, D15 45, 20 경로 미완. 양 코호트 회원집합/원본 가격·거래대금 SHA 일치. 원격 preview raw payload SHA 최근 1cc1865f78edeb2b24df5338b1a6aff97985ed0a5195abb52392838e0b75c2e1 / V3 e2efbf75d64e7f630923ebd13288ccea93d2aaad8b6758c11076d2c429d2c793까지 manifest 고정(실제 DB 거래량·특징 포함), 이후 동일 raw hash 및 실제 Worker reader 검증을 통과해야 게시. 합성 Chromium 320/360/900px: lane/filter/기간 및 탭 재진입 추가 요청 없음(scope 최초 한 번씩), overflow 없음. 실제 preview는 0 writes; 운영 archive/배포는 미확인.
+
+- 최종 preview 첫 재실행 #51004946516은 V3 기록 SHA 수기 전사 오타(58자리)로 manifest guard에서 차단(원천 조회 및 DB 쓰기 전). 원격 log JSON에서 64자 해시를 직접 가져와 고정하고 manifest 형식 회귀 테스트 추가. 최종 재실행 확인 필요.

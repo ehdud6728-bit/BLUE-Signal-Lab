@@ -30,6 +30,7 @@ import {handleTursoMarketAi,readMarketEodBreadth} from './turso-market-ai';
 import {InvalidPrivateCaseQuery,PrivateCaseSnapshotChanged,tursoPrivateCombinedCases} from './turso-private-combined-cases';
 import {InvalidAiCaseQuery,privateAiCases} from './turso-private-ai-cases';
 import {InvalidP2View,tursoP2ForwardView} from './turso-p2-forward-view';
+import {tursoP2HistoryView} from './turso-p2-history-view';
 import {InvalidResearchQuery,RotationSearchUnavailable,tursoResearchDates,tursoResearchSearch,tursoResearchChart,tursoResearchCoverage,tursoPatternPulse,tursoExitStudyReport} from './turso-research';
 import {InvalidTursoResearchRequest,requestTursoResearch,tursoResearchRequestStatus} from './turso-research-request';
 import {InvalidProvisionalQuery,tursoProvisionalSearch} from './turso-provisional-search';
@@ -238,7 +239,7 @@ export default {
       }
       if(p==='/api/research/p2-forward'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
-        try{return respond(await tursoP2ForwardView(env,u.searchParams));}
+        try{return respond(u.searchParams.has('scope')?await tursoP2HistoryView(env,u.searchParams):await tursoP2ForwardView(env,u.searchParams));}
         catch(e){return e instanceof InvalidP2View?respond({error:e.message},400):respond({error:'P2_FORWARD_VIEW_UNAVAILABLE'},503);}
       }
       if(p==='/api/research/private-ai-cases'&&request.method==='GET'){
