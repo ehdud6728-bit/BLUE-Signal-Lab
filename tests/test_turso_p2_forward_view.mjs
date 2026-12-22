@@ -96,5 +96,5 @@ test('route requires Access, no POST and no search/rank integration; UI filter d
  const worker=readFileSync(new URL('../worker/src/index.ts',import.meta.url),'utf8');
  assert.match(worker,/if\(p==='\/api\/research\/p2-forward'&&request.method==='GET'\)\{\s*if\(!access\)return respond\(\{error:'ACCESS_REQUIRED'\},401\)/);
  const ui=readFileSync(new URL('../web/src/P2ForwardResearch.tsx',import.meta.url),'utf8');
- assert.equal((ui.match(/fetch\(/g)||[]).length,1);assert.match(ui,/\},\[api,target\]\)/);assert.match(ui,/post=b.slice\(1\)/);
+ assert.equal((ui.match(/fetch\(/g)||[]).length,2);assert.match(ui,/\},\[api,target\]\)/);assert.match(ui,/scope=history/);assert.match(ui,/post=b.slice\(1\)/);
 });
