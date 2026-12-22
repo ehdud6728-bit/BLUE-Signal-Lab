@@ -992,3 +992,11 @@
 - 로컬 node --test 10/10 성공(합성 데이터, 소스 누락·변경·중복·시점·지연 결과 등). 실데이터 preview Actions #50956027933 시작; 실시간 전향 결과·독립 수정주가 검증은 미완료.
 
 - 실제 12/21 확정자료 read-only preview Actions #50956027933 및 #50956447390 성공. 최종 artifact #17504901818 SHA256 3d6b99882fd6be3e9fe882b203efd874e17d9e5ef092bb1d467e78acedd0f1e4 검증 및 AES-GCM 복호화 확인. 41 EOD 감사 거래일/16 신호일; 원본 ENV20 79건=11 TARGET+58 OUTSIDE_BAND+10 UNKNOWN_HISTORY; 당일 2건 모두 밴드 밖. 11건=첫 상승 미발생 5, 대기 3, 1차 파동/2차 눌림 대기 1, 지난 P2 2. 정확한 P2+2 판정일 대상 0. 저장 0. 미래 전향 성과 0. 이름은 원천 EOD 미제공(공개 종목코드 매핑 별도). 실제 11건 자체 독립 Decimal/경로/봉 해시 산술 검증, 두 P2 사례 D0 이후 19일봉 외부 Investing.com OHLC 19/19 일치; 다른 웹 집계(AlphaSquare)와 차이 있음, 수정주가/거래량/전체 종목 외부 검증 미완료. 증거 자료는 개인 보관, 공개 원시 행 없음. PR workflow #50956452957 및 기존 F branch validation #50956452438 성공. 병합 전 실시간 capture 없음.
+
+
+## 2026-12-22 (KST) — AI 패턴 실전 검증 화면 (P2 forward V1)
+- 사용자 요청: PR #583 병합 후 GitHub가 아니라 기존 검색기 AI 패턴에서 새 실전 관찰 사례 및 미니차트를 직접 확인. main 기준 02ccc9e8872aea353020a61ed1894df5eb116727. 별도 관찰 탭이며 생산 검색·추천 순위·스캐너·D1·주문·원장 최초 기록 규칙 변경 없음.
+- `worker/src/turso-p2-forward-view.ts` + GET `/api/research/p2-forward` (기존 Cloudflare Access 및 verified gateway, POST 미허용). 최근 최대 21개 저장 일자(합계 8MiB/행 2MiB 상한), 80건 단위 고정 asof 페이지, 원장 해시/날짜/모드/중복/결과-판정 해시 대조; 대상 band/미확인 분리. 원장 당시 일봉 경로 SHA-256과 현재 원천 정확 일치 시에만 D0~D+15 차트; 한 페이지 한 일봉 batch SELECT(최대 1280행), 이름은 기존 symbol directory 보조, 원천 미확인/차트 불일치는 추정 금지. 독립한 수정주가/거래량 증명 아님.
+- `web/src/P2ForwardResearch.tsx`, `p2-forward-view.ts`, CSS, 기존 AI 패턴 메뉴와 종합 상단 바로가기. 1차 대기·눌림·확인/미확인/조기회복·파동 미발생·관찰 미확인 및 사실 기반 저점 이탈(추천 필터 아님). 0건인 필터 숨김. D+1 이후 최고/최저(발견일 장중 제외), 판정일 고정 특징·두 그룹 P2+5/D0+15 성과를 분리. 필터/성과기간/8건 더 보기 모두 클라이언트, 네트워크는 화면 진입/명시적 새로고침/80건 페이지 변경만. 미저장/빈 대상/401/503 구분. UI 집계 최근 21개 저장일 한정, 전체 누적 아님. 22:45 KST 관찰 워크플로는 수정하지 않음.
+- 실제 로컬: 신규 API+기존 navigation 8/8 (원래 observer `run` 생성 합성 SQLite 원장, D+15, 확인/미확인/조기 회복, hash/원천 변경, 범위, read-only 및 batch, 81건 페이지), 신규 TS/TSX strict typecheck 통과. Chromium 합성 응답 320/360/900px 차트·필터·기간 변경 동안 1 HTTP 요청/overflow 없음, 빈 원장 차트 0 통과. 테스트 날짜와 가격은 합성값; 실제 신규 원장 성과는 미확인. 기존 전체 workflow CI 및 배포/사용자 Access 실제 화면은 신규 PR 후 확인 필요.
+- 다음: PR CI 전체 회귀 / PWA build 검증 → 사용자 병합 → 기존 API Worker 및 Web Worker 배포 상태 각각 확인 → 최초 정규 캡처 후 실제 원장 화면/차트 대조. 원장 비어있으면 가상 데이터 게시 금지.

@@ -94,3 +94,6 @@
 .rc-ranking-controls{margin:10px 0}
 .rc-ranking-controls input,.rc-ranking-controls select{min-height:42px;width:100%;box-sizing:border-box;font-size:13px}
 @media(min-width:700px){.rc-secondary-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.rc-secondary-nav button:last-child:nth-child(odd){grid-column:auto}.rc-secondary-nav:has(button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Six pattern destinations keep an even row; legacy groups unchanged. */
+@media(min-width:700px){.rc-secondary-nav:has(button:nth-child(6):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
