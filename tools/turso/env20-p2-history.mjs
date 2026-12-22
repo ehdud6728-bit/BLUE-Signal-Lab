@@ -13,7 +13,7 @@ const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
 const q=(db,sql,args=[])=>db.execute({sql,args});
 const day=d=>typeof d==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 const projection=b=>[b.day,b.code,b.market,b.open,b.high,b.low,b.close,b.amount];
-function validateManifest(m){
+export function validateManifest(m){
  need(m?.version===HISTORY_VERSION,'HISTORY_MANIFEST');
  for(const [id,v] of Object.entries({recent:m.recent,v3:m.v3})){
   need(v.calendar.length>=36&&v.calendar.length<=500&&v.calendar.every((d,i)=>day(d)&&(!i||d>v.calendar[i-1]))&&v.calendar.at(-1)===v.end&&v.end<'2026-12-22'&&v.days.length<=20&&v.days.every((d,i)=>v.calendar.includes(d)&&(!i||d>v.days[i-1]))&&/^[a-f0-9]{64}$/.test(v.member_sha256)&&/^[a-f0-9]{64}$/.test(v.source_path_sha256)&&/^[a-f0-9]{64}$/.test(v.preview_payload_sha256),'HISTORY_MANIFEST_DATES');

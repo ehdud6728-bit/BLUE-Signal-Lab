@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {buildCases,v3Seed,assemble,publish,TABLE} from '../tools/turso/env20-p2-history.mjs';
+import {buildCases,v3Seed,assemble,publish,TABLE,validateManifest} from '../tools/turso/env20-p2-history.mjs';
 import {tursoP2HistoryView} from '../worker/src/turso-p2-history-view.ts';
 import {InvalidP2View} from '../worker/src/turso-p2-forward-view.ts';
 const m=JSON.parse(readFileSync(new URL('../research/p2-history-manifest.json',import.meta.url)));
@@ -63,3 +63,5 @@ test('tampered hash, wrong source membership, or future bar is blocked',async()=
   f.sql.prepare('UPDATE '+TABLE+' SET payload_sha256=?').run('a'.repeat(64));await assert.rejects(tursoP2HistoryView(env,new URLSearchParams('scope=history'),f.factory),/P2_HISTORY_ALL_INVALID/);
  }finally{f.sql.close()}
 });
+
+test('locked actual manifest hashes are valid; short digest rejected',()=>{validateManifest(m);assert.throws(()=>validateManifest({...m,v3:{...m.v3,preview_payload_sha256:'a'.repeat(58)}}),/HISTORY_MANIFEST_DATES/)});
