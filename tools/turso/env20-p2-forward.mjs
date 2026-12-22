@@ -154,6 +154,8 @@ export async function run(db,{mode,target,calendar,now=new Date()}){
  for(const r of observations){if(r.p2_day){const k=key(r.p2_day,r.code);if(seen.has(k)&&r.decision){r.original_decision=r.decision;r.decision='DUPLICATE_OPPORTUNITY';}seen.add(k);}}
  const outcomes=mode==='capture'?track(prev,current,sessions,prices,verified,targets):[];
  const payload={version:VERSION,day:current,captured_at:now.toISOString(),mode,eod_hash:verified.get(current).hash,calendar_hash:hash(sessions),audited_signal_days:source.audited,verified_eod_days:[...verified.keys()].sort(),discoveries,observations,outcomes};
+ // Raw candle evidence is encrypted only for owner preview. Never emitted in public aggregate.
+ if(mode==='preview')payload.preview_charts=targets.map(r=>({day:r.day,code:r.code,bars:window(r.day,r.code,sessions,prices,verified,-20,sessions.indexOf(current)-sessions.indexOf(r.day))}));
  if(mode==='capture'){
   need(capSchema(payload)&&discoveries.every(r=>r.day===current),'P2_CAPTURE_SCHEMA');
   const raw=JSON.stringify(payload),h=sha(raw);await q(db,'CREATE TABLE IF NOT EXISTS '+TABLE+'(day TEXT PRIMARY KEY,payload_json TEXT NOT NULL,payload_sha256 TEXT NOT NULL,captured_at TEXT NOT NULL)');
@@ -169,7 +171,7 @@ function cohortSummary(payloads){
  const dec=payloads.flatMap(p=>p.observations.filter(x=>['CONFIRM','NO_CONFIRM'].includes(x.decision)));
  const all=payloads.flatMap(p=>p.outcomes);
  return Object.fromEntries(['CONFIRM','NO_CONFIRM'].map(g=>[g,Object.fromEntries(['P2_PLUS5','D0_PLUS15'].map(h=>{
- const c=dec.filter(x=>x.decision===g), rows=all.filter(x=>x.decision===g&&x.horizon===h), ok=rows.filter(x=>x.status==='COMPLETE');
+ const c=dec.filter(x=>x.decision===g), keys=new Set(c.map(x=>[x.day,x.code,x.asof].join('|'))),rows=all.filter(x=>x.decision===g&&x.horizon===h&&keys.has([x.day,x.code,x.decision_day].join('|'))), ok=rows.filter(x=>x.status==='COMPLETE');
  return [h,{decisions_in_window:c.length,decision_dates:new Set(c.map(x=>x.asof)).size,complete:ok.length,unknown:rows.length-ok.length,return_pct:metrics(ok,'ret'),mfe_pct:metrics(ok,'mfe'),mae_pct:metrics(ok,'mae'),positive:ok.filter(x=>x.ret>0).length,tail_le_minus10:ok.filter(x=>x.mae<=-10).length,reclaimed:ok.filter(x=>x.reclaim_by_p2_5).length}];
  }))]));
 }
