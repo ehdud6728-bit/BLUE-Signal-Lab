@@ -44,7 +44,7 @@ jobs:
             if(!S.has(d))S.set(d,[]);
             S.get(d).push({day:d,code,names,prices:valid?p:null});
            }
-           const days=[],out=[];
+           const days=[],out=[],quarantine=[];
            for(const d of [...new Set([...E.keys(),...C.keys(),...A.keys(),...S.keys()])].sort()){
             const e=E.get(d),c=C.get(d),a=A.get(d),s=S.get(d)||[];
             const expected=Number(e?.row_count),actual=Number(c?.n);
@@ -52,10 +52,10 @@ jobs:
             if(!e||!c||!Number.isSafeInteger(expected)||expected<1700||expected>10000||actual!==expected||!String(e.source).startsWith('KRX_')||!hash(e.day_sha256))reason='EOD_UNVERIFIED';
             else if(!a||Number(a.observed_stocks)!==expected||!hash(a.source_payload_sha256))reason='SIGNAL_AUDIT_UNVERIFIED';
             else if(Number(a.row_count)!==s.length||Number(a.signal_events)!==s.reduce((n,r)=>n+r.names.length,0)||s.some(r=>!r.prices))reason='SIGNAL_ROWS_UNVERIFIED';
-            days.push({day:d,status:reason,eod_expected:expected||null,eod_actual:actual||null,matched:s.length,signal_events:s.reduce((n,r)=>n+r.names.length,0)});
-            if(reason==='PASS')out.push(...s);
+            days.push({day:d,status:reason,eod_expected:expected||null,eod_actual:actual||null,observed_stocks:a?Number(a.observed_stocks):null,matched:s.length,signal_events:s.reduce((n,r)=>n+r.names.length,0)});
+            if(reason==='PASS')out.push(...s);else quarantine.push(...s);
            }
-           return {schema:'BLUE_READONLY_REENTRY_SIGNAL_AUDIT_V1',start:START,end:END,days,signals:out,authority:'RESEARCH_ONLY'};
+           return {schema:'BLUE_READONLY_REENTRY_SIGNAL_AUDIT_V1',start:START,end:END,days,signals:out,quarantine,authority:'RESEARCH_ONLY'};
           }
           function test(){
            const d='2026-10-16',h='a'.repeat(64),e=[{trade_day:d,row_count:2000,source:'KRX_AUDITED',day_sha256:h}],c=[{trade_day:d,n:2000}],a=[{trade_day:d,row_count:1,observed_stocks:2000,signal_events:2,source_payload_sha256:h}],s=[{trade_day:d,code:'123456',signal_names:'AAA,BBB',source_payload_sha256:h,open:10,high:12,low:9,close:11}];
