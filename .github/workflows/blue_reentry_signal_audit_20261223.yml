@@ -1,0 +1,115 @@
+name: BLUE reentry signal audit (READ ONLY)
+on:
+  push:
+    branches: ['research/reentry-signal-audit-20261223']
+    paths: ['.github/workflows/blue_reentry_signal_audit_20261223.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only:
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/research/reentry-signal-audit-20261223' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Prepare audited select-only exporter
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p output/reentry-audit
+          cat > tools/turso/.reentry-audit.mjs <<'EOF_SCRIPT'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createPublicKey,publicEncrypt,randomBytes,createCipheriv,createHash,constants} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const START='2026-10-15', END='2026-12-21';
+          const day=r=>String(r.trade_day);
+          const hash=x=>/^[a-f0-9]{64}$/.test(String(x));
+          const validDate=x=>/^2026-\d{2}-\d{2}$/.test(x)&&x>=START&&x<=END;
+          export function validate(eod,counts,audits,signals){
+           const indexed=(xs)=>{const m=new Map();for(const r of xs){assert(validDate(day(r))&&!m.has(day(r)),'bad audit date');m.set(day(r),r)}return m};
+           const E=indexed(eod), C=indexed(counts), A=indexed(audits);
+           const S=new Map(),seen=new Set();
+           for(const r of signals){
+            const d=day(r),code=String(r.code);const k=d+'|'+code;assert(validDate(d)&&/^[0-9A-Z]{6}$/.test(code)&&!seen.has(k),'duplicate/bad signal key');seen.add(k);
+            const names=String(r.signal_names).split(',');
+            assert(names.length>0&&names.length<=30&&names.every(x=>/^[A-Z0-9_]{2,60}$/.test(x))&&names.join(',')===[...new Set(names)].sort().join(','),'bad names');
+            const ar=A.get(d);assert(ar&&r.source_payload_sha256===ar.source_payload_sha256,'signal hash mismatch');
+            const p=['open','high','low','close'].map(k=>Number(r[k]));
+            const valid=p.every(x=>Number.isSafeInteger(x)&&x>0)&&p[2]<=Math.min(p[0],p[3])&&p[1]>=Math.max(p[0],p[3]);
+            if(!S.has(d))S.set(d,[]);
+            S.get(d).push({day:d,code,names,prices:valid?p:null});
+           }
+           const days=[],out=[];
+           for(const d of [...new Set([...E.keys(),...C.keys(),...A.keys(),...S.keys()])].sort()){
+            const e=E.get(d),c=C.get(d),a=A.get(d),s=S.get(d)||[];
+            const expected=Number(e?.row_count),actual=Number(c?.n);
+            let reason='PASS';
+            if(!e||!c||!Number.isSafeInteger(expected)||expected<1700||expected>10000||actual!==expected||!String(e.source).startsWith('KRX_')||!hash(e.day_sha256))reason='EOD_UNVERIFIED';
+            else if(!a||Number(a.observed_stocks)!==expected||!hash(a.source_payload_sha256))reason='SIGNAL_AUDIT_UNVERIFIED';
+            else if(Number(a.row_count)!==s.length||Number(a.signal_events)!==s.reduce((n,r)=>n+r.names.length,0)||s.some(r=>!r.prices))reason='SIGNAL_ROWS_UNVERIFIED';
+            days.push({day:d,status:reason,eod_expected:expected||null,eod_actual:actual||null,matched:s.length,signal_events:s.reduce((n,r)=>n+r.names.length,0)});
+            if(reason==='PASS')out.push(...s);
+           }
+           return {schema:'BLUE_READONLY_REENTRY_SIGNAL_AUDIT_V1',start:START,end:END,days,signals:out,authority:'RESEARCH_ONLY'};
+          }
+          function test(){
+           const d='2026-10-16',h='a'.repeat(64),e=[{trade_day:d,row_count:2000,source:'KRX_AUDITED',day_sha256:h}],c=[{trade_day:d,n:2000}],a=[{trade_day:d,row_count:1,observed_stocks:2000,signal_events:2,source_payload_sha256:h}],s=[{trade_day:d,code:'123456',signal_names:'AAA,BBB',source_payload_sha256:h,open:10,high:12,low:9,close:11}];
+           assert.equal(validate(e,c,a,s).days[0].status,'PASS');assert.equal(validate(e,c,a,s).signals.length,1);
+           assert.equal(validate(e,c,[{...a[0],observed_stocks:1999}],s).days[0].status,'SIGNAL_AUDIT_UNVERIFIED');
+           assert.equal(validate(e,c,a,[]).days[0].status,'SIGNAL_ROWS_UNVERIFIED');
+           assert.equal(validate(e,[{...c[0],n:1999}],a,s).days[0].status,'EOD_UNVERIFIED');
+           assert.throws(()=>validate(e,c,a,[...s,...s]));assert.throws(()=>validate(e,c,a,[{...s[0],source_payload_sha256:'b'.repeat(64)}]));
+           console.log('7 synthetic assertions PASS');
+          }
+          async function main(){
+           const {createClient}=await import('@libsql/client');
+           const client=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});let queries=0;
+           async function query(sql){assert(/^SELECT\b/i.test(sql),'nonselect');queries++;return (await client.execute({sql,args:[START,END]})).rows}
+           try{
+            const e=await query('SELECT trade_day,row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1 WHERE trade_day BETWEEN ? AND ? ORDER BY trade_day');
+            const c=await query('SELECT trade_day,COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day BETWEEN ? AND ? GROUP BY trade_day');
+            const a=await query('SELECT trade_day,row_count,observed_stocks,signal_events,source_payload_sha256 FROM blue_research_signal_audit_v1 WHERE trade_day BETWEEN ? AND ? ORDER BY trade_day');
+            const s=await query('SELECT s.trade_day,s.code,s.signal_names,s.source_payload_sha256,e.open,e.high,e.low,e.close FROM blue_research_signals_v1 s LEFT JOIN blue_eod_daily_v1 e ON e.trade_day=s.trade_day AND e.code=s.code WHERE s.trade_day BETWEEN ? AND ? ORDER BY s.trade_day,s.code LIMIT 100001');
+            assert(s.length<=100000,'limit');const result=validate(e,c,a,s);assert(result.days.length>0,'no days');assert(result.days.some(x=>x.status==='PASS'),'no audited days');
+            const raw=Buffer.from(JSON.stringify(result)),key=randomBytes(32),nonce=randomBytes(12),pub=createPublicKey(readFileSync(process.argv[2]));
+            const cipher=createCipheriv('aes-256-gcm',key,nonce),enc=Buffer.concat([cipher.update(raw),cipher.final()]);
+            const wrap=publicEncrypt({key:pub,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},key);
+            const b64=b=>b.toString('base64');
+            const out={schema:result.schema,encrypted_key:b64(wrap),nonce:b64(nonce),tag:b64(cipher.getAuthTag()),ciphertext:b64(enc),sha256:createHash('sha256').update(raw).digest('hex')};
+            writeFileSync(process.argv[3],JSON.stringify(out));console.log('AUDITED_DAYS',result.days.filter(x=>x.status==='PASS').length,'TOTAL_DAYS',result.days.length,'SELECTS',queries,'WRITES 0');
+           }finally{client.close()}
+          }
+          if(process.argv[2]==='--test')test();else main().catch(()=>{console.error('READ_ONLY_EXPORT_FAILED');process.exitCode=1});
+          EOF_SCRIPT
+          cat > "$RUNNER_TEMP/reentry-public.pem" <<'EOF_PUB'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAuNb9eBTfC48zN/Pb3PxS
+          yeb2zffwXdRFNOCBSXWvgipVF+fKvtVreI+Mmexc2EpjWgqm+fESIeISeW7Zkl44
+          0c108syFXjRYbubR4+2rWTwAB8kRUrbYwP+47QS0tZApQMrTz7CLChGjL5IrPcVN
+          tN3XUYDpt4Xh/MB+A5uOO4Rd/k+SXUtkjCcTJE+Zq7GzCfSrWjNEu0emQGiXMBvW
+          A5vSUKZAYhaxjwUo5DVwO12efcCLA8qb3MgBGL4RBFF5RiBSl3zB6D7br2eRQBc1
+          MAFmbGPiuFWh1oXHjzvrPk9i5/p91lTtKQg2BySODsUL70dLUJ3bf+nS7wWNU/zK
+          ljUvS0VidQiMpTLz+YC5xHBNzmfiGxW3+72WIMzfE9oql9BN66aQl7tVQ67BxgDA
+          x1N11BOBF5M8YaSjAY4eLGzw++sD/OJg9+ybDSceBxvTuQ17dvCx8PD8EgkcIZud
+          RPycYYcOa8/Dr4Ojbv+0ui6lxDPJb6U/hSPne+W2RUu/AgMBAAE=
+          -----END PUBLIC KEY-----
+          EOF_PUB
+          node tools/turso/.reentry-audit.mjs --test
+      - name: Read audited signal receipts and encrypt all output
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          node tools/turso/.reentry-audit.mjs "$RUNNER_TEMP/reentry-public.pem" output/reentry-audit/sealed.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_REENTRY_SIGNALS_SEALED
+          path: output/reentry-audit/sealed.json
+          if-no-files-found: error
+          retention-days: 7
