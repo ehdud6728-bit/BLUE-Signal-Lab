@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {followMetrics,followContact,sameFollowPrice,classifyEntry} from '../web/src/entry-point-search.ts';
+const b=(i,c,l=c-1,h=c+1,blue=100)=>({t:'2026-12-'+String(i).padStart(2,'0'),o:c,h,l,c,blue,green:95,v:1000});
+const s=(offset,bar)=>({day:bar?.t??'2026-12-09',offset,bar});
+test('D+1/3 price return and post-D0 extrema; pending not zero',()=>{const m=followMetrics(100,[s(1,b(2,101,95,104)),s(2,b(3,102,98,110)),s(3,b(4,107,103,111))]);assert.equal(m[0].status,'OBSERVED');assert.ok(Math.abs(m[1].closePct-7)<1e-8);assert.ok(Math.abs(m[1].highPct-11)<1e-8);assert.ok(Math.abs(m[1].lowPct+5)<1e-8);assert.equal(m[2].status,'PENDING');assert.equal(m[2].closePct,null)});
+test('missing preceding slot cannot produce full-path metrics or first contact',()=>{const slots=[s(1,null),s(2,b(3,110)),s(3,b(4,101,99))];assert.equal(followMetrics(100,slots)[1].status,'MISSING');assert.equal(followContact(slots).kind,'UNKNOWN')});
+test('EOD-only candle available but G80 state unknown',()=>{const slots=[s(1,{...b(2,104),blue:null,green:null})];assert.equal(followMetrics(100,slots)[0].status,'OBSERVED');assert.equal(followContact(slots).kind,'UNKNOWN')});
+test('first future touch recovery, failure and gap stay separate',()=>{assert.equal(followContact([s(1,b(2,105)),s(2,b(3,101,99))]).kind,'RECLAIM');assert.equal(followContact([s(1,b(2,98,97,102))]).kind,'FAIL');assert.equal(followContact([s(1,b(2,95,94,96))]).kind,'GAP')});
+test('future bars do not mutate frozen search-day result',()=>{const prior=[b(1,99),b(2,105)],original=classifyEntry(prior);followContact([s(1,b(3,99,98,101))]);followMetrics(105,[s(1,b(3,99,98,101))]);assert.deepEqual(classifyEntry(prior),original);assert.equal(original.state,'BREAKOUT')});
+test('each OHLCV field and date must match before G80 attached',()=>{const a=b(1,100);assert.ok(sameFollowPrice(a,{...a,blue:99}));for(const k of ['o','h','l','c','v'])assert.equal(sameFollowPrice(a,{...a,[k]:a[k]+1}),false);assert.equal(sameFollowPrice(a,b(2,100)),false)});

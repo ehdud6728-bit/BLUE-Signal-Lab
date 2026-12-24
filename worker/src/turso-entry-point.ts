@@ -2,6 +2,8 @@ import {createClient} from '@libsql/client/web';
 import {G80Missing,requireG80Scope} from './g80-overlay.ts';
 import {g80MatchingBars} from '../../web/src/g80-mini-overlay.ts';
 import {ENTRY_VERSION,classifyEntry,prependEntryBars,type EntryBar,type EntryItem,type EntryView} from '../../web/src/entry-point-search.ts';
+import {fillResearchNames} from './research-display-names.ts';
+import {sameFollowPrice,type FollowBar,type FollowSlot} from '../../web/src/entry-point-search.ts';
 import {watermelonFlags} from '../../web/src/watermelon-state.ts';
 type Client=Pick<ReturnType<typeof createClient>,'execute'>;
 type Config={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
@@ -54,6 +56,54 @@ async function existingLedger(c:Client,day:string,observed:number):Promise<Map<s
   return count===Number(p.signal_events)?m:null;
  }catch{return null}
 }
+/** Read future bars separately from the frozen D0 decision. Audited EOD rows
+ * remain visible without G80; unavailable indicators are null, never extrapolated. */
+async function attachFollow(c:Client,items:EntryItem[],day:string,sessions:string[]){
+ const days=sessions.slice(sessions.indexOf(day)+1,sessions.indexOf(day)+16);
+ for(const item of items)item.follow=days.map((d,i)=>({day:d,offset:i+1,bar:null}));
+ if(!items.length||!days.length)return days;
+ const marks=days.map(()=>'?').join(',');
+ const audits=await c.execute({sql:`SELECT a.trade_day,a.row_count,a.source,a.day_sha256,(SELECT COUNT(*) FROM blue_eod_daily_v1 e WHERE e.trade_day=a.trade_day) AS actual FROM blue_eod_ingest_audit_v1 a WHERE a.trade_day IN (${marks})`,args:days});
+ const verified=new Set(audits.rows.filter(x=>Number(x.row_count)>=1700&&Number(x.row_count)<=10000&&Number(x.row_count)===Number(x.actual)&&String(x.source).startsWith('KRX_')&&/^[a-f0-9]{64}$/.test(String(x.day_sha256))).map(x=>String(x.trade_day)));
+ const by=new Map(items.map(r=>[r.code,r]));
+ for(let i=0;i<items.length;i+=80){
+  const batch=items.slice(i,i+80),codes=batch.map(r=>r.code);
+  const result=await c.execute({sql:`SELECT trade_day,code,market,open,high,low,close,volume FROM blue_eod_daily_v1 WHERE trade_day IN (${marks}) AND code IN (${codes.map(()=>'?').join(',')})`,args:[...days,...codes]});
+  const seen=new Set<string>();
+  for(const x of result.rows){
+   const d=String(x.trade_day),code=String(x.code),r=by.get(code),slot=r?.follow?.find(s=>s.day===d);
+   if(!r||!slot||!verified.has(d)||x.market!==r.market)continue;
+   const k=code+':'+d;check(!seen.has(k),'ENTRY_FOLLOW_DUP');seen.add(k);
+   const b:FollowBar={t:d,o:Number(x.open),h:Number(x.high),l:Number(x.low),c:Number(x.close),v:Number(x.volume),blue:null,green:null};
+   if(![b.o,b.h,b.l,b.c].every(n=>Number.isSafeInteger(n)&&n>0)||!Number.isSafeInteger(b.v)||b.v<0||b.l>Math.min(b.o,b.c)||b.h<Math.max(b.o,b.c))continue;
+   slot.bar=b;
+  }
+ }
+ // Two bounded archive anchors cover D+1..15 when available. EOD-only bars
+ // are retained if G80 coverage is absent or the archive proof disagrees.
+ let available:string[]=[];
+ try{const r=await c.execute({sql:`SELECT trade_day FROM blue_g80_overlay_audit_v1 WHERE trade_day IN (${marks}) ORDER BY trade_day`,args:days});available=r.rows.map(x=>String(x.trade_day))}catch{return days}
+ const anchors=[days.slice(0,10).filter(d=>available.includes(d)).at(-1),days.slice(10).filter(d=>available.includes(d)).at(-1)].filter((d):d is string=>!!d);
+ for(const anchor of anchors){
+  try{
+   const proof=await scope(c,anchor),windows=await rawBars(c,anchor,items.filter(r=>proof.manifest.has(r.code)).map(r=>r.code),proof,sessions);
+   for(const r of items){
+    const w=windows.get(r.code);if(!w)continue;
+    // Check every overlapping known price; D0 and prior bars may not be rewritten.
+    const earlier=new Map(r.bars.map(b=>[b.t,b]));
+    let conflict=false;
+    for(const b of w){
+     const old=earlier.get(b.t), f=r.follow!.find(s=>s.day===b.t)?.bar;
+     if(old&&(!sameFollowPrice(old,b)||!prependEntryBars([old],[b])))conflict=true;
+     if(f&&(!sameFollowPrice(f,b)||(f.blue!==null&&(Math.abs(f.blue-b.blue)>Math.max(1e-7,Math.abs(b.blue)*1e-9)||Math.abs(f.green!-b.green)>Math.max(1e-7,Math.abs(b.green)*1e-9)))))conflict=true;
+    }
+    if(conflict)continue;
+    for(const b of w){const f=r.follow!.find(s=>s.day===b.t)?.bar;if(f){f.blue=b.blue;f.green=b.green}}
+   }
+  }catch{/* optional G80 display; no replacement or synthesized line */}
+ }
+ return days;
+}
 export async function readEntryPoint(c:Client,p:URLSearchParams):Promise<EntryView>{
  const requested=entryQuery(p);
  const dates=await c.execute('SELECT trade_day FROM blue_eod_ingest_audit_v1 ORDER BY trade_day DESC LIMIT 62');
@@ -102,8 +152,13 @@ export async function readEntryPoint(c:Client,p:URLSearchParams):Promise<EntryVi
   if(event.state==='UNKNOWN_HISTORY')unresolved++;
   items.push({...event,code,name:String(x.name||code),market:String(x.market),close:b.c,amount:Number(x.amount),blue:b.blue,green:b.green,watermelon:watermelonFlags([b.c,b.blue,b.green]),bars:bars.slice(-21),history:event.state==='UNKNOWN_HISTORY'?'UNKNOWN':'OBSERVED',existingPattern:ledger===null?null:ledger.has(code),existingSignals:ledger?.get(code)??[]});
  }
+ for(let i=0;i<items.length;i+=80){
+  const chunk=items.slice(i,i+80),names=await fillResearchNames(c,chunk);
+  for(const r of chunk){const n=names.get(r.code);r.nameAsOf=n?.asof??(r.name!==r.code?day:null);if(n)r.name=n.name}
+ }
+ const followDays=await attachFollow(c,items,day,sessions);
  items.sort((a,b)=>b.amount-a.amount||a.code.localeCompare(b.code));
- return {version:ENTRY_VERSION,day,latestEod:latestEod!,eligible:proof.eligible,observed:proof.observed,overlay_sha256:proof.hash,items,unresolved,archiveWindows,cloud:'UNVERIFIED'};
+ return {version:ENTRY_VERSION,day,latestEod:latestEod!,eligible:proof.eligible,observed:proof.observed,overlay_sha256:proof.hash,items,unresolved,archiveWindows,followDays,cloud:'UNVERIFIED'};
 }
 export async function tursoEntryPoint(env:Config,p:URLSearchParams){
  entryQuery(p);if(!env.TURSO_DATABASE_URL||!env.TURSO_AUTH_TOKEN)throw Error('ENTRY_NOT_CONFIGURED');

@@ -28,5 +28,30 @@ export function prependEntryBars(old:EntryBar[],current:EntryBar[]):EntryBar[]|n
  if((a.c>a.blue)!==(b.c>b.blue)||(a.c<a.blue)!==(b.c<b.blue)||(a.l<=a.blue)!==(b.l<=b.blue))return null;
  return [...old.slice(0,-1),...current];
 }
-export type EntryItem=EntryEvent & {code:string;name:string;market:string;close:number;amount:number;blue:number;green:number;watermelon:{upper_green:boolean;upper_red:boolean;lower_red:boolean};bars:EntryBar[];history:string;existingPattern:boolean|null;existingSignals:string[]};
-export type EntryView={version:string;day:string;latestEod:string;eligible:number;observed:number;overlay_sha256:string;items:EntryItem[];unresolved:number;archiveWindows:number;cloud:'UNVERIFIED'};
+export type EntryItem=EntryEvent & {code:string;name:string;market:string;close:number;amount:number;blue:number;green:number;watermelon:{upper_green:boolean;upper_red:boolean;lower_red:boolean};bars:EntryBar[];history:string;existingPattern:boolean|null;existingSignals:string[];nameAsOf?:string|null;follow?:FollowSlot[]};
+export type EntryView={version:string;day:string;latestEod:string;eligible:number;observed:number;overlay_sha256:string;items:EntryItem[];unresolved:number;archiveWindows:number;cloud:'UNVERIFIED';followDays?:string[]};
+
+/** Future observation only: never feed these bars into classifyEntry. */
+export type FollowPrice={t:string;o:number;h:number;l:number;c:number;v:number};
+export type FollowBar=FollowPrice & {blue:number|null;green:number|null};
+export type FollowSlot={day:string;offset:number;bar:FollowBar|null};
+export type FollowMetric={offset:number;day:string|null;status:'OBSERVED'|'PENDING'|'MISSING';closePct:number|null;highPct:number|null;lowPct:number|null};
+export function followMetrics(close:number,slots:FollowSlot[]):FollowMetric[]{
+ return [1,3,5,10,15].map(offset=>{
+  const end=slots.find(s=>s.offset===offset),prefix=slots.slice(0,offset);
+  const valid=end&&prefix.length===offset&&prefix.every((s,i)=>s.offset===i+1&&s.bar!==null);
+  const status=valid?'OBSERVED':end?'MISSING':'PENDING';
+  if(!valid)return {offset,day:end?.day??null,status,closePct:null,highPct:null,lowPct:null};
+  const bars=prefix.map(s=>s.bar!);const ret=(v:number)=>100*(v/close-1);
+  return {offset,day:end.day,status,closePct:ret(bars.at(-1)!.c),highPct:ret(Math.max(...bars.map(b=>b.h))),lowPct:ret(Math.min(...bars.map(b=>b.l)))};
+ });
+}
+export function followContact(slots:FollowSlot[]){
+ // Never skip a missing candle or indicator when naming the FIRST encounter.
+ for(const s of slots){
+  const b=s.bar;if(!b||b.blue===null)return {kind:'UNKNOWN' as const,day:s.day};
+  if(b.l<=b.blue)return {kind:b.h<b.blue?'GAP' as const:b.c>=b.blue?'RECLAIM' as const:'FAIL' as const,day:s.day};
+ }
+ return {kind:'NONE' as const,day:null};
+}
+export function sameFollowPrice(a:FollowPrice,b:FollowPrice){return a.t===b.t&&(['o','h','l','c','v'] as const).every(k=>a[k]===b[k])}
