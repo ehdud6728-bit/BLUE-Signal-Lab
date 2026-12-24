@@ -38,6 +38,22 @@ async function rawBars(c:Client,day:string,codes:string[],proof:Proof,sessions:s
  }
  return out;
 }
+/** Existing archived research signal ledger is informational, never an entry gate. */
+async function existingLedger(c:Client,day:string,observed:number):Promise<Map<string,string[]>|null>{
+ try{
+  const a=await c.execute({sql:'SELECT row_count,observed_stocks,signal_events,source_payload_sha256 FROM blue_research_signal_audit_v1 WHERE trade_day=?',args:[day]});
+  const p=a.rows[0];if(a.rows.length!==1||Number(p.observed_stocks)!==observed||!/^[a-f0-9]{64}$/.test(String(p.source_payload_sha256)))return null;
+  const r=await c.execute({sql:'SELECT s.code,s.signal_names,s.source_payload_sha256,e.open,e.high,e.low,e.close FROM blue_research_signals_v1 s LEFT JOIN blue_eod_daily_v1 e ON e.trade_day=s.trade_day AND e.code=s.code WHERE s.trade_day=? ORDER BY s.code LIMIT 10001',args:[day]});
+  if(r.rows.length!==Number(p.row_count)||r.rows.length>10000)return null;
+  const m=new Map<string,string[]>();let count=0;
+  for(const x of r.rows){
+   const code=String(x.code),names=String(x.signal_names).split(','),ohlc=['open','high','low','close'].map(k=>Number(x[k]));
+   if(!/^[0-9A-Z]{6}$/.test(code)||m.has(code)||x.source_payload_sha256!==p.source_payload_sha256||names.length<1||names.length>30||names.some(n=>!/^[A-Z0-9_]{2,60}$/.test(n))||names.join(',')!==[...new Set(names)].sort().join(',')||ohlc.some(n=>!Number.isSafeInteger(n)||n<=0)||ohlc[2]>Math.min(ohlc[0],ohlc[3])||ohlc[1]<Math.max(ohlc[0],ohlc[3]))return null;
+   m.set(code,names);count+=names.length;
+  }
+  return count===Number(p.signal_events)?m:null;
+ }catch{return null}
+}
 export async function readEntryPoint(c:Client,p:URLSearchParams):Promise<EntryView>{
  const requested=entryQuery(p);
  const dates=await c.execute('SELECT trade_day FROM blue_eod_ingest_audit_v1 ORDER BY trade_day DESC LIMIT 62');
@@ -75,6 +91,7 @@ export async function readEntryPoint(c:Client,p:URLSearchParams):Promise<EntryVi
   let extended=0;for(const [code,b] of pending){const old=older.get(code);if(!old)continue;const joined=prependEntryBars(old,b);if(joined){by.set(code,joined);extended++}}
   if(!extended)break;archiveWindows++;
  }
+ const ledger=await existingLedger(c,day,proof.observed);
  const items:EntryItem[]=[];let unresolved=0;
  for(const x of candidates){
   const code=String(x.code),bars=by.get(code);
@@ -83,7 +100,7 @@ export async function readEntryPoint(c:Client,p:URLSearchParams):Promise<EntryVi
   check(b.c===Number(x.cc)&&b.blue===Number(x.cb)&&b.l===Number(x.low)&&bars.at(-2)!.c===Number(x.pc)&&bars.at(-2)!.blue===Number(x.pb),'ENTRY_PROJECTION_PARITY');
   const event=classifyEntry(bars);check(event,'ENTRY_EVENT_PARITY');if(!event)continue;
   if(event.state==='UNKNOWN_HISTORY')unresolved++;
-  items.push({...event,code,name:String(x.name||code),market:String(x.market),close:b.c,amount:Number(x.amount),blue:b.blue,green:b.green,watermelon:watermelonFlags([b.c,b.blue,b.green]),bars:bars.slice(-21),history:event.state==='UNKNOWN_HISTORY'?'UNKNOWN':'OBSERVED',existingPattern:null});
+  items.push({...event,code,name:String(x.name||code),market:String(x.market),close:b.c,amount:Number(x.amount),blue:b.blue,green:b.green,watermelon:watermelonFlags([b.c,b.blue,b.green]),bars:bars.slice(-21),history:event.state==='UNKNOWN_HISTORY'?'UNKNOWN':'OBSERVED',existingPattern:ledger===null?null:ledger.has(code),existingSignals:ledger?.get(code)??[]});
  }
  items.sort((a,b)=>b.amount-a.amount||a.code.localeCompare(b.code));
  return {version:ENTRY_VERSION,day,latestEod:latestEod!,eligible:proof.eligible,observed:proof.observed,overlay_sha256:proof.hash,items,unresolved,archiveWindows,cloud:'UNVERIFIED'};

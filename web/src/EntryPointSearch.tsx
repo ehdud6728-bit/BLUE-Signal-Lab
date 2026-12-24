@@ -17,13 +17,14 @@ function Item({r}:{r:EntryItem}){
  <Mini r={r}/><small>파란 점선: 기존 G80 · 녹색: EMA112 · 회색: 돌파일 저가</small>
  <div className="entry-metrics"><div>종가<b>{price(r.close)}</b></div><div>파란점선<b>{price(r.blue)}</b></div><div>거래대금<b>{(r.amount/1e8).toFixed(1)}억</b></div><div>돌파일 저가<b>{price(r.crossLow)}</b></div><div>접촉일 저가<b>{price(r.contactLow)}</b></div><div>직전 파동 최고 종가<b>{price(r.priorPeak)}</b></div></div>
  <small>{r.crossDay?'돌파 '+r.crossDay+' · 이후 '+r.elapsed+'거래일':'최초 돌파 미확인'} · 수평 저가는 참고 구조선, 확정 손절선 아님.</small>
+ <small>기존 연구 검색 원장: {r.existingPattern===null?'미검증':r.existingPattern?r.existingSignals.join(' · '):'당일 검색 없음'} (실전 AI 순위와 별개)</small>
  <div className="entry-flags"><span>수박 근사:</span>{([['upper_green','상단 녹색'],['upper_red','상단 빨강'],['lower_red','하단 빨강']] as const).map(([k,l])=><span key={k} className={r.watermelon[k]?'entry-on':''}>{l} {r.watermelon[k]?'ON':'OFF'}</span>)}</div></article>
 }
 export default function EntryPointSearch({api}:{api:string}){
  const [day,setDay]=useState(''),[request,setRequest]=useState({day:'',rev:0}),[view,setView]=useState<EntryView|null>(null),[status,setStatus]=useState('loading'),[filter,setFilter]=useState<EntryState|'ALL'>('ALL'),[limit,setLimit]=useState(12),[query,setQuery]=useState('');
  useEffect(()=>{const c=new AbortController();setStatus('loading');setView(null);setFilter('ALL');setLimit(12);setQuery('');
  fetch(api+'/api/research/entry-point'+(request.day?'?day='+encodeURIComponent(request.day):''),{credentials:'include',cache:'no-store',signal:c.signal}).then(async r=>{
- if(r.status===401||r.status===403){setStatus('access');return null}if(r.status===409){setStatus('missing');return null}if(!r.ok)throw Error('HTTP');return await r.json() as EntryView;
+ if(c.signal.aborted)return null;if(r.status===401||r.status===403){setStatus('access');return null}if(r.status===409){setStatus('missing');return null}if(!r.ok)throw Error('HTTP');return await r.json() as EntryView;
  }).then(r=>{if(c.signal.aborted||!r)return;if(r.version!==ENTRY_VERSION||!Array.isArray(r.items))throw Error('INVALID');setView(r);setStatus('ready')}).catch(()=>{if(!c.signal.aborted)setStatus('error')});return()=>c.abort()},[api,request]);
  const counts=useMemo(()=>{const out:Partial<Record<EntryState,number>>={};for(const r of view?.items??[])out[r.state]=(out[r.state]??0)+1;return out},[view]);
  const rows=useMemo(()=>view?.items.filter(r=>(filter==='ALL'||r.state===filter)&&(!query||r.code.includes(query)||r.name.includes(query)))??[],[view,filter,query]);

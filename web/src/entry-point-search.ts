@@ -28,5 +28,5 @@ export function prependEntryBars(old:EntryBar[],current:EntryBar[]):EntryBar[]|n
  if((a.c>a.blue)!==(b.c>b.blue)||(a.c<a.blue)!==(b.c<b.blue)||(a.l<=a.blue)!==(b.l<=b.blue))return null;
  return [...old.slice(0,-1),...current];
 }
-export type EntryItem=EntryEvent & {code:string;name:string;market:string;close:number;amount:number;blue:number;green:number;watermelon:{upper_green:boolean;upper_red:boolean;lower_red:boolean};bars:EntryBar[];history:string;existingPattern:boolean|null};
+export type EntryItem=EntryEvent & {code:string;name:string;market:string;close:number;amount:number;blue:number;green:number;watermelon:{upper_green:boolean;upper_red:boolean;lower_red:boolean};bars:EntryBar[];history:string;existingPattern:boolean|null;existingSignals:string[]};
 export type EntryView={version:string;day:string;latestEod:string;eligible:number;observed:number;overlay_sha256:string;items:EntryItem[];unresolved:number;archiveWindows:number;cloud:'UNVERIFIED'};
