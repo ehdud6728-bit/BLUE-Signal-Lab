@@ -7,3 +7,5 @@ test('unknown volume not counted as noncontraction',()=>{const r=row();r.bars[3]
 test('missing cross history unknown',()=>{const r=row();r.crossDay='missing';assert.equal(observedFeatures(r).status,'HISTORY_MISSING')});
 test('gap and D5 unavailable never become zero',()=>{const r=row();r.follow[2].bar=null;const e=observedFeatures(r);assert.equal(path(e),null);assert.equal(summarize([e]).find(x=>x.feature==='wave'&&x.lane==='ALL').n5,0)});
 test('previous contact is excluded, not a first test',()=>{const r=row();r.bars[3].l=100;assert.throws(()=>observedFeatures(r),/PARITY/)});
+import {auditedFeatures} from '../worker/pullback-context-research.mjs';
+test('exact trading value independent of volume proxy; mismatch unknown',()=>{const e=observedFeatures(row());const lookup=new Map(e.bars.map((b,i)=>[b.t+'|'+e.code,{...b,amount:[100,200,500,20][i]}]));assert.equal(auditedFeatures(e,lookup).verified,true);assert.equal(auditedFeatures(e,lookup).amountContract,false);lookup.get('c|000001').v++;assert.equal(auditedFeatures(e,lookup).amountContract,null)});
