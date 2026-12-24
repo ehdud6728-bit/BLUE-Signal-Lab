@@ -1,0 +1,43 @@
+name: BLUE independent market wave priority (read only)
+on:
+  push:
+    branches: ['research/watermelon-candidate-audit-20261224']
+    paths:
+      - 'worker/priority-universe-20261224.mjs'
+      - 'research/priority_universe_20261224.py'
+      - 'research/priority-universe-calendar.json'
+      - '.github/workflows/blue_priority_universe_20261224.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/research/watermelon-candidate-audit-20261224' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: ln -s ../tools/turso/node_modules worker/node_modules
+      - run: python3 research/blue_priority_wave_entry_20261224.py
+      - name: Audited KRX all-market daily rows
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/priority-universe-20261224.mjs prices
+      - name: Find causal wave turns without prior search or G80
+        run: python3 research/priority_universe_20261224.py scan
+      - name: Join exact stored G80 for all stage observations
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/priority-universe-20261224.mjs overlays
+      - run: python3 research/priority_universe_20261224.py evaluate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blue-priority-universe-research
+          path: priority-universe-result.json
+          retention-days: 7
