@@ -1,0 +1,50 @@
+name: BLUE candidate-first G80 post-search audit (read only)
+on:
+  push:
+    branches: ['research/watermelon-candidate-audit-20261224']
+    paths:
+      - 'research/candidate_first_20261224.py'
+      - '.github/workflows/blue_candidate_first_20261224.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/research/watermelon-candidate-audit-20261224' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: ln -s ../tools/turso/node_modules worker/node_modules
+      - run: python3 research/candidate_first_20261224.py test
+      - name: Audited KRX price universe
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/priority-universe-20261224.mjs prices
+      - run: python3 research/candidate_first_20261224.py anchor
+      - name: All ticker G80 anchor-day audit
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/priority-universe-20261224.mjs overlays
+      - run: python3 research/candidate_first_20261224.py candidate
+      - name: Candidate follow-up archived G80 audit
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/priority-universe-20261224.mjs overlays
+      - run: python3 research/candidate_first_20261224.py evaluate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blue-candidate-first-research
+          path: |
+            candidate-first-result.json
+            candidate-anchor-overlays.json
+            priority-overlays.json
+            candidate-cohort.json
+          retention-days: 7
