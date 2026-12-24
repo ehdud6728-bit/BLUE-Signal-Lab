@@ -1,0 +1,25 @@
+name: BLUE watermelon candidate comparison (read only)
+on:
+  push:
+    branches: ['research/watermelon-candidate-audit-20261224']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/research/watermelon-candidate-audit-20261224' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/reversal-context-research.test.mjs tests/watermelon-candidate-audit.test.mjs tests/period-follow-research.test.mjs
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: ln -s ../tools/turso/node_modules worker/node_modules
+      - name: Audit causal confirmation and real KRX trading amounts
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/watermelon-candidate-audit-run.mjs

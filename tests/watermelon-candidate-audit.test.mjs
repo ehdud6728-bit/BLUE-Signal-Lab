@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {flags,observe,summarizeCandidates} from '../worker/watermelon-candidate-audit.mjs';
+const bar=(c,l,blue=100,green=105)=>({c,l,blue,green});
+test('existing G111 unchanged, low above 112 removes false greens',()=>{const a=flags(bar(110,103,108,105));assert.deepEqual(a.G111,{ug:true,ur:true,lr:true});assert.equal(a.LOW112_CLOSE_RED.ug,false);assert.equal(a.LOW112_CLOSE_RED.ur,true);assert.equal(a.LOW112_LOW_RED.ur,false)});
+test('red does not require blue above EMA112 in candidate',()=>{const a=flags(bar(110,106));assert.equal(a.G111.ur,false);assert.equal(a.LOW112_CLOSE_RED.ur,true);assert.equal(a.LOW112_LOW_RED.ur,true)});
+test('lower red identical and strict boundary',()=>{const a=flags(bar(100,98));assert.ok(Object.values(a).every(x=>!x.lr));assert.equal(flags(bar(106,105)).LOW112_LOW_RED.ug,false)});
+test('new onset and missing inputs not coerced to false',()=>{const a=observe(bar(99,97),bar(110,106));assert.equal(a.LOW112_LOW_RED.ur.on,true);assert.equal(a.G111.ur.on,false);assert.equal(observe(bar(99,97),bar(110,106,null)),null)});
+test('censored outcomes excluded from performance, not counts',()=>{const s=observe(bar(99,97),bar(110,106));const r=summarizeCandidates([{timing:'CONTACT',states:s,d5:null},{timing:'CONTACT',states:s,d5:{ret:2,mfe:5,mae:-1}}]).find(x=>x.candidate==='LOW112_LOW_RED'&&x.lane==='ur'&&x.status==='on'&&x.active&&x.timing==='CONTACT');assert.equal(r.n,2);assert.equal(r.n5,1);assert.equal(r.median,2)});
