@@ -5,6 +5,7 @@ import {InvalidUnionIndicatorsQuery,tursoUnionIndicators} from './turso-union-in
 import {G80Missing} from './g80-overlay.ts';
 import {InvalidEma112Query,tursoEma112} from './turso-ema112.ts';
 import {InvalidWatermelonStateQuery,tursoWatermelonState} from './turso-watermelon-state.ts';
+import {InvalidEntryQuery,tursoEntryPoint} from './turso-entry-point.ts';
 import {watermelonResearch,InvalidWatermelonQuery} from './watermelon-research';
 import { handleAi, getCachedAi } from './ai';
 import { liveQuotes } from './live';
@@ -155,6 +156,11 @@ export default {
         catch(e){if(e instanceof InvalidWickQuery)return respond({error:e.message},400);
           if(e instanceof G80Missing)return respond({error:e.message},409);
           return respond({error:'POST_PEAK_WICK_UNAVAILABLE'},503);}
+      }
+      if(p==='/api/research/entry-point'&&request.method==='GET'){
+        if(!access)return respond({error:'ACCESS_REQUIRED'},401);
+        try{return respond(await tursoEntryPoint(env,u.searchParams));}
+        catch(e){if(e instanceof InvalidEntryQuery)return respond({error:e.message},400);if(e instanceof G80Missing)return respond({error:e.message},409);return respond({error:'ENTRY_POINT_UNAVAILABLE'},503);}
       }
       if(p==='/api/research/watermelon-state'&&request.method==='GET'){
         if(!access)return respond({error:'ACCESS_REQUIRED'},401);
