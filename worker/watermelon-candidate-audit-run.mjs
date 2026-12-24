@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readEntryPoint} from './src/turso-entry-point.ts';
 import {DAYS,sourceEvent,confirm,path} from './reversal-context-research.mjs';
 import {observe,summarizeCandidates} from './watermelon-candidate-audit.mjs';
+import {periodFollow} from './period-follow-research.mjs';
 const A=['2026-11-24','2026-11-26','2026-12-01','2026-12-03','2026-12-08','2026-12-10','2026-12-15'];
 if(!process.env.TURSO_DATABASE_URL||!process.env.TURSO_AUTH_TOKEN)throw Error('REVERSAL_SECRET_MISSING');
 const db=createClient({url:process.env.TURSO_DATABASE_URL,authToken:process.env.TURSO_AUTH_TOKEN,intMode:'string'});let queries=0;
@@ -29,6 +30,10 @@ try{
    out.push({cohort,code:e.code,day:e.day,timing:'CONFIRMATION',confirmation:x.confirmation,states:observe(p,b),d5:x.d5,d15:x.d15});
   }
   context.push({cohort,...meta,...x});
+  const period=periodFollow(e,data);
+  console.log(JSON.stringify({type:'PERIOD',cohort,...meta,...period}));
+  const compact=b=>b?{t:b.t,o:b.o,h:b.h,l:b.l,c:b.c,v:b.v,blue:b.blue,green:b.green,amount:data.get(b.t+'|'+e.code)?.amount??null}:null;
+  console.log(JSON.stringify({type:'CHART',cohort,code:e.code,day:e.day,bars:bars.map(compact),follow:follow.map(s=>({day:s.day,offset:s.offset,bar:compact(s.bar)}))}));
  }
  for(const e of out)console.log(JSON.stringify({type:'EVENT',...e}));
  for(const e of context)console.log(JSON.stringify({type:'CONTEXT',...e}));

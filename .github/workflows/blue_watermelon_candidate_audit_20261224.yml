@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test tests/reversal-context-research.test.mjs tests/watermelon-candidate-audit.test.mjs
+      - run: node --test tests/reversal-context-research.test.mjs tests/watermelon-candidate-audit.test.mjs tests/period-follow-research.test.mjs
       - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
       - run: ln -s ../tools/turso/node_modules worker/node_modules
       - name: Audit causal confirmation and real KRX trading amounts

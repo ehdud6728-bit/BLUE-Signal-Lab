@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {periodFollow} from '../worker/period-follow-research.mjs';
+const b=(t,c,h=c+1,l=c-1,blue=100)=>({t,c,h,l,o:c,v:100,blue,green:95});
+function event(follow=[]){return {code:'000001',bars:[b('a',101),b('b',110),b('c',120),b('d',100)],peakIndex:2,follow:follow.map((bar,i)=>({offset:i+1,bar}))}}
+test('equal day and past peak use trading bar offsets',()=>{const x=periodFollow(event([b('e',104)]),new Map());assert.equal(x.up,2);assert.equal(x.equalOffset,1);assert.equal(x.post.phase,'EQUAL');assert.equal(x.post.delay,1)});
+test('first reversal after equality allowed without imposing fixed day',()=>{const x=periodFollow(event([b('e',99),b('f',103)]),new Map());assert.equal(x.landmark.date,'e');assert.equal(x.landmark.reversal,false);assert.equal(x.post.phase,'AFTER');assert.equal(x.post.delay,2)});
+test('missing G80 is censored, not bridged',()=>{const x=periodFollow(event([b('e',99,100,98,null),b('f',103)]),new Map());assert.equal(x.post,null);assert.equal(x.postStatus,'CENSORED')});
+test('old peak recovery before landmark terminates that observation',()=>{let e=event([b('e',130)]);e.bars=[b('a',101),b('b',105),b('c',110),b('d',120),b('e',120)];e.peakIndex=3;e.follow=[{offset:1,bar:b('f',119)},{offset:2,bar:b('g',122)}];const x=periodFollow(e,new Map());assert.equal(x.landmarkStatus,'RECOVERED_BEFORE_LANDMARK');assert.equal(x.post,null)});
+test('future appended does not change earlier decision or support',()=>{const e=event([b('e',104)]),x=periodFollow(e,new Map());e.follow.push({offset:2,bar:b('f',80)});const y=periodFollow(e,new Map());assert.deepEqual(x.post,y.post);assert.equal(x.post.verified,false)});
