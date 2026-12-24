@@ -1,0 +1,27 @@
+name: BLUE entry point read-only validation
+on:
+  push:
+    branches: ['research/entry-point-search-20261224']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/research/entry-point-search-20261224' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/entry-point-search.test.mjs
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: ln -s ../tools/turso/node_modules worker/node_modules
+      - name: Verify actual audited G80 latest day (aggregate only)
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/entry-point-readonly-check.mjs
+      - run: npm --prefix web install --no-package-lock --no-audit --no-fund
+      - run: npm --prefix web run build

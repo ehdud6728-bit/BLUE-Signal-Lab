@@ -30,6 +30,7 @@ import RecentPatternRanking from './RecentPatternRanking';
 import ResearchCenter, {ResearchProfitability, type ResearchTab} from './ResearchCenter';
 import ResearchNavigation from './ResearchNavigation';
 import P2ForwardResearch from './P2ForwardResearch';
+import EntryPointSearch from './EntryPointSearch';
 import HighReturnProfiles from './HighReturnProfiles';
 import CombinedPatternResearch from './CombinedPatternResearch';
 import AdaptiveRadar from './AdaptiveRadar';
@@ -1649,7 +1650,7 @@ function App(){
         <div className={'r152-ai-content '+(activeView==='ai'?'':'r151-hidden')}>
           {storageMode==='d1'&&mode==='single'&&latest&&date>latest&&<p className="r159-data-note">{date}에는 저장된 확정 일봉이 없어, AI 시황은 최근 저장일 {latest} 기준으로 조회합니다.</p>}
           {storageMode==='turso'&&activeView==='ai'&&<section ref={aiRef} id="ai-panel" className="r152-ai-section">
-            <div className="blue-research"><ResearchNavigation value={aiResearchTab} onChange={setAiResearchTab}/>{aiResearchTab==="center"?<ResearchCenter onNavigate={setAiResearchTab}/>:aiResearchTab==="profit"?<ResearchProfitability/>:aiResearchTab==="highreturn"?<HighReturnProfiles/>:aiResearchTab==="combined"?<CombinedPatternResearch/>:aiResearchTab==="p2forward"?<P2ForwardResearch key={r1594AiRefresh} api={API}/>:aiResearchTab==="market"?<MarketRotation key={r1594AiRefresh} api={API}/>:aiResearchTab==="overview"?<TursoAiReadiness key={r1594AiRefresh} api={API} active={true}/>:aiResearchTab==="radar"?<AdaptiveRadar/>:<RecentPatternRanking section={aiResearchTab} api={API} latestDay={latest} onSearchToday={searchAiToday}/>}</div>
+            <div className="blue-research"><ResearchNavigation value={aiResearchTab} onChange={setAiResearchTab}/>{aiResearchTab==="center"?<ResearchCenter onNavigate={setAiResearchTab}/>:aiResearchTab==="profit"?<ResearchProfitability/>:aiResearchTab==="highreturn"?<HighReturnProfiles/>:aiResearchTab==="combined"?<CombinedPatternResearch/>:aiResearchTab==="entrypoint"?<EntryPointSearch key={r1594AiRefresh} api={API}/>:aiResearchTab==="p2forward"?<P2ForwardResearch key={r1594AiRefresh} api={API}/>:aiResearchTab==="market"?<MarketRotation key={r1594AiRefresh} api={API}/>:aiResearchTab==="overview"?<TursoAiReadiness key={r1594AiRefresh} api={API} active={true}/>:aiResearchTab==="radar"?<AdaptiveRadar/>:<RecentPatternRanking section={aiResearchTab} api={API} latestDay={latest} onSearchToday={searchAiToday}/>}</div>
           </section>}
           {storageMode==='d1'&&<section ref={aiRef} id="ai-panel" className="r152-ai-section">
             <AiWidget key={'market-'+aiReportDay+'-'+r1594AiRefresh} kind="market"

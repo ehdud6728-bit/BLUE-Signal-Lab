@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {classifyEntry,prependEntryBars} from '../web/src/entry-point-search.ts';
+const b=(i,c,l=c-1,h=c+1,blue=100)=>({t:'2026-12-'+String(i).padStart(2,'0'),o:c,h,l,c,blue,green:95,v:1000});
+const cross=[b(1,99),b(2,105)];
+test('close crosses only from below/equal',()=>{assert.equal(classifyEntry(cross).state,'BREAKOUT');assert.equal(classifyEntry([b(1,105),b(2,106)]),null)});
+test('first retest after actual wave; no fixed % or session count',()=>{const a=[...cross,b(3,110),b(4,108,106),b(5,102,99)];const r=classifyEntry(a);assert.equal(r.state,'WAVE_RECLAIM');assert.equal(r.crossLow,104);assert.equal(r.contactLow,99);assert.equal(r.priorPeak,110);assert.equal(r.elapsed,3)});
+test('touch without actual wave separate',()=>assert.equal(classifyEntry([...cross,b(3,101,99)]).state,'FIRST_RECLAIM'));
+test('first support failure and below-gap separate',()=>{assert.equal(classifyEntry([...cross,b(3,98,97,102)]).state,'RETOUCH_FAIL');assert.equal(classifyEntry([...cross,b(3,95,94,96)]).state,'GAP_BELOW')});
+test('repeated touch not first; equal close does not reset',()=>{assert.equal(classifyEntry([...cross,b(3,101,99),b(4,105),b(5,103,99)]).state,'REPEAT_RECLAIM');assert.equal(classifyEntry([...cross,b(3,100,99),b(4,102,99)]).state,'BREAKOUT')});
+test('left-censored touch never classified first, even after long upwave',()=>assert.equal(classifyEntry([b(1,105),b(2,110),b(3,102,99)]).state,'UNKNOWN_HISTORY'));
+test('archive overlapping price mismatch refused',()=>assert.equal(prependEntryBars(cross,[b(2,106),b(3,103,99)]),null));
+test('archive restores known cross only with overlapping exact anchor',()=>{const a=prependEntryBars(cross,[cross[1],b(3,110),b(4,102,99)]);assert.equal(classifyEntry(a).state,'WAVE_RECLAIM')});
+test('old cross beyond 9 sessions still valid',()=>{const a=[...cross,...Array.from({length:14},(_,i)=>b(i+3,110+i)),b(17,102,99)];assert.equal(classifyEntry(a).state,'WAVE_RECLAIM');assert.equal(classifyEntry(a).elapsed,15)});
