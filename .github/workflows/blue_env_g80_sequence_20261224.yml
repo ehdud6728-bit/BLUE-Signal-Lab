@@ -1,0 +1,33 @@
+name: BLUE original ENV to exact G80 sequence (read only)
+on:
+  push:
+    branches: ['research/watermelon-candidate-audit-20261224']
+    paths:
+      - 'worker/env-g80-sequence-audit-20261224.mjs'
+      - '.github/workflows/blue_env_g80_sequence_20261224.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/research/watermelon-candidate-audit-20261224' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm --prefix tools/turso install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - run: ln -s ../tools/turso/node_modules worker/node_modules
+      - run: node worker/env-g80-sequence-audit-20261224.mjs --test
+      - name: Audit ENV inception cohort using archived G80 and KRX daily rows
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node worker/env-g80-sequence-audit-20261224.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: env-g80-exact-research
+          path: env-g80-exact.json
+          retention-days: 7
