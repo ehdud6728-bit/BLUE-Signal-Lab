@@ -34,6 +34,17 @@ export function locateReceipt(data){
 export function alreadyPublished(archive,target){
  need(day(archive?.asof)&&day(target),'INVALID_ARCHIVE_DAY');return archive.asof>=target;
 }
+// Scheduled/manual recovery uses only Actions metadata; never scans market data.
+export async function locateRecoveryParent(get){
+ const data=await get('/actions/workflows/blue_turso_daily_verified_eod_auto.yml/runs?branch=main&status=success&per_page=8');
+ need(Array.isArray(data?.workflow_runs)&&data.workflow_runs.length<=8,'INVALID_RECOVERY_RUN_LIST');
+ for(const candidate of data.workflow_runs){
+  if(!['schedule','workflow_dispatch'].includes(candidate.event))continue;
+  const parent=trustedParent({repository:{full_name:REPO},workflow_run:candidate});
+  if(locateReceipt(await get('/actions/runs/'+parent.id+'/artifacts?per_page=100')))return parent;
+ }
+ return null;
+}
 const read=p=>JSON.parse(readFileSync(p,'utf8'));
 const output=x=>appendFileSync(process.env.GITHUB_OUTPUT,Object.entries(x).map(([k,v])=>k+'='+v+'\n').join(''));
 async function main(){
@@ -43,16 +54,22 @@ async function main(){
   const r=seal(read('output/turso_daily_eod/manifest.json'),read('output/g82/SUMMARY.json'),{target:process.env.TRADE_DAY,run:process.env.GITHUB_RUN_ID,event:process.env.GITHUB_EVENT_NAME,mode:process.env.MODE,signalSaved:process.env.SIGNAL_SAVED==='true'});
   mkdirSync('output/eod-followup',{recursive:true});writeFileSync('output/eod-followup/receipt.json',JSON.stringify(r)+'\n');console.log('BLUE_EOD_FOLLOWUP_SEALED',JSON.stringify(r));return;
  }
- need(process.env.GITHUB_EVENT_NAME==='workflow_run'&&process.env.GH_TOKEN&&process.env.GITHUB_OUTPUT,'INVALID_FOLLOWUP_EVENT');
- const parent=trustedParent(read(process.env.GITHUB_EVENT_PATH));
+ const event=process.env.GITHUB_EVENT_NAME;
+ const recovery=event==='schedule'||(event==='workflow_dispatch'&&process.env.RECOVERY_REQUESTED==='true');
+ need((event==='workflow_run'||recovery)&&process.env.GH_TOKEN&&process.env.GITHUB_OUTPUT,'INVALID_FOLLOWUP_EVENT');
+ const direct=event==='workflow_run'?trustedParent(read(process.env.GITHUB_EVENT_PATH)):null;
  async function get(path){const res=await fetch('https://api.github.com/repos/'+REPO+path,{headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},signal:AbortSignal.timeout(15000)});need(res.ok,'EOD_FOLLOWUP_API_'+res.status);return res.json()}
  if(mode==='locate'){
-  const present=locateReceipt(await get('/actions/runs/'+parent.id+'/artifacts?per_page=100'));
-  output({present});console.log(present?'EOD_RECEIPT_FOUND':'EOD_RECEIPT_NOT_PRESENT_SKIP');return;
+  const parent=direct||await locateRecoveryParent(get);
+  const present=!!parent&&(recovery||locateReceipt(await get('/actions/runs/'+parent.id+'/artifacts?per_page=100')));
+  output({present,parent_id:present?parent.id:''});console.log(present?'EOD_RECEIPT_FOUND':'EOD_RECEIPT_NOT_PRESENT_SKIP');return;
  }
  need(mode==='validate','INVALID_FOLLOWUP_MODE');
+ if(recovery)need(id(process.env.EOD_PARENT_ID),'INVALID_RECOVERY_PARENT_ID');
+ const parent=direct||trustedParent({repository:{full_name:REPO},workflow_run:await get('/actions/runs/'+process.env.EOD_PARENT_ID)});
+ if(recovery)need(String(parent.id)===process.env.EOD_PARENT_ID,'RECOVERY_PARENT_ID_MISMATCH');
  const r=validateReceipt(read('input/eod-followup/receipt.json'),parent);
- const kind=process.env.FOLLOWUP_KIND;need(['pattern','r10','rotation'].includes(kind),'INVALID_FOLLOWUP_KIND');
+ const kind=process.env.FOLLOWUP_KIND;need(['pattern','r10','rotation'].includes(kind)&&(!recovery||kind==='pattern'),'INVALID_FOLLOWUP_KIND');
  if(kind==='pattern'){
   if(process.env.PUBLISH_ENABLED==='true'&&alreadyPublished(read('research/adaptive-history/latest.json'),r.day)){output({ready:false});console.log('EOD_PATTERN_ALREADY_PUBLISHED');return;}
   if(process.env.PUBLISH_ENABLED!=='true'){
@@ -61,7 +78,7 @@ async function main(){
    need(Array.isArray(data.artifacts)&&Number.isInteger(data.total_count)&&data.total_count<=100,'PATTERN_DONE_LIST');
    for(const a of data.artifacts.filter(x=>x.name===name&&x.expired===false&&id(x.workflow_run?.id))){
     const run=await get('/actions/runs/'+a.workflow_run.id);
-    if(run.conclusion==='success'&&run.head_branch==='main'&&run.event==='workflow_run'&&run.path==='.github/workflows/blue_pattern_performance_audited.yml'){output({ready:false});console.log('EOD_PATTERN_ALREADY_STUDIED');return;}
+    if(run.conclusion==='success'&&run.head_branch==='main'&&['workflow_run','schedule','workflow_dispatch'].includes(run.event)&&run.path==='.github/workflows/blue_pattern_performance_audited.yml'){output({ready:false});console.log('EOD_PATTERN_ALREADY_STUDIED');return;}
    }
   }
  }

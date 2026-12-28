@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trustedParent,seal,validateReceipt,locateReceipt,alreadyPublished} from '../scripts/blue_eod_followup.mjs';
+import {trustedParent,seal,validateReceipt,locateReceipt,alreadyPublished,locateRecoveryParent} from '../scripts/blue_eod_followup.mjs';
 const repo='ehdud6728-bit/BLUE-Signal-Lab',day='2026-12-16',hash='a'.repeat(64);
 const parent={id:123,head_repository:{full_name:repo},head_branch:'main',conclusion:'success',status:'completed',event:'schedule',path:'.github/workflows/blue_turso_daily_verified_eod_auto.yml'};
 const event={repository:{full_name:repo},workflow_run:parent};
@@ -22,4 +22,20 @@ test('skip absent receipt, reject ambiguous or expired; do not replay published 
  assert.throws(()=>locateReceipt({artifacts:[{...a,expired:true}],total_count:1}));
  assert.equal(alreadyPublished({asof:day},day),true);
  assert.equal(alreadyPublished({asof:'2026-12-15'},day),false);
+});
+
+test('recovery uses bounded trusted runs and receipts, skips dry runs without receipt',async()=>{
+ const noReceipt={...parent,id:124,event:'workflow_dispatch'};
+ const calls=[];
+ const get=async path=>{
+  calls.push(path);
+  if(path.includes('/workflows/'))return {workflow_runs:[noReceipt,parent]};
+  return path.includes('/123/')?{total_count:1,artifacts:[{name:'BLUE_EOD_FOLLOWUP_RECEIPT',expired:false}]}:{total_count:0,artifacts:[]};
+ };
+ assert.equal((await locateRecoveryParent(get)).id,123);
+ assert.equal(calls.length,3);
+ assert.match(calls[0],/branch=main&status=success&per_page=8$/);
+ assert.equal(await locateRecoveryParent(async p=>p.includes('/workflows/')?{workflow_runs:[]}:{total_count:0,artifacts:[]}),null);
+ await assert.rejects(locateRecoveryParent(async()=>({workflow_runs:[{...parent,head_branch:'fork'}]})),/UNTRUSTED_EOD_PARENT/);
+ await assert.rejects(locateRecoveryParent(async()=>({workflow_runs:Array(9).fill(parent)})),/INVALID_RECOVERY_RUN_LIST/);
 });
