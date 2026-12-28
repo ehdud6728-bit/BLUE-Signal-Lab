@@ -10,6 +10,10 @@ import {collectTursoDirect,tursoDirectMode} from './turso-direct.mjs';
 import {collectTursoProvisional,tursoProvisionalMode} from './turso-provisional.mjs';
 import {runProvisionalWatchdog} from './provisional-watchdog.mjs';
 import {runTokenWatchdog} from './kis-token-watchdog.mjs';
+import {FinalEodCountCache} from './final-eod-count-cache.mjs';
+
+// Isolate-local, bounded proof of already finalized EOD; never caches quotes.
+const finalEodCountCache=new FinalEodCountCache();
 
 // The public HTTP surface stays health-only. An on-demand KIS quote is exposed
 // through a named, non-HTTP WorkerEntrypoint in index.mjs, not here.
@@ -41,10 +45,11 @@ export default {
     // candidates collector: never run two independent KIS polling loops.
     if(provisionalActive){
       ctx.waitUntil(collectTursoProvisional(env,directNow,{
-        requestBudget:budget,clientFactory,
+        requestBudget:budget,clientFactory,finalEodCountCache,
         onFailure:({stage,code,attempted,valid})=>console.warn('BLUE_TURSO_PROVISIONAL_FAILURE_STAGE stage='+stage+' code='+code+' attempted='+attempted+' valid='+valid)
       })
         .then(result=>console.log('BLUE_TURSO_PROVISIONAL status='+result.status+
+          ' eod_count_check='+(result.eod_count_check||'NONE')+
           ' phase='+(result.phase||'NONE')+
           ' sweep='+(result.sweep_mode||'NONE')+
           ' attempted='+(result.attempted||0)+
