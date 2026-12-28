@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {collectTursoProvisional,tursoProvisionalMode,provisionalStatements}
   from './src/turso-provisional.mjs';
+import {FinalEodCountCache} from './src/final-eod-count-cache.mjs';
 import {getKisDailyQuote,getKisChartDailyQuote} from './src/core.mjs';
 import {createExternalRequestBudget,WATCHDOG_CRON,MARKET_CRON} from './src/request-budget.mjs';
 import {readFileSync} from 'node:fs';
@@ -26,7 +27,7 @@ const quote=(overrides={})=>({rt_cd:'0',output:{
 
 function mockDb({auditDay='2026-11-18',count=2601,expected=2601,pacing=null,
   research=null,
-  currentAudit=null,currentCount=2601,rows=[
+  currentAudit=null,currentCount=2601, currentDigest='a'.repeat(64),rows=[
   {code:'005930',name:'삼성전자',close:'66000'},
   {code:'000660',name:'SK하이닉스',close:'160000'}
 ]}={}){
@@ -35,8 +36,8 @@ function mockDb({auditDay='2026-11-18',count=2601,expected=2601,pacing=null,
     async execute(query){
       const sql=typeof query==='string'?query:query.sql;
       state.queries.push({sql,args:query.args||[]});
-      if(sql.includes('SELECT row_count FROM blue_eod_ingest_audit_v1'))
-        return {rows:currentAudit===null?[]:[{row_count:currentAudit}]};
+      if(sql.includes('SELECT row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1'))
+        return {rows:currentAudit===null?[]:[{row_count:currentAudit,source:'KRX',day_sha256:currentDigest}]};
       if(sql.includes('SELECT trade_day,row_count')&&sql.includes('FROM blue_eod_ingest_audit_v1'))
         return {rows:[{trade_day:auditDay,row_count:expected}]};
       if(sql.includes('SELECT trade_day,row_count')&&sql.includes('FROM blue_research_signal_audit_v1'))
@@ -119,7 +120,7 @@ test('post-close KIS daily OHLCV continues until 22:00 only when verified KRX EO
   assert.equal(result.phase,'KRX_POST_CLOSE');
   assert.equal(result.saved,2);
   assert.deepEqual(requested,[['J','005930','2026-11-19'],['J','000660','2026-11-19']]);
-  assert.ok(state.queries.some(q=>q.sql.includes('SELECT row_count FROM blue_eod_ingest_audit_v1')));
+  assert.ok(state.queries.some(q=>q.sql.includes('SELECT row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1')));
   const batch=state.batches[0].statements;
   const payload=JSON.parse(batch[0].args[4]);
   assert.equal(payload.source,'KIS_REST_INQUIRE_DAILY_PRICE');
@@ -138,6 +139,20 @@ test('post-close fallback skips KIS if same-day independently audited KRX EOD is
   assert.equal(result.status,'VERIFIED_EOD_ALREADY_AVAILABLE');
   assert.equal(state.queries.length,2);
   assert.equal(state.batches.length,0);
+});
+
+test('post-close warm proof still reads current audit but avoids redundant full count',async()=>{
+  const cache=new FinalEodCountCache();
+  for(let i=0;i<6;i++){
+    const {db,state}=mockDb({currentAudit:2601,currentCount:2601});
+    const r=await collectTursoProvisional(env({TURSO_PROVISIONAL_QUOTES_ENABLED:'true'}),
+      new Date(POST_CLOSE.getTime()+i*60000),{clientFactory:()=>db,finalEodCountCache:cache,
+        quoteDaily:async()=>{throw Error('KIS_MUST_NOT_BE_CALLED');}});
+    assert.equal(r.status,'VERIFIED_EOD_ALREADY_AVAILABLE');
+    assert.equal(r.eod_count_check,i===0||i===5?'VERIFIED':'CACHED');
+    assert.equal(state.queries.length,i===0||i===5?2:1);
+    assert.equal(state.batches.length,0);
+  }
 });
 
 test('post-close incomplete EOD audit permits date-verified KIS fallback',async()=>{
