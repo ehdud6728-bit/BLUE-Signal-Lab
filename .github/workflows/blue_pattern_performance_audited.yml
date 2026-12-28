@@ -4,8 +4,15 @@ on:
     workflows: ["BLUE Turso Daily EOD + Research (NO D1)"]
     types: [completed]
     branches: [main]
+  schedule:
+    # KST 07:30 Tue-Sat: bounded receipt-only fallback if workflow_run is missed.
+    - cron: '30 22 * * 1-5'
   workflow_dispatch:
     inputs:
+      recover_latest:
+        description: 'Recover latest verified EOD once (60 sessions; skip already-published day and manual extras)'
+        type: boolean
+        default: false
       sessions:
         type: choice
         options: ['60','120','250']
@@ -40,6 +47,8 @@ on:
       - 'research/test_price_path_readiness.py'
       - 'research/test_pattern_performance*.py'
       - '.github/workflows/blue_pattern_performance_audited.yml'
+      - 'scripts/blue_eod_followup.mjs'
+      - 'tests/test_blue_eod_followup.mjs'
 permissions:
   contents: read
   actions: read
@@ -48,7 +57,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   study:
-    if: github.event_name != 'workflow_run' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || (github.ref == 'refs/heads/main' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch'))))
     outputs:
       ready: ${{ steps.study_source.outputs.ready }}
       day: ${{ steps.chain.outputs.day }}
@@ -56,105 +65,138 @@ jobs:
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Read current archive after concurrency wait, not the queued event's stale SHA.
+          ref: ${{ (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && 'main' || github.sha }}
       - uses: actions/setup-node@v4
-        if: github.event_name == 'workflow_run'
+        if: (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true))
         with:
           node-version: '22'
       - name: Locate exact successful EOD parent receipt
         id: parent_receipt
-        if: github.event_name == 'workflow_run'
+        if: (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true))
         env:
           GH_TOKEN: ${{ github.token }}
+          RECOVERY_REQUESTED: ${{ inputs.recover_latest == true }}
         run: node scripts/blue_eod_followup.mjs locate
       - uses: actions/download-artifact@v4
         if: steps.parent_receipt.outputs.present == 'true'
         with:
           name: BLUE_EOD_FOLLOWUP_RECEIPT
           path: input/eod-followup
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.parent_receipt.outputs.parent_id }}
           github-token: ${{ github.token }}
       - name: Validate exact EOD date and parent receipt
         id: chain
         if: steps.parent_receipt.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          FOLLOWUP_pattern: KIND
+          FOLLOWUP_KIND: pattern
+          EOD_PARENT_ID: ${{ steps.parent_receipt.outputs.parent_id }}
+          RECOVERY_REQUESTED: ${{ inputs.recover_latest == true }}
           PUBLISH_ENABLED: ${{ vars.BLUE_ADAPTIVE_PUBLISH_ENABLED }}
         run: node scripts/blue_eod_followup.mjs validate
+      - name: Offline EOD receipt and recovery tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
+        run: node --test tests/test_blue_eod_followup.mjs
       - name: Offline price-path readiness and metric test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_price_path_readiness.py
       - name: Offline exact-session test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_audited.py
       - name: All basic and recommended pattern landmark tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_landmark.py
       - name: Private all-pattern chart evidence tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: |
           python3 research/test_pattern_performance_chart_evidence.py
           node --test tools/turso/private-pattern-charts.test.mjs
       - name: Doji wick exact calendar and path tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_doji_lower_wick.py
       - name: Doji wick aggregate export test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_doji_wick_export.py
       - name: Weekly mature-window test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_weekly.py
       - name: Parallel research and independent technical cohort tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: |
           python3 research/test_pattern_performance_parallel.py
           node --test tools/turso/independent-tech-study.test.mjs
       - name: Frozen recommendation execution synthetic tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/pattern_performance_short_execution.py --test
       - name: Exact private AI case tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: |
           python3 research/test_pattern_performance_short_cases.py
           node --test tools/turso/private-ai-short-cases.test.mjs
       - name: Guard private case capture from publication
-        if: github.event_name == 'workflow_dispatch' && inputs.private_ai_cases_mode != 'off' && inputs.sessions == '60'
+        if: (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.private_ai_cases_mode != 'off' && inputs.sessions == '60'
         run: exit 1
       - name: Guard against publication from optional execution audit
-        if: github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions == '60'
+        if: (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.exact_short_execution == true && inputs.sessions == '60'
         run: exit 1
       - name: Recommendation threshold test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_web_snapshot.py
       - name: Web export and change history test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_web_export.py
       - name: Snapshot archive test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_archive.py
       - name: Market breadth regime study test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_market_regime.py
       - name: Price structure readiness test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_structure.py
       - name: Multi-window monitoring test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_windows.py
       - name: Compound discovery test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_discovery.py
       - name: Automatic feature discovery synthetic tests
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/pattern_performance_feature_discovery_v1.py --test
       - name: Frozen ENV20 index downside synthetic test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/pattern_performance_env20_amount20_downside.py --test
       - name: Guard frozen ENV20 downside against publication and unrelated private capture
-        if: github.event_name == 'workflow_dispatch' && inputs.env20_downside == true && (inputs.sessions == '60' || inputs.private_ai_cases_mode != 'off' || inputs.private_charts_mode != 'off' || inputs.exact_short_execution == true)
+        if: (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.env20_downside == true && (inputs.sessions == '60' || inputs.private_ai_cases_mode != 'off' || inputs.private_charts_mode != 'off' || inputs.exact_short_execution == true)
         run: exit 1
       - name: High-return profiles test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_high_returns.py
       - name: Profitability and tail-risk metrics test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_profitability.py
       - name: High-return profile export test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_high_returns_export.py
       - name: Independent profitability recomputation test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_profitability_audit.py
       - name: Independent candle profile recomputation test
+        if: steps.chain.outputs.ready == 'true' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true)
         run: python3 research/test_pattern_performance_high_returns_audit.py
       - uses: actions/setup-node@v4
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.chain.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true'))
+        if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.chain.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true'))
         with:
           node-version: '22'
       - name: Read audited source and calculate report
         id: study_source
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.chain.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true'))
+        if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.chain.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true'))
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          SESSIONS: ${{ inputs.sessions || '60' }}
+          SESSIONS: ${{ ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && '60' || inputs.sessions || '60') }}
           TARGET_DAY: ${{ steps.chain.outputs.day }}
           TARGET_HASH: ${{ steps.chain.outputs.hash }}
           TARGET_ROWS: ${{ steps.chain.outputs.rows }}
@@ -164,11 +206,11 @@ jobs:
           npm install --no-audit --no-fund --ignore-scripts --no-package-lock
           cd ../..
           expected=()
-          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+          if [[ -n "$TARGET_DAY" ]]; then
             expected=(--expected-day="$TARGET_DAY" --expected-hash="$TARGET_HASH" --expected-rows="$TARGET_ROWS")
           fi
           node tools/turso/pattern-exit-export.mjs --mode=study --sessions="$SESSIONS" --out=output/pattern/source.json "${expected[@]}"
-          if [[ ! -s output/pattern/source.json && "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+          if [[ ! -s output/pattern/source.json && -n "$TARGET_DAY" ]]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -176,7 +218,7 @@ jobs:
           python3 research/pattern_performance_parallel.py --source output/pattern/source.json --out output/pattern --workers 2
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Monitor frozen doji wick groups using same exported source (no new DB reads)
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
         continue-on-error: true
         timeout-minutes: 10
         run: |
@@ -184,32 +226,32 @@ jobs:
           test -s output/pattern/source.json
           python3 -m pip install 'exchange_calendars==4.13.3'
           python3 research/test_pattern_performance_doji_lower_wick.py
-          python3 research/pattern_performance_doji_lower_wick.py --source output/pattern/source.json --output output/pattern/doji-wick-monitor.json --sessions "${{ inputs.sessions || '60' }}"
+          python3 research/pattern_performance_doji_lower_wick.py --source output/pattern/source.json --output output/pattern/doji-wick-monitor.json --sessions "${{ ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && '60' || inputs.sessions || '60') }}"
       - name: Preserve doji wick monitoring aggregate (separate research, no ranking changes)
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
         uses: actions/upload-artifact@v4
         with:
           name: BLUE_DOJI_WICK_MONITOR
           path: output/pattern/doji-wick-monitor.json
           if-no-files-found: warn
       - name: Discover new within-pattern features from existing audited source
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.study_source.outputs.ready == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.study_source.outputs.ready == 'true' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
         continue-on-error: true
         timeout-minutes: 10
         run: |
           set -euo pipefail
           test -s output/pattern/source.json
           python3 -m pip install 'exchange_calendars==4.13.3'
-          python3 research/pattern_performance_feature_discovery_v1.py --source output/pattern/source.json --output output/pattern/automatic-feature-discovery.json --sessions "${{ inputs.sessions || '60' }}"
+          python3 research/pattern_performance_feature_discovery_v1.py --source output/pattern/source.json --output output/pattern/automatic-feature-discovery.json --sessions "${{ ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && '60' || inputs.sessions || '60') }}"
       - name: Preserve feature discovery research only
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.study_source.outputs.ready == 'true' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.study_source.outputs.ready == 'true' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
         uses: actions/upload-artifact@v4
         with:
           name: BLUE_AUTOMATIC_FEATURE_DISCOVERY
           path: output/pattern/automatic-feature-discovery.json
           if-no-files-found: warn
       - name: Exact frozen ENV20 downside and index context (manual only, reuse source)
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside == true && inputs.sessions != '60' && steps.study_source.outputs.ready == 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.env20_downside == true && inputs.sessions != '60' && steps.study_source.outputs.ready == 'true' }}
         continue-on-error: true
         timeout-minutes: 10
         env:
@@ -223,14 +265,14 @@ jobs:
           python3 -m pip install 'pykrx==1.2.9'
           python3 research/pattern_performance_env20_amount20_downside.py --source output/pattern/source.json --snapshot research/adaptive-history/2026-12-16.json --output output/pattern/env20-amount20-downside.json
       - name: Preserve frozen ENV20 downside aggregate
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside == true && inputs.sessions != '60' && steps.study_source.outputs.ready == 'true' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.env20_downside == true && inputs.sessions != '60' && steps.study_source.outputs.ready == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: BLUE_ENV20_AMOUNT20_DOWNSIDE
           path: output/pattern/env20-amount20-downside.json
           if-no-files-found: warn
       - name: Independent full-market technical signal research (manual)
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside != true }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.env20_downside != true }}
         continue-on-error: true
         timeout-minutes: 18
         env:
@@ -248,7 +290,7 @@ jobs:
             exit 1
           fi
       - name: Preserve independent and parallel research summaries
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) }}
         uses: actions/upload-artifact@v4
         with:
           name: BLUE_PARALLEL_RESEARCH
@@ -265,7 +307,7 @@ jobs:
             output/pattern/price-path-readiness.json
           if-no-files-found: warn
       - name: Generate short-window web snapshot candidate
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || github.event_name == 'workflow_run')
+        if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)))
         run: |
           python3 research/pattern_performance_audited.py --input output/pattern/source.json --output output/pattern/recent-report.json --recent-window 28
           python3 research/pattern_performance_profitability_audit.py --source output/pattern/source.json --report output/pattern/recent-report.json --output output/pattern/profitability-audit.json
@@ -275,7 +317,7 @@ jobs:
           python3 research/pattern_performance_profitability_export.py --input output/pattern/recent-report.json --snapshot output/pattern/web-snapshot.json --audit output/pattern/profitability-audit.json --output output/pattern/research-profitability-data.ts
           python3 research/pattern_performance_archive.py --input output/pattern/web-snapshot.json --archive output/pattern/archive
       - name: Store exact private AI cases before publishing new short-window research
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || github.event_name == 'workflow_run') && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED == 'true'
+        if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true))) && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED == 'true'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
@@ -289,7 +331,7 @@ jobs:
           python3 research/pattern_performance_short_cases.py --source output/pattern/source.json --snapshot output/pattern/archive/latest.json --accepted-snapshot research/adaptive-history/latest.json --out "$private_dir/cases.json"
           node tools/turso/private-ai-short-cases.mjs apply "$private_dir/cases.json"
       - name: All same-run basic and recommended pattern evolution (manual only)
-        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.env20_downside != true
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.env20_downside != true
         env:
           PRIVATE_CHARTS_MODE: ${{ inputs.private_charts_mode || 'off' }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
@@ -310,7 +352,7 @@ jobs:
           python3 research/pattern_performance_landmark.py --source output/pattern/source.json --snapshot output/pattern/all-pattern-selection.json --out output/pattern/all-pattern-landmark.json "${chart_args[@]}"
           if [[ "$PRIVATE_CHARTS_MODE" != off ]]; then node tools/turso/private-pattern-charts.mjs "$PRIVATE_CHARTS_MODE" "$private_dir/bundle.json"; fi
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true'))
+        if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true'))
         with:
           name: BLUE_PATTERN_PERFORMANCE
           path: |
@@ -336,7 +378,7 @@ jobs:
             output/pattern/archive/
           if-no-files-found: error
       - name: Capture exact published private AI cases (manual only)
-        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.private_ai_cases_mode != 'off' && inputs.sessions != '60'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.private_ai_cases_mode != 'off' && inputs.sessions != '60'
         env:
           CASE_MODE: ${{ inputs.private_ai_cases_mode }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
@@ -349,25 +391,25 @@ jobs:
           node tools/turso/private-ai-short-cases.mjs "$CASE_MODE" "$private_dir/cases.json"
       - name: Exact frozen short recommendation execution research (manual only)
         id: exact_short_execution
-        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions != '60'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.exact_short_execution == true && inputs.sessions != '60'
         run: |
           python3 research/pattern_performance_short_execution.py --source output/pattern/source.json --snapshot research/adaptive-history/2026-12-10.json --out output/pattern/exact-short-execution.json
       - name: Preserve exact execution audit including parity-blocked report
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.exact_short_execution == true && inputs.sessions != '60' && steps.exact_short_execution.outcome != 'skipped' }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) && inputs.exact_short_execution == true && inputs.sessions != '60' && steps.exact_short_execution.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: BLUE_EXACT_SHORT_EXECUTION
           path: output/pattern/exact-short-execution.json
           if-no-files-found: warn
       - name: Mark completed automatic study when publication is disabled
-        if: github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED != 'true'
+        if: (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED != 'true'
         run: |
           mkdir -p output/eod-followup
           printf '%s\n' "$TARGET_DAY" > output/eod-followup/study-done.txt
         env:
           TARGET_DAY: ${{ steps.chain.outputs.day }}
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_run' && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED != 'true'
+        if: (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && steps.study_source.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED != 'true'
         with:
           name: BLUE_EOD_PATTERN_DONE_${{ steps.chain.outputs.day }}
           path: output/eod-followup/study-done.txt
@@ -376,7 +418,7 @@ jobs:
 
   publish:
     needs: study
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && needs.study.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || github.event_name == 'workflow_run') && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.recover_latest != true) || ((github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true)) && needs.study.outputs.ready == 'true' && vars.BLUE_ADAPTIVE_AUTO_ENABLED == 'true')) && (inputs.sessions == '60' || (github.event_name == 'workflow_run' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.recover_latest == true))) && vars.BLUE_ADAPTIVE_PUBLISH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
