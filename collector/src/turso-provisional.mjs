@@ -9,6 +9,7 @@ import {createClient} from '@libsql/client/web';
 import {ageDays,getKisQuote,getKisIndexQuote,getKisChartDailyQuote,kstParts,marketsFor,parseQuote} from './core.mjs';
 import {tursoDirectCachedToken} from './turso-direct.mjs';
 import {buildTursoMirrorStatements} from './turso-mirror.mjs';
+import {checkFinalEodCount} from './final-eod-count-cache.mjs';
 
 const PILOT_PAGE=10;
 const FULL_PAGE=40;
@@ -98,17 +99,20 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     // An independently audited same-day KRX EOD wins after the market closes.
     // If absent or incomplete, KIS observations remain provisional through 22:00.
     if(afterClose){
-      const current=await client.execute({sql:`SELECT row_count FROM blue_eod_ingest_audit_v1
+      const current=await client.execute({sql:`SELECT row_count,source,day_sha256 FROM blue_eod_ingest_audit_v1
         WHERE trade_day=? AND row_count>=1700 LIMIT 1`,args:[kst.date]});
       const audited=current.rows?.[0];
       if(audited){
         const expected=Number(audited.row_count);
-        if(!Number.isSafeInteger(expected)||expected>10000)
+        if(!Number.isSafeInteger(expected)||expected>10000){
+          deps.finalEodCountCache?.clear();
           return {status:'INVALID_CURRENT_EOD_AUDIT',trade_day:kst.date};
-        const actual=await client.execute({sql:'SELECT COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day=?',args:[kst.date]});
-        if(Number(actual.rows?.[0]?.n)===expected)
-          return {status:'VERIFIED_EOD_ALREADY_AVAILABLE',trade_day:kst.date};
-      }
+        }
+        const check=await checkFinalEodCount({client,cache:deps.finalEodCountCache,
+          database:url,day:kst.date,audit:audited,nowMs:now.getTime()});
+        if(check.complete)
+          return {status:'VERIFIED_EOD_ALREADY_AVAILABLE',trade_day:kst.date,eod_count_check:check.kind};
+      }else deps.finalEodCountCache?.clear();
     }
     stage='REFERENCE_AUDIT';
     const latest=await client.execute({sql:`SELECT trade_day,row_count
