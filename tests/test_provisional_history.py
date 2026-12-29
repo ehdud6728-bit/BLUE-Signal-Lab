@@ -8,8 +8,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 from provisional_history import prepare,load_versioned_marcap,saved_reference_upgrade
 
 class HistoryTests(unittest.TestCase):
-    def fixture(self):
-        days=pd.bdate_range(end="2026-11-23",periods=230)
+    def fixture(self,end="2026-11-23"):
+        days=pd.bdate_range(end=end,periods=230)
         rows=[(d,"000001","Sample","KOSPI",100,110,90,105,1000,105000) for d in days]
         rows.extend((days[-1],str(i).zfill(6),"Sample","KOSPI",100,110,90,105,1000,105000) for i in range(2,1701))
         return pd.DataFrame(rows,columns=["Date","Code","Name","Market","Open","High","Low","Close","Volume","Amount"])
@@ -52,13 +52,14 @@ class HistoryTests(unittest.TestCase):
             prepare(raw,"2026-11-23","saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=exporter,**k))
         self.assertEqual(exporter.call_args.args[2],["2026-11-20","2026-11-23"])
     def test_saved_reference_skips_documented_christmas_but_not_missing_session(self):
-        raw=self.fixture()
-        raw["Date"]=raw.Date+pd.Timedelta(days=31)
+        raw=self.fixture(end="2026-12-24")
+        self.assertEqual(raw.Date.max(),pd.Timestamp("2026-12-24"))
         exporter=Mock(side_effect=ValueError("PROVISIONAL_SAVED_DAY_MISSING"))
         with self.assertRaisesRegex(ValueError,"PROVISIONAL_SAVED_DAY_MISSING"):
             prepare(raw,"2026-12-28","saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=exporter,**k))
         self.assertEqual(exporter.call_args.args[2],["2026-12-28"])
         raw=raw[raw.Date.lt("2026-12-24")]
+        self.assertEqual(raw.Date.max(),pd.Timestamp("2026-12-23"))
         with self.assertRaisesRegex(ValueError,"PROVISIONAL_SAVED_DAY_MISSING"):
             prepare(raw,"2026-12-28","saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=exporter,**k))
         self.assertEqual(exporter.call_args.args[2],["2026-12-24","2026-12-28"])
