@@ -1,5 +1,12 @@
 # BLUE Signal Lab — 개발·운영 작업 기록
 
+## 2026-12-29 (KST) — 12/28 확정 분석·12/29 장중 게시 휴장일 장애 수정
+
+- 사용자 앱 12/28 검색 실패, 확정 저장일 12/24. PR #596 main 병합 및 웹 deploy run [52454093552](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/52454093552) 성공(웹만). 장애는 이전 main에서도 발생.
+- EOD run [52446275044](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/52446275044): KRX 12/28 정확일 2,655행 Turso write/readback 성공, 이후 full market scanner exit 20 `KRX_TRADED_MARKET_INCOMPLETE: KOSPI rows=0`, 연구/G80 단계 미실행. Provisional run [52454365682](https://github.com/ehdud6728-bit/BLUE-Signal-Lab/actions/runs/52454365682): reference 12/28, `PROVISIONAL_SAVED_DAY_MISSING:2026-12-25`. 둘 다 평일 후보 생성이 성탄절을 포함. EOD 에러 로그 자체는 실패 날짜를 출력하지 않아 날짜 귀속은 코드/같은 기간과 장중 로그 교차 추론. 별도 token steward run 52446706993의 D1_BACKUP_SYNC_FAILED는 이번 수정 범위 외.
+- KRX 2026 코스닥시장 공시일정 캘린더 12월(p25), 키움 주간 12/21 자료 p3, 12/25 보도 대조. 기존 동결 KRX 달력 hash/범위 유지, 명시 확인된 2026-12-25/31 휴장만 별도 집합으로 추가. EOD gap scanner, saved provisional reference 및 단일 EOD reuse에서 공통 후보 함수 적용. 정상 평일 누락은 중단(기존 KRX_DATE_NOT_AVAILABLE 중간일 무조건 생략 제거). 정확일 audited payload/row/hash 기준·랭킹·G80 계산/DB 구조·token·스케줄 변경 없음. 미래 날짜 달력은 완전한 달력으로 주장하지 않음.
+- 로컬 Python compileall 통과, 순수 캘린더 6그룹 단언 통과(기존 709거래일 hash 유지). full unittest 시도는 환경 requests 부재로 import 실패; 3개 기존 CI 테스트 파일에 회귀 추가(12/25 제외/12/24 실거래일 요구/12/31 제외 및 exact target). full CI·배포 및 실제 EOD/게시 복구 미검증. 병합 후 12/28 EOD apply 및 장중 publication recovery 별도로 운영자 확인. 생산 DB 수정/직접 재실행 없음.
+
 ## 2026-12-29 (KST) — 종가베팅 후보 관찰 v1 (연구 전용 PR)
 
 - 기준 main `8bf5a8cf651bd013c604a6166906e02cf4877134`. 사용자 승인으로 AI 패턴 연구 > 패턴 성과 > 종가베팅 관찰 메뉴 추가. v36 공개 관찰 분류(전일 고가·20일선 상회, 이전 20봉 확보)와 v37 종가/스윙 평가 분리 원칙 반영. 구체적인 매매 조건·수익성은 아직 검증하지 못함.

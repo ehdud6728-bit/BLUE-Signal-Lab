@@ -37,6 +37,12 @@ class HistoryReplaySourceTest(unittest.TestCase):
         self.assertFalse(can_reuse_verified_target(date(2026, 11, 18), date(2026, 11, 20)))
         self.assertFalse(can_reuse_verified_target(date(2026, 11, 13), date(2026, 11, 17)))
 
+    def test_december_reuse_does_not_hide_real_session_gap(self):
+        self.assertTrue(can_reuse_verified_target(date(2026,12,24),date(2026,12,28)))
+        self.assertFalse(can_reuse_verified_target(date(2026,12,23),date(2026,12,28)))
+        self.assertFalse(can_reuse_verified_target(date(2026,12,24),date(2026,12,25)))
+        self.assertTrue(can_reuse_verified_target(date(2026,12,29),date(2026,12,30)))
+
     def test_daily_source_provenance_matches_preexisting_labels(self):
         self.assertEqual(daily_legacy_source_label(SOURCE, True),
                          'KRX pykrx verified account daily')

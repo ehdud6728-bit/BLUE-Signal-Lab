@@ -51,6 +51,18 @@ class HistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"PROVISIONAL_SAVED_DAY_MISSING"):
             prepare(raw,"2026-11-23","saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=exporter,**k))
         self.assertEqual(exporter.call_args.args[2],["2026-11-20","2026-11-23"])
+    def test_saved_reference_skips_documented_christmas_but_not_missing_session(self):
+        raw=self.fixture()
+        raw["Date"]=raw.Date+pd.Timedelta(days=31)
+        exporter=Mock(side_effect=ValueError("PROVISIONAL_SAVED_DAY_MISSING"))
+        with self.assertRaisesRegex(ValueError,"PROVISIONAL_SAVED_DAY_MISSING"):
+            prepare(raw,"2026-12-28","saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=exporter,**k))
+        self.assertEqual(exporter.call_args.args[2],["2026-12-28"])
+        raw=raw[raw.Date.lt("2026-12-24")]
+        with self.assertRaisesRegex(ValueError,"PROVISIONAL_SAVED_DAY_MISSING"):
+            prepare(raw,"2026-12-28","saved","",upgrade=lambda *a,**k:saved_reference_upgrade(*a,export=exporter,**k))
+        self.assertEqual(exporter.call_args.args[2],["2026-12-24","2026-12-28"])
+
     def test_versioned_raw_cache_hit_integrity_and_revision(self):
         years=[2025,2026]; revision="a"*40
         session=Mock()

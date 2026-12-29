@@ -1,6 +1,7 @@
 """No-network tests for BLUE same-day KRX EOD provider and date guards."""
 import sys
 import unittest
+from unittest.mock import patch
 from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 
@@ -230,6 +231,25 @@ class SameDayTests(unittest.TestCase):
                 True, 'pykrx', 'fake-key', stock_module=FakeStock(mismatch=True),
                 session=session, allow_verified_fallback=False)
         self.assertEqual(session.calls, 0)
+
+    def test_december_gap_skips_only_documented_market_closure(self):
+        baseline=self.marcap_fixture(False)
+        baseline["Date"]=pd.Timestamp("2026-12-24")
+        verified=baseline.copy()
+        verified["Date"]=pd.Timestamp("2026-12-28")
+        with patch("market_scan_r11.pykrx_verified_day",return_value=verified) as mock:
+            _,days,_=upgraded_history(baseline,date(2026,12,28),False,"pykrx","")
+        self.assertEqual(days,["2026-12-28"])
+        self.assertEqual([call.args[0] for call in mock.call_args_list],[date(2026,12,28)])
+        baseline["Date"]=pd.Timestamp("2026-12-23")
+        with patch("market_scan_r11.pykrx_verified_day",side_effect=SourcePending("KRX_DATE_NOT_AVAILABLE: KOSPI")) as mock:
+            with self.assertRaisesRegex(SourcePending,"KRX_DATE_NOT_AVAILABLE"):
+                upgraded_history(baseline,date(2026,12,28),False,"pykrx","")
+        self.assertEqual(mock.call_args.args[0],date(2026,12,24))
+
+    def test_documented_holiday_target_rejected(self):
+        with self.assertRaisesRegex(SourcePending,"Documented KRX market closure"):
+            ensure_eod_request(date(2026,12,25),datetime(2026,12,29,16,0,tzinfo=KST))
 
     def test_historical_complete_marcap_unchanged(self):
         old = self.marcap_fixture(False)

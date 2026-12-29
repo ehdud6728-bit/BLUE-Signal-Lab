@@ -12,6 +12,8 @@ from market_scan_r08 import COLS
 from market_scan_r11 import upgraded_history,selected_provider,merge_verified_days
 from turso_history_replay_source import load_verified_day
 from daily_global_history_scope import prepare_verified_daily_scope
+from turso_history_sessions import known_closed_weekday, repair_session_candidates
+from datetime import timedelta
 
 def prepare(raw,reference,provider,key,upgrade=upgraded_history):
     ref=pd.Timestamp(reference)
@@ -33,8 +35,9 @@ def saved_reference_upgrade(base,target,today,provider,key,*,export=None,**kwarg
     latest=clean.date.max().date()
     if (target-latest).days>45:
         raise ValueError("PROVISIONAL_SAVED_HISTORY_GAP_TOO_LARGE")
-    days=[target.isoformat()] if latest>=target else [
-        d.date().isoformat() for d in pd.bdate_range(pd.Timestamp(latest)+pd.Timedelta(days=1),target)]
+    if target.weekday() >= 5 or known_closed_weekday(target):
+        raise ValueError("PROVISIONAL_REFERENCE_NOT_TRADING_CANDIDATE")
+    days=[target.isoformat()] if latest>=target else repair_session_candidates(latest+timedelta(days=1),target)
     if not days or days[-1]!=target.isoformat():
         raise ValueError("PROVISIONAL_REFERENCE_NOT_WEEKDAY")
     def invoke(root,reference,required):
