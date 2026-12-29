@@ -80,14 +80,14 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  const db=new DatabaseSync(':memory:');
  try{
  db.exec(`CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT,row_count INTEGER);
- CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,market TEXT,high INTEGER,low INTEGER,close INTEGER,amount INTEGER,PRIMARY KEY(trade_day,code));
+ CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,market TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,amount INTEGER,PRIMARY KEY(trade_day,code));
  CREATE TABLE blue_kis_provisional_daily_v1(trade_day TEXT,reference_day TEXT,market TEXT,code TEXT,name TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,observed_at_utc TEXT,source TEXT,date_basis TEXT);
  CREATE TABLE blue_kis_live_quotes_r141(trade_date TEXT,market TEXT,code TEXT,received_at_utc TEXT,payload_json TEXT);`);
  const ref='2026-12-28', day=closebetDay;
  for(let d=9;d<=28;d++){
   const dt='2026-12-'+String(d).padStart(2,'0');
   db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES (?,1700)').run(dt);
-  db.prepare("WITH RECURSIVE nums(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM nums WHERE i<1700) INSERT INTO blue_eod_daily_v1 SELECT ?, printf('%06d',i), 'fixture'||i,'KOSPI',100,90,95,10000000000 FROM nums").run(dt);
+  db.prepare("WITH RECURSIVE nums(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM nums WHERE i<1700) INSERT INTO blue_eod_daily_v1 SELECT ?, printf('%06d',i), 'fixture'||i,'KOSPI',96,100,90,95,10000000000 FROM nums").run(dt);
  }
  // One candidate lacks a past session; current reference remains complete.
  db.exec("DELETE FROM blue_eod_daily_v1 WHERE code='000002' AND trade_day='2026-12-09'");
@@ -119,6 +119,12 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  assert.equal(screened.screened_count,2);assert.equal(screened.price_gate_count,2);assert.equal(screened.history_missing_count,1);
  assert.equal(screened.total,1);assert.equal(screened.items[0].code,'000001');assert.equal(screened.items[0].candidate_kind,'BREAKOUT20');
  const screenedPage=readClosebetRawPage(screened,day,1,now,300,'ALL','RESEARCH');assert.equal(screenedPage.rows[0].candidateKind,'BREAKOUT20');
+ assert.equal(screenedPage.rows[0].chartBars.length,21);
+ assert.equal(screenedPage.rows[0].chartBars.at(-1).a,350e8);
+ const bad=structuredClone(screened);bad.items[0].chart_bars[20].c=104;
+ assert.throws(()=>readClosebetRawPage(bad,day,1,now,300,'ALL','RESEARCH'),/미니차트/);
+ assert.match(closebetReview({...screenedPage.rows[0],closePositionPct:49,highPullbackPct:-13,candle:{...screenedPage.rows[0].candle,upperLongerThanBody:true}},day).assessment,/긴 윗꼬리/);
+ assert.match(closebetReview({...screenedPage.rows[0],closePositionPct:97,candle:{...screenedPage.rows[0].candle,upperLongerThanBody:false}},day).assessment,/상승을 보장하지/);
  assert.throws(()=>readClosebetRawPage({...screened,items:[{...screened.items[0],candidate_kind:'RECOVER_MA20'}]},day,1,now,300,'ALL','RESEARCH'));
  db.exec("UPDATE blue_eod_daily_v1 SET high=120 WHERE code='000001' AND trade_day='2026-12-10'");
  const recover=await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH'},now);
@@ -182,4 +188,14 @@ test('price structure: exact boundary, wick geometry, unknown lookback and param
  assert.equal(candleFacts(100,100,100,100,100,null).upperWickShare,null);
  assert.equal(candleFacts(100,100,100,100,100,null).priorHighState,'UNKNOWN');
  assert.equal(candleFacts(105,99,112,96,95,100).upperLongerThanBody,true);
+});
+
+test('closebet evidence UI displays actual mini-chart and source-specific unknowns',()=>{
+ const ui=readFileSync(new URL('../web/src/ClosebetObservation.tsx',import.meta.url),'utf8');
+ const chart=readFileSync(new URL('../web/src/ClosebetMiniChart.tsx',import.meta.url),'utf8');
+ assert.match(ui,/<ClosebetMiniChart r=\{r\}/);
+ assert.match(ui,/review.sourceChecks.map/);
+ assert.match(chart,/r.chartBars/);
+ assert.match(chart,/미니차트 표시 보류/);
+ assert.match(chart,/실제 매물대가 아닙니다/);
 });
