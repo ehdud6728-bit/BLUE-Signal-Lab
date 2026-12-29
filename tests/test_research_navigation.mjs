@@ -80,7 +80,7 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  const db=new DatabaseSync(':memory:');
  try{
  db.exec(`CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT,row_count INTEGER);
- CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,market TEXT,high INTEGER,low INTEGER,close INTEGER,amount INTEGER);
+ CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,market TEXT,high INTEGER,low INTEGER,close INTEGER,amount INTEGER,PRIMARY KEY(trade_day,code));
  CREATE TABLE blue_kis_provisional_daily_v1(trade_day TEXT,reference_day TEXT,market TEXT,code TEXT,name TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,observed_at_utc TEXT,source TEXT,date_basis TEXT);
  CREATE TABLE blue_kis_live_quotes_r141(trade_date TEXT,market TEXT,code TEXT,received_at_utc TEXT,payload_json TEXT);`);
  const ref='2026-12-28', day=closebetDay;
@@ -115,6 +115,17 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,minEok:500},now)).total,1);
  assert.deepEqual(result.items.map(x=>x.code),['000002','000001']);
  const page=readClosebetRawPage(result,day,1,now,300);
+ const screened=await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH'},now);
+ assert.equal(screened.screened_count,2);assert.equal(screened.price_gate_count,2);assert.equal(screened.history_missing_count,1);
+ assert.equal(screened.total,1);assert.equal(screened.items[0].code,'000001');assert.equal(screened.items[0].candidate_kind,'BREAKOUT20');
+ const screenedPage=readClosebetRawPage(screened,day,1,now,300,'ALL','RESEARCH');assert.equal(screenedPage.rows[0].candidateKind,'BREAKOUT20');
+ assert.throws(()=>readClosebetRawPage({...screened,items:[{...screened.items[0],candidate_kind:'RECOVER_MA20'}]},day,1,now,300,'ALL','RESEARCH'));
+ db.exec("UPDATE blue_eod_daily_v1 SET high=120 WHERE code='000001' AND trade_day='2026-12-10'");
+ const recover=await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH'},now);
+ assert.equal(recover.items[0].candidate_kind,'RECOVER_MA20');assert.equal(readClosebetRawPage(recover,day,1,now,300,'ALL','RESEARCH').rows[0].candidateKind,'RECOVER_MA20');
+ db.exec("UPDATE blue_eod_daily_v1 SET amount=40000000000 WHERE code='000001'");
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH'},now)).total,0);
+ db.exec("UPDATE blue_eod_daily_v1 SET amount=10000000000,high=100 WHERE code='000001'");
  assert.equal(page.rows[0].prior20High,null);assert.equal(page.rows[1].prior20High,100);assert.equal(page.rows[1].amountRatio20,3.5);assert.equal(page.rows[1].ma20,95.5);
  assert.equal(page.rows[1].inverse,null);assert.deepEqual(page.rows[1].signals,[]);
  assert.equal((await closebetLiveRead(run,day,ref,1700,'fixture1',args,now)).total,1);
@@ -131,6 +142,11 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  assert.equal((await closebetLiveRead(run,day,ref,1700,'%',args,now)).total,0);
  const early=await closebetLiveRead(run,day,ref,1700,'',args,new Date('2026-12-29T06:29:30Z'));
  assert.equal(early.observed_count,1);assert.equal(early.items[0].code,'000003');
+ const earlyCandidate=await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH'},new Date('2026-12-29T06:29:30Z'));
+ assert.equal(earlyCandidate.total,1);
+ db.exec("UPDATE blue_kis_provisional_daily_v1 SET observed_at_utc='2026-12-29T06:10:00Z' WHERE code='000003'; UPDATE blue_kis_live_quotes_r141 SET received_at_utc='2026-12-29T06:10:00Z',payload_json=json_set(payload_json,'$.received_at_utc','2026-12-29T06:10:00Z') WHERE code='000003'");
+ const stale=await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH'},new Date('2026-12-29T06:29:30Z'));
+ assert.equal(stale.screened_count,1);assert.equal(stale.price_gate_count,0);assert.equal(stale.total,0);
  assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,page:2},now)).items.length,0);
  assert.throws(()=>readClosebetRawPage({...result,observed_count:8},day,1,now,300));
  // Rejected high filters operate on the entire eligible set before pagination.
@@ -141,13 +157,19 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  for(let i=10;i<=21;i++)insert(i,'2026-12-29T06:35:00Z',1000e8+i);
  const paged=await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'ABOVE_PREV_HIGH',page:2},now);
  assert.equal(paged.total,13);assert.equal(paged.items.length,3);assert.equal(paged.items.at(-1).code,'000001');
+ const researchPage2=await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH',page:2},now);
+ assert.equal(researchPage2.total,13);assert.equal(researchPage2.items.length,3);assert.equal(researchPage2.items.at(-1).code,'000001');
+ for(let i=30;i<=430;i++)insert(i,'2026-12-29T06:35:00Z',1000e8+i);
+ const tooMany=await closebetLiveRead(run,day,ref,1700,'',{...args,selection:'RESEARCH'},now);
+ assert.equal(tooMany.candidate_status,'LIMIT_EXCEEDED');assert.equal(tooMany.total,0);assert.ok(tooMany.price_gate_count>400);assert.deepEqual(tooMany.items,[]);
+ assert.equal(readClosebetRawPage(tooMany,day,1,now,300,'ALL','RESEARCH').candidateStatus,'LIMIT_EXCEEDED');
  db.exec("INSERT INTO blue_kis_live_quotes_r141 SELECT * FROM blue_kis_live_quotes_r141 WHERE code='000001'");
  await assert.rejects(closebetLiveRead(run,day,ref,1700,'',args,now),/INVALID_CLOSEBET_COUNTS/);
  }finally{db.close()}
 });
 test('raw route: manual bounded query; no writes or ranking side effects',()=>{
  const u=makeClosebetRawQuery('https://example.invalid',closebetDay,'',300,2);
- assert.equal(u.pathname,'/api/research/provisional');assert.equal(u.searchParams.get('view'),'closebet');assert.deepEqual(closebetParams(u.searchParams),{minEok:300,page:2,structure:'ALL'});
+ assert.equal(u.pathname,'/api/research/provisional');assert.equal(u.searchParams.get('view'),'closebet');assert.deepEqual(closebetParams(u.searchParams),{minEok:300,page:2,structure:'ALL',selection:'ALL'});
  assert.equal(closebetParams(new URLSearchParams('min_amount_eok=99&page=1')),null);
 });
 
