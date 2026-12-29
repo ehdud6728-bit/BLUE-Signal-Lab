@@ -1,0 +1,66 @@
+// RESEARCH_ONLY. An observation of a stored KIS snapshot, not a closing-price signal.
+export const CLOSEBET_VERSION='closebet-observation-v1';
+export const kstDay=(d:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+type Obj=Record<string,unknown>;
+const obj=(x:unknown):Obj|null=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Obj:null;
+const positive=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>0;
+const integer=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
+const stamp=(x:unknown):x is string=>typeof x==='string'&&Number.isFinite(Date.parse(x));
+const dayFormat=(x:unknown):x is string=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
+const pct=(v:number,base:number)=>100*(v/base-1);
+type Bar={t:string;o:number;h:number;l:number;c:number};
+export type Observation={
+ code:string;name:string;price:number;observedAt:string;ageMinutes:number;stale:boolean;
+ turnoverEok:number|null;amountRatio20:number|null;historyBars:number;kind:'BREAKOUT_WATCH'|'REBOUND_WATCH'|'INSUFFICIENT_HISTORY';
+ prevHigh:number|null;prior20High:number|null;prior20Low:number|null;ma20:number|null;changePct:number|null;
+ prevHighDistancePct:number|null;prior20HighDistancePct:number|null;highPullbackPct:number|null;closePositionPct:number|null;
+ inverse:boolean|null;signals:string[];flow:null;marketContext:null;actualSupply:null;
+};
+export type ObservationPage={status:'NOT_PUBLISHED'|'VERIFIED_EOD_AVAILABLE'|'KIS_PROVISIONAL_PATTERNS';day:string;page:number;total:number;observedCount:number|null;matchedCount:number|null;snapshotId:string|null;scanAt:string|null;referenceDay:string|null;rows:Observation[]};
+function barsFor(raw:unknown,day:string,reference:string,price:number):Bar[]{
+ const c=obj(raw);if(c?.basis!=='PROVISIONAL_STORED_V1'||c.day!==day||c.reference_day!==reference||!Array.isArray(c.bars)||c.bars.length<2||c.bars.length>121)return [];
+ const bars:Bar[]=[];
+ for(const rawBar of c.bars){
+  const b=obj(rawBar);if(!b||!dayFormat(b.t)||!positive(b.o)||!positive(b.h)||!positive(b.l)||!positive(b.c)||b.l>Math.min(b.o,b.c)||b.h<Math.max(b.o,b.c)||b.t>day||(bars.length&&bars[bars.length-1].t>=b.t))return [];
+  bars.push({t:b.t,o:b.o,h:b.h,l:b.l,c:b.c});
+ }
+ return bars.at(-1)?.t===day&&bars.at(-1)?.c===price&&bars.at(-2)?.t===reference?bars:[];
+}
+export function makeClosebetQuery(api:string,day:string,q:string,minEok:number,page:number):URL{
+ // No broad unrestricted requests; each manually requested page reuses the existing API.
+ if(!dayFormat(day)||!Number.isSafeInteger(minEok)||minEok<100||minEok>50000||!Number.isSafeInteger(page)||page<1||page>1000||q.length>50||/[\u0000-\u001f]/.test(q))throw Error('검색 조건을 확인하세요.');
+ const u=new URL(api+'/api/research/provisional-patterns');
+ for(const [k,v] of Object.entries({date:day,q:q.trim(),min_amount_eok:String(minEok),page:String(page),sort:'recent',highlight_up:'off'}))u.searchParams.set(k,v);
+ return u;
+}
+export function readClosebetPage(raw:unknown,day:string,page:number,now:Date,minEok:number):ObservationPage{
+ const p=obj(raw);
+ if(!p||p.day!==day||p.page!==page||p.storage!=='TURSO'||p.pattern_confirmed!==false||p.complete_market!==false||!integer(p.total)||!Array.isArray(p.items)||p.limit!==10||p.items.length>10)throw Error('게시 데이터 형식 또는 기준일 불일치');
+ const result:ObservationPage={status:'NOT_PUBLISHED',day,page,total:p.total,observedCount:null,matchedCount:null,snapshotId:null,scanAt:null,referenceDay:null,rows:[]};
+ if(p.data_status==='NOT_PUBLISHED'||p.data_status==='VERIFIED_EOD_AVAILABLE'){
+  if(p.items.length||p.total!==0)throw Error('게시 상태 불일치');
+  return {...result,status:p.data_status};
+ }
+ if(p.data_status!=='KIS_PROVISIONAL_PATTERNS'||typeof p.snapshot_id!=='string'||!/^[a-f0-9]{64}$/.test(p.snapshot_id)||!stamp(p.scan_asof_utc)||kstDay(new Date(p.scan_asof_utc))!==day||Date.parse(p.scan_asof_utc)>now.getTime()||!dayFormat(p.reference_day)||p.reference_day>=day||!integer(p.observed_count)||!integer(p.matched_count)||p.matched_count>p.observed_count||p.total>p.matched_count||p.items.length!==Math.max(0,Math.min(10,p.total-(page-1)*10)))throw Error('스냅샷 검증 실패');
+ const seen=new Set<string>();
+ for(const item of p.items){
+  const r=obj(item),e=obj(r?.extras);
+  if(!r||!e||typeof r.code!=='string'||!/^[0-9A-Z]{6}$/.test(r.code)||seen.has(r.code)||typeof r.name!=='string'||!positive(r.price)||r.provisional!==true||r.pattern_confirmed!==false||!stamp(r.observed_at_utc)||kstDay(new Date(r.observed_at_utc))!==day||Date.parse(r.observed_at_utc)>Date.parse(p.scan_asof_utc)||e.provisional_snapshot_id!==p.snapshot_id||!Array.isArray(r.signals)||!r.signals.every(x=>typeof x==='string')||r.turnover_available!==true||!positive(r.traded_amount_krw)||r.traded_amount_krw<minEok*1e8)throw Error('후보 데이터 검증 실패');
+  seen.add(r.code);
+  const price=r.price,bars=barsFor(e.provisional_mini_context_v1,day,p.reference_day,price),prior=bars.slice(0,-1),last=bars.at(-1),prev=prior.at(-1);
+  // v36 label: observed price > previous high AND stored MA20; 20 prior bars minimum.
+  // Never describe local high/low proxies as volume-by-price supply or a stop order.
+  const ma20=positive(e.ma20)?e.ma20:null,prior20=prior.length>=20?prior.slice(-20):[];
+  const prior20High=prior20.length?Math.max(...prior20.map(b=>b.h)):null,prior20Low=prior20.length?Math.min(...prior20.map(b=>b.l)):null;
+  const ageMinutes=(now.getTime()-Date.parse(r.observed_at_utc))/60000;
+  const kind=prior.length<20||ma20===null||!prev?'INSUFFICIENT_HISTORY':price>prev.h&&price>ma20?'BREAKOUT_WATCH':'REBOUND_WATCH';
+  result.rows.push({code:r.code,name:r.name,price,observedAt:r.observed_at_utc,ageMinutes,stale:ageMinutes>15,
+   turnoverEok:r.traded_amount_krw/1e8,amountRatio20:positive(e.amount_ratio20)?e.amount_ratio20:null,historyBars:bars.length,kind,
+   prevHigh:prev?.h??null,prior20High,prior20Low,ma20,changePct:prev?pct(price,prev.c):null,
+   prevHighDistancePct:prev?pct(prev.h,price):null,prior20HighDistancePct:prior20High===null?null:pct(prior20High,price),
+   highPullbackPct:last?pct(price,last.h):null,closePositionPct:last&&last.h>last.l?100*(price-last.l)/(last.h-last.l):null,
+   inverse:ma20!==null&&positive(e.ma40)&&positive(e.ma60)?ma20<e.ma40&&e.ma40<e.ma60:null,
+   signals:r.signals,flow:null,marketContext:null,actualSupply:null});
+ }
+ return {...result,status:'KIS_PROVISIONAL_PATTERNS',snapshotId:p.snapshot_id,scanAt:p.scan_asof_utc,referenceDay:p.reference_day,observedCount:p.observed_count,matchedCount:p.matched_count};
+}
