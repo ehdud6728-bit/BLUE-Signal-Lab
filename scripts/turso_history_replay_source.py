@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 
 import pandas as pd
+from turso_history_sessions import known_closed_weekday, repair_session_candidates
 
 
 SOURCES = {'KRX_PYKRX_EXACT_DAY_VERIFIED', 'KRX_OPENAPI_EXACT_DAY_VERIFIED'}
@@ -24,17 +25,19 @@ MAX_INT = (1 << 63) - 1
 
 
 def can_reuse_verified_target(source_latest: date, target: date) -> bool:
-    """Avoid losing intervening bars when marcap lags more than one weekday.
+    """Avoid losing intervening bars when marcap lags more than one candidate session.
 
     If marcap already reaches the target, replacing that single audited day is
     safe. Otherwise, when more than one weekday is absent, retain the original
-    verified multi-day KRX repair path. This is not an exchange holiday
+    verified multi-day KRX repair path. This is not a complete exchange holiday
     calendar or permission to invent missing EOD rows.
     """
+    if target.weekday() >= 5 or known_closed_weekday(target):
+        return False
     if source_latest >= target:
         return True
-    weekdays = pd.bdate_range(source_latest + timedelta(days=1), target)
-    return len(weekdays) <= 1
+    sessions = repair_session_candidates(source_latest + timedelta(days=1), target)
+    return sessions == [target.isoformat()]
 
 
 def daily_legacy_source_label(verified_source: str, account_available: bool) -> str:

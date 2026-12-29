@@ -38,6 +38,8 @@ from corporate_actions import (adjust_verified_actions, ADJUSTED, ALREADY_ADJUST
 from turso_history_replay_source import (load_verified_day, can_reuse_verified_target,
                                          daily_legacy_source_label)
 
+from turso_history_sessions import known_closed_weekday, repair_session_candidates
+
 KST = timezone(timedelta(hours=9))
 EOD_MIN_TIME_KST = time(15, 40)
 MIN_MARKET_ROWS = {"KOSPI": 400, "KOSDAQ": 400}
@@ -61,6 +63,8 @@ def ensure_eod_request(target: date, now: datetime) -> bool:
         raise SourcePending("SOURCE_PENDING: Current-day EOD not eligible before 15:40 KST; use separate intraday source")
     if target.weekday() >= 5:
         raise SourcePending("SOURCE_PENDING: Weekend is not a KRX regular trading day")
+    if known_closed_weekday(target):
+        raise SourcePending("SOURCE_PENDING: Documented KRX market closure")
     return target == local.date()
 
 
@@ -236,6 +240,8 @@ def upgraded_history(raw: pd.DataFrame, target: date, today: bool, provider: str
     On today, force KRX proof even if marcap already has >=1700 rows. On older
     days, preserve exact existing well-covered baseline dates and results.
     """
+    if target.weekday() >= 5 or known_closed_weekday(target):
+        raise SourcePending("KRX_TARGET_DATE_NOT_TRADING_CANDIDATE")
     prices = normalise(raw)
     if prices.empty:
         raise SourcePending("MARCAP_NO_VALID_RECORDS")
@@ -247,8 +253,7 @@ def upgraded_history(raw: pd.DataFrame, target: date, today: bool, provider: str
         gap = (target - latest).days
         if gap > max_days:
             raise SourcePending(f"BACKFILL_TOO_LARGE: {gap} days; refresh marcap first")
-        days = [latest + timedelta(days=i) for i in range(1, gap+1)
-                if (latest+timedelta(days=i)).weekday() < 5]
+        days = [date.fromisoformat(stamp) for stamp in repair_session_candidates(latest + timedelta(days=1), target)]
     else:
         days = [target]
     additions = []
@@ -279,9 +284,8 @@ def upgraded_history(raw: pd.DataFrame, target: date, today: bool, provider: str
             else:
                 daily = openapi_verified_day(d, key, session=session)
         except SourcePending as exc:
-            # No normal weekday is silently accepted as missing for target.
-            if d != target and str(exc).startswith("KRX_DATE_NOT_AVAILABLE:"):
-                continue  # intermediate exchange holiday
+            # Unknown empty weekdays are failures even when intermediate.
+            # Documented closures were excluded before any provider request.
             raise
         additions.append(daily)
         added_days.append(d.isoformat())

@@ -44,6 +44,29 @@ def frozen_sessions():
         raise ValueError('HISTORY_FROZEN_CALENDAR_HASH_MISMATCH')
     return result
 
+# Exact late-2026 closures separately documented; do not alter the frozen
+# historical index-calendar hash. The KRX calendar and Kiwoom weekly schedule
+# corroborate 2026-12-25; KRX lists 2026-12-31 as year-end market closure.
+ANNOUNCED_CLOSED = frozenset(("2026-12-25", "2026-12-31"))
+ANNOUNCED_CLOSED_SOURCES = (
+    "https://kind.krx.co.kr/external/dst/reference/11625/2026%20%EC%BD%94%EC%8A%A4%EB%8B%A5%EC%8B%9C%EC%9E%A5%20%EA%B3%B5%EC%8B%9C%EC%9D%BC%EC%A0%95%20%EC%BA%98%EB%A6%B0%EB%8D%94_vF.pdf#page=25",
+    "https://invest.kiwoom.com/inv/resource/202612/UploadFile_20261221074725000477.pdf#page=3",
+    "https://www.bntnews.co.kr/article/view/bnt202612250037",
+)
+
+def known_closed_weekday(day: date) -> bool:
+    """Only explicitly documented dates; missing market data is not proof."""
+    stamp = day.isoformat()
+    if FROZEN_START <= day <= FROZEN_END:
+        frozen_sessions()
+        return stamp in FROZEN_CLOSED
+    return stamp in ANNOUNCED_CLOSED
+
+def repair_session_candidates(start: date, end: date) -> list[str]:
+    """Exclude known closures, leave every other weekday subject to exact proof."""
+    return [stamp for stamp in weekday_candidates(start, end)
+            if not known_closed_weekday(date.fromisoformat(stamp))]
+
 def history_candidates(start: date, end: date):
     frozen_sessions()
     weekdays = weekday_candidates(start, end)
