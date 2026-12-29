@@ -69,5 +69,85 @@ test('closebet: manual, bounded query reuses only existing read route, no AI/ran
  assert.throws(()=>makeClosebetQuery('https://example.invalid',closebetDay,'',0,1));assert.throws(()=>makeClosebetQuery('https://example.invalid',closebetDay,'',300,1001));
  assert.equal(kstDay(new Date('2026-12-28T15:00:00Z')),closebetDay);
  const ui=readFileSync(new URL('../web/src/ClosebetObservation.tsx',import.meta.url),'utf8');
- assert.match(ui,/credentials:'include',cache:'no-store'/);assert.doesNotMatch(ui,/setInterval|localStorage|method:\s*['"]POST/);assert.match(ui,/JSON.stringify\(\{version:CLOSEBET_VERSION/);
+ assert.match(ui,/credentials:'include',cache:'no-store'/);assert.doesNotMatch(ui,/setInterval|localStorage|method:\s*['"]POST/);assert.match(ui,/JSON.stringify\(\{version:query.scope/);
+});
+
+
+import {DatabaseSync} from 'node:sqlite';
+import {closebetParams,closebetLiveRead} from '../worker/src/closebet-live-read.ts';
+import {makeClosebetRawQuery,readClosebetRawPage,candleFacts} from '../web/src/closebet-observation.ts';
+test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover sort, prior history, no pattern dependency',async()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+ db.exec(`CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT,row_count INTEGER);
+ CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,high INTEGER,low INTEGER,close INTEGER,amount INTEGER);
+ CREATE TABLE blue_kis_provisional_daily_v1(trade_day TEXT,reference_day TEXT,market TEXT,code TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,observed_at_utc TEXT,source TEXT,date_basis TEXT);
+ CREATE TABLE blue_kis_live_quotes_r141(trade_date TEXT,market TEXT,code TEXT,received_at_utc TEXT,payload_json TEXT);`);
+ const ref='2026-12-28', day=closebetDay;
+ for(let d=9;d<=28;d++){
+  const dt='2026-12-'+String(d).padStart(2,'0');
+  db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES (?,1700)').run(dt);
+  db.prepare("WITH RECURSIVE nums(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM nums WHERE i<1700) INSERT INTO blue_eod_daily_v1 SELECT ?, printf('%06d',i), 'fixture'||i,100,90,95,10000000000 FROM nums").run(dt);
+ }
+ // One candidate lacks a past session; current reference remains complete.
+ db.exec("DELETE FROM blue_eod_daily_v1 WHERE code='000002' AND trade_day='2026-12-09'");
+ const daily='KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL';
+ const insert=(i,at,amount,mutate=null,withReceipt=true)=>{
+  const code=String(i).padStart(6,'0');
+  db.prepare('INSERT INTO blue_kis_provisional_daily_v1 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(day,ref,'J',code,99,112,96,105,123,at,daily,'KIS_REPORTED_TRADE_DATE');
+  const p={code,trade_date_kst:day,received_at_utc:at,reported_trade_date:'20261229',source:'KIS_REST_INQUIRE_DAILY_PRICE',is_confirmed_daily:false,price:105,open:99,high:112,low:96,accumulated_volume:123,accumulated_amount_krw:amount};
+  if(mutate)mutate(p);
+  if(withReceipt)db.prepare('INSERT INTO blue_kis_live_quotes_r141 VALUES (?,?,?,?,?)').run(day,'J',code,at,JSON.stringify(p));
+ };
+ insert(1,'2026-12-29T06:31:00Z',350e8);insert(2,'2026-12-29T06:32:00Z',600e8);
+ insert(3,'2026-12-29T06:29:00Z',999e8);insert(4,'2026-12-29T06:33:00Z',null);
+ insert(5,'2026-12-29T06:34:00Z',90e8);insert(6,'2026-12-29T06:34:00Z',999e8,p=>p.price=999);
+ insert(7,'2026-12-29T06:34:00Z',999e8,null,false);
+ const run=async(sql,args)=>db.prepare(sql).all(...args);
+ const now=new Date('2026-12-29T06:40:00Z'),args={minEok:300,page:1};
+ const result=await closebetLiveRead(run,day,ref,1700,'',args,now);
+ assert.equal(result.raw_count,7);assert.equal(result.observed_count,4);assert.equal(result.turnover_available_count,3);assert.equal(result.total,2);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'ABOVE_PREV_HIGH'},now)).total,2);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'REJECTED_PREV_HIGH'},now)).total,0);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'LONG_UPPER_WICK'},now)).total,2);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'GAP_UP'},now)).total,2);
+ assert.throws(()=>readClosebetRawPage({...result,structure:'REJECTED_PREV_HIGH'},day,1,now,300,'REJECTED_PREV_HIGH'));
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,minEok:500},now)).total,1);
+ assert.deepEqual(result.items.map(x=>x.code),['000002','000001']);
+ const page=readClosebetRawPage(result,day,1,now,300);
+ assert.equal(page.rows[0].prior20High,null);assert.equal(page.rows[1].prior20High,100);assert.equal(page.rows[1].amountRatio20,3.5);assert.equal(page.rows[1].ma20,95.5);
+ assert.equal(page.rows[1].inverse,null);assert.deepEqual(page.rows[1].signals,[]);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'fixture1',args,now)).total,1);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'%',args,now)).total,0);
+ const early=await closebetLiveRead(run,day,ref,1700,'',args,new Date('2026-12-29T06:29:30Z'));
+ assert.equal(early.observed_count,1);assert.equal(early.items[0].code,'000003');
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,page:2},now)).items.length,0);
+ assert.throws(()=>readClosebetRawPage({...result,observed_count:8},day,1,now,300));
+ // Rejected high filters operate on the entire eligible set before pagination.
+ db.exec("UPDATE blue_kis_provisional_daily_v1 SET close=100 WHERE code='000002'; UPDATE blue_kis_live_quotes_r141 SET payload_json=json_set(payload_json,'$.price',100) WHERE code='000002'");
+ const rejected=await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'REJECTED_PREV_HIGH'},now);
+ assert.equal(rejected.total,1);assert.equal(rejected.observed_count,4);assert.equal(rejected.items[0].code,'000002');
+ assert.equal(readClosebetRawPage(rejected,day,1,now,300,'REJECTED_PREV_HIGH').rows[0].candle.priorHighState,'UNKNOWN');
+ for(let i=10;i<=21;i++)insert(i,'2026-12-29T06:35:00Z',1000e8+i);
+ const paged=await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'ABOVE_PREV_HIGH',page:2},now);
+ assert.equal(paged.total,13);assert.equal(paged.items.length,3);assert.equal(paged.items.at(-1).code,'000001');
+ db.exec("INSERT INTO blue_kis_live_quotes_r141 SELECT * FROM blue_kis_live_quotes_r141 WHERE code='000001'");
+ await assert.rejects(closebetLiveRead(run,day,ref,1700,'',args,now),/INVALID_CLOSEBET_COUNTS/);
+ }finally{db.close()}
+});
+test('raw route: manual bounded query; no writes or ranking side effects',()=>{
+ const u=makeClosebetRawQuery('https://example.invalid',closebetDay,'',300,2);
+ assert.equal(u.pathname,'/api/research/provisional');assert.equal(u.searchParams.get('view'),'closebet');assert.deepEqual(closebetParams(u.searchParams),{minEok:300,page:2,structure:'ALL'});
+ assert.equal(closebetParams(new URLSearchParams('min_amount_eok=99&page=1')),null);
+});
+
+test('price structure: exact boundary, wick geometry, unknown lookback and parameter allowlist',()=>{
+ assert.equal(closebetParams(new URLSearchParams('min_amount_eok=300&structure=evil')),null);
+ assert.equal(makeClosebetRawQuery('https://example.invalid',closebetDay,'',500,1,'GAP_UP').searchParams.get('structure'),'GAP_UP');
+ assert.equal(candleFacts(100,95,105,90,98,100).priorHighState,'REJECTED');
+ assert.equal(candleFacts(100,95,100,90,98,100).priorHighState,'NOT_ABOVE');
+ assert.equal(candleFacts(101,95,105,90,98,100).priorHighState,'ABOVE');
+ assert.equal(candleFacts(100,100,100,100,100,null).upperWickShare,null);
+ assert.equal(candleFacts(100,100,100,100,100,null).priorHighState,'UNKNOWN');
+ assert.equal(candleFacts(105,99,112,96,95,100).upperLongerThanBody,true);
 });

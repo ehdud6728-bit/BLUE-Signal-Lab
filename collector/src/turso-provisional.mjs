@@ -167,16 +167,20 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
       // monopolize the first batch. The KIS request cap is unchanged.
       const source=afterClose?'KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL':'KIS_REST_INQUIRE_PRICE_PROVISIONAL';
       const pivot=String(marketRows[0].code);
+      // 15:20 daily endpoint data is still pre-close. At the true regular close
+      // it must compete as missing evidence, with the same rotating tie-break.
+      const closeProof=afterClose&&kst.seconds>=15*3600+30*60;
+      const closeAt=new Date(kst.date+'T15:30:00+09:00').toISOString();
       const table=await client.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='blue_kis_provisional_daily_v1'");
       provisionalTableExists=table.rows.length>0;
       if(provisionalTableExists){
         const next=await client.execute({sql:`SELECT e.code,e.name,e.close,COUNT(*) OVER () AS universe_count
           FROM blue_eod_daily_v1 e LEFT JOIN blue_kis_provisional_daily_v1 p
-          ON p.trade_day=? AND p.code=e.code AND p.reference_day=e.trade_day AND p.market='J' AND p.source=?
+          ON p.trade_day=? AND p.code=e.code AND p.reference_day=e.trade_day AND p.market='J' AND p.source=?${closeProof?" AND julianday(p.observed_at_utc)>=julianday(?)":""}
           WHERE e.trade_day=?
           ORDER BY CASE WHEN p.code IS NULL THEN 0 ELSE 1 END,p.observed_at_utc,
           CASE WHEN e.code>=? THEN 0 ELSE 1 END,e.code LIMIT ?`,
-          args:[kst.date,source,day,pivot,pageWidth]});
+          args:[kst.date,source,...(closeProof?[closeAt]:[]),day,pivot,pageWidth]});
         marketRows=next.rows||[];
         if(!marketRows.length||marketRows.length>pageWidth)throw Error('INVALID_PROVISIONAL_SWEEP');
         if(marketRows.some(r=>Number(r.universe_count)!==expected))
@@ -194,7 +198,7 @@ export async function collectTursoProvisional(env,now=new Date(),deps={}){
     // Every fifth minute, refresh a few recently audited pattern candidates
     // before the rotating market sweep. Never use unaudited/D1 candidates.
     let priority=[];
-    if(mode==='FULL'&&minute%5===0){
+    if(mode==='FULL'&&!afterClose&&minute%5===0){
       try{
         const latestResearch=await client.execute({sql:`SELECT trade_day,row_count
           FROM blue_research_signal_audit_v1 WHERE trade_day<=? AND row_count>0
