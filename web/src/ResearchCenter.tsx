@@ -9,7 +9,7 @@ import {patternLabel} from './research-pattern-label';
 import {currentHighReturn} from './HighReturnProfiles';
 import {currentCombined} from './CombinedPatternResearch';
 import './research-center.css';
-export type ResearchTab='center'|'market'|'overview'|'ranking'|'recommend'|'radar'|'profit'|'highreturn'|'combined'|'p2forward'|'entrypoint';
+export type ResearchTab='center'|'market'|'overview'|'ranking'|'recommend'|'radar'|'profit'|'highreturn'|'combined'|'p2forward'|'entrypoint'|'closebet';
 type ProfitRow={calculation_audit?:string;group:string;pattern:string;horizon:number;n:number;dates:number;stocks:number;up_pct:number;mean_pct:number;median_pct:number;min_pct:number;mean_gain_pct:number|null;mean_loss_pct:number|null;payoff_ratio:number|null;profit_factor:number|null;worst_5pct_mean_pct:number;tail_count:number;target_5_pct:number;target_10_pct:number;target_20_pct:number;win_count:number;loss_count:number;flat_count:number};
 type ProfitData={asof:string;sessions:number;rows:ProfitRow[];audit?:{source_sha256:string;report_sha256:string;checked:number;unsupported:number;failed:number;scope:string}|null};
 const periods=[1,2,3,5,10,20];
@@ -86,7 +86,7 @@ export default function ResearchCenter({onNavigate}:{onNavigate:(tab:ResearchTab
  <details className="rc-fold"><summary>종목별 발견일 성과 · 익절 연구</summary><ForwardSymbolLookup/></details>
  <PrivateResearchCases/>
  </section>
- <div className="rc-nav-grid">{([['market','시황·순환매','대장주·후발주 / AI 대응'],['radar','시장 변화·이력','상승·하락 방향성 / 신규 조건'],['overview','연구 관리','데이터 확보 / 익절·손절'],['profit','수익성 연구','손익비 / 큰 손실']] as const).map(([tab,title,desc])=><button key={tab} type="button" onClick={()=>onNavigate(tab)}><strong>{title} ›</strong><small>{desc}</small></button>)}</div>
+ <div className="rc-nav-grid">{([['market','시황·순환매','대장주·후발주 / AI 대응'],['radar','시장 변화·이력','상승·하락 방향성 / 신규 조건'],['overview','연구 관리','데이터 확보 / 익절·손절'],['profit','수익성 연구','손익비 / 큰 손실'],['closebet','종가베팅 관찰','장중 잠정 후보 / 관찰본 저장']] as const).map(([tab,title,desc])=><button key={tab} type="button" onClick={()=>onNavigate(tab)}><strong>{title} ›</strong><small>{desc}</small></button>)}</div>
  </section>;
 }
 
