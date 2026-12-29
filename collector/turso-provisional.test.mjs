@@ -462,6 +462,19 @@ test('whole-market sweep recovers skipped pages and prioritizes missing current-
   assert.equal(after.saved,10);assert.equal(after.sweep_mode,'MISSING_THEN_OLDEST');
   assert.equal(calls[0],String(1761).padStart(6,'0'));
   assert.equal(state.batches.length,2);
+  // Make every cached receipt except 000005 a real post-close observation.
+  // A 15:29 daily endpoint record is missing 15:30 proof, irrespective of source.
+  sqlite.exec("DELETE FROM blue_kis_provisional_daily_v1");
+  sqlite.exec("INSERT INTO blue_kis_provisional_daily_v1 SELECT '2026-11-19',code,'J','2026-11-18','KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL','2026-11-19T06:40:00.000Z' FROM blue_eod_daily_v1");
+  sqlite.exec("UPDATE blue_kis_provisional_daily_v1 SET observed_at_utc='2026-11-19T06:29:59.000Z' WHERE code='000005'");
+  calls.length=0;
+  const closingSweep=await collectTursoProvisional(env({TURSO_PROVISIONAL_QUOTES_ENABLED:'true'}),POST_CLOSE,deps(db,{
+    receivedAt:POST_CLOSE,quoteDaily:async(_env,_token,_market,code)=>{calls.push(code);return quote({stck_bsop_date:'20261119'});}
+  }));
+  assert.equal(closingSweep.saved,10);
+  assert.equal(calls[0],'000005');
+  assert.ok(calls.length<=closingSweep.batch_cap);
+  assert.equal(state.batches.length,3);
   // No separate reference-day COUNT when the full sweep already verifies it.
   assert.ok(!state.queries.some(q=>q.sql.includes('SELECT COUNT(*) AS n')&&q.args[0]==='2026-11-18'));
   // Independently remove an EOD row: the actual SQLite window count, not the
@@ -471,7 +484,7 @@ test('whole-market sweep recovers skipped pages and prioritizes missing current-
     quote:async()=>{throw Error('KIS_MUST_NOT_BE_CALLED');}
   }));
   assert.equal(broken.status,'INCOMPLETE_EOD_REFERENCE');
-  assert.equal(state.batches.length,2);
+  assert.equal(state.batches.length,3);
  }finally{sqlite.close();}
 });
 

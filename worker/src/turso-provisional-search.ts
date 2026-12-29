@@ -3,6 +3,7 @@
  * this endpoint never calls KIS, issues a token, touches D1 or writes research signals.
  */
 import {createClient} from '@libsql/client/web';
+import {closebetParams,closebetLiveRead} from './closebet-live-read.ts';
 
 type Env={TURSO_DATABASE_URL?:string;TURSO_AUTH_TOKEN?:string};
 type Client=Pick<ReturnType<typeof createClient>,'execute'|'close'>;
@@ -44,6 +45,8 @@ export async function tursoProvisionalSearch(env:Env,p:URLSearchParams,
   if(!validDay(day)||day!==todayKST(now)||q.length>50||/[\u0000-\u001f]/.test(q)||
     !/^[1-9]\d?$/.test(limitText)||Number(limitText)>50)fail();
   const limit=Number(limitText);
+  const closebet=p.get('view')==='closebet'?closebetParams(p):null;
+  if(p.has('view')&&!closebet)fail();
   const url=env.TURSO_DATABASE_URL?.trim()||'',token=env.TURSO_AUTH_TOKEN?.trim()||'';
   if(!/^(https|libsql):\/\//.test(url)||!token)throw Error('TURSO_PROVISIONAL_NOT_CONFIGURED');
   const client=factory({url,authToken:token,intMode:'string'});
@@ -62,12 +65,13 @@ export async function tursoProvisionalSearch(env:Env,p:URLSearchParams,
       observation_scope:'SINGLE_CANDLE_AND_AUDITED_REFERENCE_ONLY',complete_market:false,
       reference_day,reference_market_count,observed_count:0,total:0,
       latest_observed_utc:null,items:[]};
-    if(!reference_day)return empty;
+    if(!reference_day)return closebet?await closebetLiveRead(async(sql,args)=>(await client.execute({sql,args})).rows,day,reference_day,reference_market_count,q,closebet,now):empty;
     // A stored audit without its full underlying KRX day is not a safe baseline.
     const coverage=await client.execute({sql:
       'SELECT COUNT(*) AS n FROM blue_eod_daily_v1 WHERE trade_day=?',args:[reference_day]});
     if(Number(coverage.rows[0]?.n)!==reference_market_count)
       throw Error('INCOMPLETE_PROVISIONAL_REFERENCE');
+    if(closebet)return await closebetLiveRead(async(sql,args)=>(await client.execute({sql,args})).rows,day,reference_day,reference_market_count,q,closebet,now);
     const table=await client.execute(`SELECT 1 AS found FROM sqlite_master
       WHERE type='table' AND name='blue_kis_provisional_daily_v1' LIMIT 1`);
     if(!table.rows.length)return empty;
