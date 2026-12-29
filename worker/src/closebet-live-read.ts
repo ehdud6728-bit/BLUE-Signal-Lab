@@ -28,17 +28,24 @@ export async function closebetLiveRead(run:Query,day:string,reference:string|nul
   return {...empty,data_status:'VERIFIED_EOD_AVAILABLE'};
  }
  if(!reference||referenceCount===null||now.getTime()<open)return empty;
- const available=await run("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('blue_kis_provisional_daily_v1','blue_kis_live_quotes_r141')",[]);
- if(available.length!==2)return empty;
+ const available=await run("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('blue_kis_provisional_daily_v1','blue_kis_live_quotes_r141','blue_symbol_directory_v1')",[]);
+ const tables=new Set(available.map(r=>String(r.name)));
+ if(!tables.has('blue_kis_provisional_daily_v1')||!tables.has('blue_kis_live_quotes_r141'))return empty;
+ // Same code and KRX listing market; directory is optional and must not multiply quotes.
+ const directory=tables.has('blue_symbol_directory_v1');
+ const named=(col:string)=>`NULLIF(NULLIF(TRIM(${col}),''),p.code)`;
+ const display=`COALESCE(${directory?named('d.name')+',':''}${named('p.name')},${named('e.name')},p.code)`;
+ const directoryJoin=directory?"LEFT JOIN blue_symbol_directory_v1 d ON d.code=p.code AND d.market=e.market AND d.asof_day<=p.trade_day":"";
  // A single bounded SQL result ties the coverage counts and page to the same read.
  // Raw receipt timestamps are validated before considering the exact payload evidence.
  const phase=after?"source='KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL' AND date_basis='KIS_REPORTED_TRADE_DATE' AND julianday(observed_at_utc)>=julianday(?) AND json_extract(j,'$.reported_trade_date')=? AND json_extract(j,'$.source')='KIS_REST_INQUIRE_DAILY_PRICE' AND json_type(j,'$.is_confirmed_daily')='false'":
   "julianday(observed_at_utc)>=julianday(?) AND (source='KIS_REST_INQUIRE_PRICE_PROVISIONAL' OR (source='KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL' AND date_basis='KIS_REPORTED_TRADE_DATE' AND json_extract(j,'$.reported_trade_date')=? AND json_extract(j,'$.source')='KIS_REST_INQUIRE_DAILY_PRICE' AND json_type(j,'$.is_confirmed_daily')='false'))";
  const since=new Date(after?close:Math.max(open,now.getTime()-90*60000)).toISOString();
  const sql=`WITH base AS (
- SELECT p.code,e.name,p.open,p.high,p.low,p.close,p.volume,p.observed_at_utc,p.source,p.date_basis,e.close AS previous_close,e.high AS previous_high,
+ SELECT p.code,${display} AS name,p.open,p.high,p.low,p.close,p.volume,p.observed_at_utc,p.source,p.date_basis,e.close AS previous_close,e.high AS previous_high,
  CASE WHEN json_valid(l.payload_json) THEN l.payload_json ELSE '{}' END AS j
  FROM blue_kis_provisional_daily_v1 p JOIN blue_eod_daily_v1 e ON e.trade_day=p.reference_day AND e.code=p.code
+ ${directoryJoin}
  LEFT JOIN blue_kis_live_quotes_r141 l ON l.trade_date=p.trade_day AND l.market=p.market AND l.code=p.code AND l.received_at_utc=p.observed_at_utc
  WHERE p.trade_day=? AND p.reference_day=? AND p.market='J'
  AND p.date_basis IN ('KIS_REPORTED_TRADE_DATE','COLLECTOR_KST_REGULAR_SESSION')
