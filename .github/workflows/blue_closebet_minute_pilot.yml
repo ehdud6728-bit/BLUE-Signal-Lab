@@ -1,0 +1,65 @@
+name: BLUE closebet minute pilot (RESEARCH ONLY)
+on:
+  pull_request:
+    paths:
+      - 'tools/turso/closebet-minute-pilot*'
+      - '.github/workflows/blue_closebet_minute_pilot.yml'
+  workflow_dispatch:
+    inputs:
+      confirm_fixed_scope:
+        description: 'Confirm read-only KIS capture: 488280/211270, Dec 28-29, max 26 GETs, no new token'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: blue-closebet-minute-pilot
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/turso/closebet-minute-pilot.test.mjs
+      - run: node tools/turso/closebet-minute-pilot.mjs dry_run output/closebet-minute-offline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_CLOSEBET_MINUTE_OFFLINE
+          path: output/closebet-minute-offline/
+          retention-days: 14
+  capture:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_fixed_scope && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: tools/turso
+        run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Capture fixed historical minutes using existing token
+        env:
+          CONFIRM_FIXED_SCOPE: ${{ inputs.confirm_fixed_scope }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node tools/turso/closebet-minute-pilot.mjs capture output/closebet-minute-pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: BLUE_CLOSEBET_MINUTE_PILOT
+          path: output/closebet-minute-pilot/
+          if-no-files-found: warn
+          retention-days: 14
