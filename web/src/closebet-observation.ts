@@ -1,6 +1,6 @@
 // RESEARCH_ONLY. An observation of a stored KIS snapshot, not a closing-price signal.
 export const CLOSEBET_VERSION='closebet-observation-v1';
-export const CLOSEBET_RAW_VERSION='closebet-observation-v4';
+export const CLOSEBET_RAW_VERSION='closebet-observation-v5';
 export const kstDay=(d:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 type Obj=Record<string,unknown>;
 const obj=(x:unknown):Obj|null=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Obj:null;
@@ -23,7 +23,7 @@ export type Observation={
  turnoverEok:number|null;amountRatio20:number|null;historyBars:number;kind:'BREAKOUT_WATCH'|'REBOUND_WATCH'|'INSUFFICIENT_HISTORY';
  prevHigh:number|null;prior20High:number|null;prior20Low:number|null;ma20:number|null;changePct:number|null;
  prevHighDistancePct:number|null;prior20HighDistancePct:number|null;highPullbackPct:number|null;closePositionPct:number|null;
- candle?:CandleFacts;inverse:boolean|null;signals:string[];flow:null;marketContext:null;actualSupply:null;
+ candidateKind?:'BREAKOUT20'|'RECOVER_MA20';candle?:CandleFacts;inverse:boolean|null;signals:string[];flow:null;marketContext:null;actualSupply:null;
 };
 // Descriptive evidence only: never a score, eligibility rule, or trade recommendation.
 export function closebetReview(r:Observation,day:string){
@@ -39,7 +39,7 @@ export function closebetReview(r:Observation,day:string){
   missing:'수급·시황/재료·실제 매물대·장기 파동 미확인 — 종가베팅 적합성 판단 보류',
  };
 }
-export type ObservationPage={status:'NOT_PUBLISHED'|'VERIFIED_EOD_AVAILABLE'|'KIS_PROVISIONAL_PATTERNS'|'KIS_CLOSEBET_OBSERVATION';day:string;page:number;total:number;observedCount:number|null;matchedCount:number|null;snapshotId:string|null;scanAt:string|null;referenceDay:string|null;rows:Observation[];referenceCount?:number|null;rawCount?:number;turnoverCount?:number;quotePolicy?:string;oldestAt?:string|null;latestAt?:string|null};
+export type ObservationPage={status:'NOT_PUBLISHED'|'VERIFIED_EOD_AVAILABLE'|'KIS_PROVISIONAL_PATTERNS'|'KIS_CLOSEBET_OBSERVATION';day:string;page:number;total:number;observedCount:number|null;matchedCount:number|null;snapshotId:string|null;scanAt:string|null;referenceDay:string|null;rows:Observation[];referenceCount?:number|null;rawCount?:number;turnoverCount?:number;quotePolicy?:string;oldestAt?:string|null;latestAt?:string|null;candidateStatus?:'OK'|'LIMIT_EXCEEDED';screenedCount?:number;priceGateCount?:number;historyMissingCount?:number;candidateLimit?:number};
 function barsFor(raw:unknown,day:string,reference:string,price:number):Bar[]{
  const c=obj(raw);if(c?.basis!=='PROVISIONAL_STORED_V1'||c.day!==day||c.reference_day!==reference||!Array.isArray(c.bars)||c.bars.length<2||c.bars.length>121)return [];
  const bars:Bar[]=[];
@@ -90,14 +90,14 @@ export function readClosebetPage(raw:unknown,day:string,page:number,now:Date,min
 }
 
 
-export function makeClosebetRawQuery(api:string,day:string,q:string,minEok:number,page:number,structure:ClosebetStructure='ALL'):URL{
+export function makeClosebetRawQuery(api:string,day:string,q:string,minEok:number,page:number,structure:ClosebetStructure='ALL',selection:'ALL'|'RESEARCH'='ALL'):URL{
  if(!Object.hasOwn(CLOSEBET_STRUCTURES,structure))throw Error('가격 구조 조건을 확인하세요.');
  const checked=makeClosebetQuery(api,day,q,minEok,page);
  const u=new URL(api+'/api/research/provisional');
  for(const k of ['date','q','min_amount_eok','page'])u.searchParams.set(k,checked.searchParams.get(k)!);
- u.searchParams.set('view','closebet');u.searchParams.set('structure',structure);return u;
+ u.searchParams.set('view','closebet');u.searchParams.set('structure',structure);u.searchParams.set('selection',selection);return u;
 }
-export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,minEok:number,structure:ClosebetStructure='ALL'):ObservationPage{
+export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,minEok:number,structure:ClosebetStructure='ALL',selection:'ALL'|'RESEARCH'='ALL'):ObservationPage{
  const p=obj(raw);
  if(!p||p.day!==day||p.page!==page||p.limit!==10||p.storage!=='TURSO'||p.complete_market!==false||p.pattern_confirmed!==false||!integer(p.total)||!Array.isArray(p.items)||p.items.length>10||!stamp(p.read_at_utc)||kstDay(new Date(p.read_at_utc))!==day||Date.parse(p.read_at_utc)>now.getTime())throw Error('관측 자료 형식 불일치');
  const result:ObservationPage={status:'KIS_CLOSEBET_OBSERVATION',day,page,total:p.total,observedCount:null,matchedCount:null,snapshotId:null,scanAt:p.read_at_utc,referenceDay:null,rows:[]};
@@ -113,6 +113,8 @@ export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,
  const cutoff=after?close:Math.max(open,Date.parse(p.read_at_utc)-90*60000);
  const timeOk=(v:unknown):v is string=>stamp(v)&&Date.parse(v)>=cutoff&&Date.parse(v)<=Date.parse(p.read_at_utc as string)&&kstDay(new Date(v))===day;
  if(p.observed_count>0?(!timeOk(p.oldest_observed_utc)||!timeOk(p.latest_observed_utc)||Date.parse(p.oldest_observed_utc)>Date.parse(p.latest_observed_utc)):(p.oldest_observed_utc!==null||p.latest_observed_utc!==null))throw Error('관측 시각 범위 불일치');
+ const research=selection==='RESEARCH';
+ if(research&&(p.selection!==selection||!['OK','LIMIT_EXCEEDED'].includes(String(p.candidate_status))||!integer(p.screened_count)||!integer(p.price_gate_count)||!integer(p.history_missing_count)||p.candidate_limit!==400||p.screened_count>p.turnover_available_count||p.price_gate_count>p.screened_count||p.history_missing_count>p.price_gate_count||p.total>p.price_gate_count-p.history_missing_count||(p.candidate_status==='LIMIT_EXCEEDED'?(p.total!==0||p.price_gate_count<=400):p.price_gate_count>400)))throw Error('후보 선별 집계 검증 실패');
  const seen=new Set<string>();
  for(const item of p.items){
   const r=obj(item);
@@ -127,9 +129,15 @@ export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,
   if(history?(!positive(r.prior20_high)||!positive(r.prior20_low)||!positive(r.ma20)||!positive(r.amount_ratio20)||r.prior20_low>r.prior20_high):[r.prior20_high,r.prior20_low,r.ma20,r.amount_ratio20].some(v=>v!==null))throw Error('보조 이력 검증 실패');
   const ma20=positive(r.ma20)?r.ma20:null,prior20High=positive(r.prior20_high)?r.prior20_high:null,prior20Low=positive(r.prior20_low)?r.prior20_low:null;
   const ageMinutes=(now.getTime()-Date.parse(r.observed_at_utc))/60000;
+  let candidateKind:Observation['candidateKind'];
+  if(research){
+   if(!history||!positive(r.previous_ma20)||!positive(r.amount_ratio20)||r.amount_ratio20<1||ma20===null||r.price<=ma20||r.price<=r.previous_high||r.price<=r.open||(!after&&Date.parse(p.read_at_utc)-Date.parse(r.observed_at_utc)>15*60000))throw Error('후보 가격 조건 불일치');
+   candidateKind=prior20High!==null&&r.price>prior20High?'BREAKOUT20':r.previous_close<=r.previous_ma20?'RECOVER_MA20':undefined;
+   if(!candidateKind||r.candidate_kind!==candidateKind)throw Error('후보 유형 불일치');
+  }
   result.rows.push({code:r.code,name:r.name,price:r.price,observedAt:r.observed_at_utc,ageMinutes,stale:ageMinutes>15,turnoverEok:r.traded_amount_krw/1e8,amountRatio20:positive(r.amount_ratio20)?r.amount_ratio20:null,historyBars:history?21:0,
-   kind:ma20===null?'INSUFFICIENT_HISTORY':r.price>r.previous_high&&r.price>ma20?'BREAKOUT_WATCH':'REBOUND_WATCH',
+   candidateKind,kind:ma20===null?'INSUFFICIENT_HISTORY':r.price>r.previous_high&&r.price>ma20?'BREAKOUT_WATCH':'REBOUND_WATCH',
    prevHigh:r.previous_high,prior20High,prior20Low,ma20,changePct:pct(r.price,r.previous_close),prevHighDistancePct:pct(r.previous_high,r.price),prior20HighDistancePct:prior20High===null?null:pct(prior20High,r.price),highPullbackPct:pct(r.price,r.high),closePositionPct:r.high>r.low?100*(r.price-r.low)/(r.high-r.low):null,candle:candleFacts(r.price,r.open,r.high,r.low,r.previous_close,prior20High,r.previous_high),inverse:null,signals:[],flow:null,marketContext:null,actualSupply:null});
  }
- return {...result,referenceDay:typeof p.reference_day==='string'?p.reference_day:null,referenceCount:p.reference_market_count as number|null,rawCount:p.raw_count,observedCount:p.observed_count,turnoverCount:p.turnover_available_count,quotePolicy:String(p.quote_policy),oldestAt:typeof p.oldest_observed_utc==='string'?p.oldest_observed_utc:null,latestAt:typeof p.latest_observed_utc==='string'?p.latest_observed_utc:null};
+ return {...result,...(research?{candidateStatus:p.candidate_status as 'OK'|'LIMIT_EXCEEDED',screenedCount:p.screened_count as number,priceGateCount:p.price_gate_count as number,historyMissingCount:p.history_missing_count as number,candidateLimit:400}:{}),referenceDay:typeof p.reference_day==='string'?p.reference_day:null,referenceCount:p.reference_market_count as number|null,rawCount:p.raw_count,observedCount:p.observed_count,turnoverCount:p.turnover_available_count,quotePolicy:String(p.quote_policy),oldestAt:typeof p.oldest_observed_utc==='string'?p.oldest_observed_utc:null,latestAt:typeof p.latest_observed_utc==='string'?p.latest_observed_utc:null};
 }
