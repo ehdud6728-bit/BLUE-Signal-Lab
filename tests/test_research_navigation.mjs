@@ -75,26 +75,26 @@ test('closebet: manual, bounded query reuses only existing read route, no AI/ran
 
 import {DatabaseSync} from 'node:sqlite';
 import {closebetParams,closebetLiveRead} from '../worker/src/closebet-live-read.ts';
-import {makeClosebetRawQuery,readClosebetRawPage,candleFacts} from '../web/src/closebet-observation.ts';
+import {makeClosebetRawQuery,readClosebetRawPage,candleFacts,closebetReview} from '../web/src/closebet-observation.ts';
 test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover sort, prior history, no pattern dependency',async()=>{
  const db=new DatabaseSync(':memory:');
  try{
  db.exec(`CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT,row_count INTEGER);
- CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,high INTEGER,low INTEGER,close INTEGER,amount INTEGER);
- CREATE TABLE blue_kis_provisional_daily_v1(trade_day TEXT,reference_day TEXT,market TEXT,code TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,observed_at_utc TEXT,source TEXT,date_basis TEXT);
+ CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,name TEXT,market TEXT,high INTEGER,low INTEGER,close INTEGER,amount INTEGER);
+ CREATE TABLE blue_kis_provisional_daily_v1(trade_day TEXT,reference_day TEXT,market TEXT,code TEXT,name TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,observed_at_utc TEXT,source TEXT,date_basis TEXT);
  CREATE TABLE blue_kis_live_quotes_r141(trade_date TEXT,market TEXT,code TEXT,received_at_utc TEXT,payload_json TEXT);`);
  const ref='2026-12-28', day=closebetDay;
  for(let d=9;d<=28;d++){
   const dt='2026-12-'+String(d).padStart(2,'0');
   db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES (?,1700)').run(dt);
-  db.prepare("WITH RECURSIVE nums(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM nums WHERE i<1700) INSERT INTO blue_eod_daily_v1 SELECT ?, printf('%06d',i), 'fixture'||i,100,90,95,10000000000 FROM nums").run(dt);
+  db.prepare("WITH RECURSIVE nums(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM nums WHERE i<1700) INSERT INTO blue_eod_daily_v1 SELECT ?, printf('%06d',i), 'fixture'||i,'KOSPI',100,90,95,10000000000 FROM nums").run(dt);
  }
  // One candidate lacks a past session; current reference remains complete.
  db.exec("DELETE FROM blue_eod_daily_v1 WHERE code='000002' AND trade_day='2026-12-09'");
  const daily='KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL';
  const insert=(i,at,amount,mutate=null,withReceipt=true)=>{
   const code=String(i).padStart(6,'0');
-  db.prepare('INSERT INTO blue_kis_provisional_daily_v1 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').run(day,ref,'J',code,99,112,96,105,123,at,daily,'KIS_REPORTED_TRADE_DATE');
+  db.prepare('INSERT INTO blue_kis_provisional_daily_v1 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').run(day,ref,'J',code,code,99,112,96,105,123,at,daily,'KIS_REPORTED_TRADE_DATE');
   const p={code,trade_date_kst:day,received_at_utc:at,reported_trade_date:'20261229',source:'KIS_REST_INQUIRE_DAILY_PRICE',is_confirmed_daily:false,price:105,open:99,high:112,low:96,accumulated_volume:123,accumulated_amount_krw:amount};
   if(mutate)mutate(p);
   if(withReceipt)db.prepare('INSERT INTO blue_kis_live_quotes_r141 VALUES (?,?,?,?,?)').run(day,'J',code,at,JSON.stringify(p));
@@ -118,6 +118,16 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  assert.equal(page.rows[0].prior20High,null);assert.equal(page.rows[1].prior20High,100);assert.equal(page.rows[1].amountRatio20,3.5);assert.equal(page.rows[1].ma20,95.5);
  assert.equal(page.rows[1].inverse,null);assert.deepEqual(page.rows[1].signals,[]);
  assert.equal((await closebetLiveRead(run,day,ref,1700,'fixture1',args,now)).total,1);
+ db.exec("CREATE TABLE blue_symbol_directory_v1(code TEXT PRIMARY KEY,name TEXT,market TEXT,asof_day TEXT); UPDATE blue_eod_daily_v1 SET name=code WHERE code IN ('000001','000002'); INSERT INTO blue_symbol_directory_v1 VALUES ('000001','테스트전자','KOSPI','2026-12-28'),('000002','잘못된시장','KOSDAQ','2026-12-28')");
+ const named=await closebetLiveRead(run,day,ref,1700,'테스트전자',args,now);
+ assert.equal(named.items[0].name,'테스트전자');assert.equal(named.raw_count,7);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'잘못된시장',args,now)).total,0);
+ db.exec("UPDATE blue_symbol_directory_v1 SET asof_day='2026-12-30' WHERE code='000001'; UPDATE blue_kis_provisional_daily_v1 SET name='수신종목' WHERE code='000001'");
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'테스트전자',args,now)).total,0);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'수신종목',args,now)).items[0].name,'수신종목');
+ assert.equal(closebetReview(page.rows[1],day).isPostClose,true);
+ assert.match(closebetReview(page.rows[1],day).priceStructure,/전일 고가 상회 유지/);
+ assert.match(closebetReview(page.rows[0],day).missing,/판단 보류/);
  assert.equal((await closebetLiveRead(run,day,ref,1700,'%',args,now)).total,0);
  const early=await closebetLiveRead(run,day,ref,1700,'',args,new Date('2026-12-29T06:29:30Z'));
  assert.equal(early.observed_count,1);assert.equal(early.items[0].code,'000003');
