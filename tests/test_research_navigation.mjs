@@ -75,7 +75,7 @@ test('closebet: manual, bounded query reuses only existing read route, no AI/ran
 
 import {DatabaseSync} from 'node:sqlite';
 import {closebetParams,closebetLiveRead} from '../worker/src/closebet-live-read.ts';
-import {makeClosebetRawQuery,readClosebetRawPage} from '../web/src/closebet-observation.ts';
+import {makeClosebetRawQuery,readClosebetRawPage,candleFacts} from '../web/src/closebet-observation.ts';
 test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover sort, prior history, no pattern dependency',async()=>{
  const db=new DatabaseSync(':memory:');
  try{
@@ -107,6 +107,12 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  const now=new Date('2026-12-29T06:40:00Z'),args={minEok:300,page:1};
  const result=await closebetLiveRead(run,day,ref,1700,'',args,now);
  assert.equal(result.raw_count,7);assert.equal(result.observed_count,4);assert.equal(result.turnover_available_count,3);assert.equal(result.total,2);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'ABOVE_PREV_HIGH'},now)).total,2);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'REJECTED_PREV_HIGH'},now)).total,0);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'LONG_UPPER_WICK'},now)).total,2);
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'GAP_UP'},now)).total,2);
+ assert.throws(()=>readClosebetRawPage({...result,structure:'REJECTED_PREV_HIGH'},day,1,now,300,'REJECTED_PREV_HIGH'));
+ assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,minEok:500},now)).total,1);
  assert.deepEqual(result.items.map(x=>x.code),['000002','000001']);
  const page=readClosebetRawPage(result,day,1,now,300);
  assert.equal(page.rows[0].prior20High,null);assert.equal(page.rows[1].prior20High,100);assert.equal(page.rows[1].amountRatio20,3.5);assert.equal(page.rows[1].ma20,95.5);
@@ -117,12 +123,31 @@ test('raw closebet SQL: exact receipt evidence, post-close coverage, turnover so
  assert.equal(early.observed_count,1);assert.equal(early.items[0].code,'000003');
  assert.equal((await closebetLiveRead(run,day,ref,1700,'',{...args,page:2},now)).items.length,0);
  assert.throws(()=>readClosebetRawPage({...result,observed_count:8},day,1,now,300));
+ // Rejected high filters operate on the entire eligible set before pagination.
+ db.exec("UPDATE blue_kis_provisional_daily_v1 SET close=100 WHERE code='000002'; UPDATE blue_kis_live_quotes_r141 SET payload_json=json_set(payload_json,'$.price',100) WHERE code='000002'");
+ const rejected=await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'REJECTED_PREV_HIGH'},now);
+ assert.equal(rejected.total,1);assert.equal(rejected.observed_count,4);assert.equal(rejected.items[0].code,'000002');
+ assert.equal(readClosebetRawPage(rejected,day,1,now,300,'REJECTED_PREV_HIGH').rows[0].candle.priorHighState,'UNKNOWN');
+ for(let i=10;i<=21;i++)insert(i,'2026-12-29T06:35:00Z',1000e8+i);
+ const paged=await closebetLiveRead(run,day,ref,1700,'',{...args,structure:'ABOVE_PREV_HIGH',page:2},now);
+ assert.equal(paged.total,13);assert.equal(paged.items.length,3);assert.equal(paged.items.at(-1).code,'000001');
  db.exec("INSERT INTO blue_kis_live_quotes_r141 SELECT * FROM blue_kis_live_quotes_r141 WHERE code='000001'");
  await assert.rejects(closebetLiveRead(run,day,ref,1700,'',args,now),/INVALID_CLOSEBET_COUNTS/);
  }finally{db.close()}
 });
 test('raw route: manual bounded query; no writes or ranking side effects',()=>{
  const u=makeClosebetRawQuery('https://example.invalid',closebetDay,'',300,2);
- assert.equal(u.pathname,'/api/research/provisional');assert.equal(u.searchParams.get('view'),'closebet');assert.deepEqual(closebetParams(u.searchParams),{minEok:300,page:2});
+ assert.equal(u.pathname,'/api/research/provisional');assert.equal(u.searchParams.get('view'),'closebet');assert.deepEqual(closebetParams(u.searchParams),{minEok:300,page:2,structure:'ALL'});
  assert.equal(closebetParams(new URLSearchParams('min_amount_eok=99&page=1')),null);
+});
+
+test('price structure: exact boundary, wick geometry, unknown lookback and parameter allowlist',()=>{
+ assert.equal(closebetParams(new URLSearchParams('min_amount_eok=300&structure=evil')),null);
+ assert.equal(makeClosebetRawQuery('https://example.invalid',closebetDay,'',500,1,'GAP_UP').searchParams.get('structure'),'GAP_UP');
+ assert.equal(candleFacts(100,95,105,90,98,100).priorHighState,'REJECTED');
+ assert.equal(candleFacts(100,95,100,90,98,100).priorHighState,'NOT_ABOVE');
+ assert.equal(candleFacts(101,95,105,90,98,100).priorHighState,'ABOVE');
+ assert.equal(candleFacts(100,100,100,100,100,null).upperWickShare,null);
+ assert.equal(candleFacts(100,100,100,100,100,null).priorHighState,'UNKNOWN');
+ assert.equal(candleFacts(105,99,112,96,95,100).upperLongerThanBody,true);
 });

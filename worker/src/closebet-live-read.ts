@@ -6,17 +6,20 @@ const n=(v:unknown)=>v===null||v===undefined?NaN:Number(v);
 const pos=(v:unknown)=>Number.isSafeInteger(n(v))&&n(v)>0;
 const dayRe=/^20\d{2}-\d{2}-\d{2}$/;
 const codeRe=/^[0-9A-Z]{6}$/;
+const structures={ALL:'1=1',ABOVE_PREV_HIGH:'close>previous_high',REJECTED_PREV_HIGH:'high>previous_high AND close<=previous_high',NOT_ABOVE_PREV_HIGH:'high<=previous_high',GAP_UP:'open>previous_close',BULLISH:'close>open',LONG_UPPER_WICK:'high-MAX(open,close)>ABS(close-open)'} as const;
+type Structure=keyof typeof structures;
 export function closebetParams(p:URLSearchParams){
- const min=p.get('min_amount_eok')||'', page=p.get('page')||'1';
+ const min=p.get('min_amount_eok')||'', page=p.get('page')||'1',structure=p.get('structure')??'ALL';
  if(!/^\d{3,5}$/.test(min)||Number(min)<100||Number(min)>50000||!/^[1-9]\d{0,3}$/.test(page)||Number(page)>1000)return null;
- return {minEok:Number(min),page:Number(page)};
+ if(!Object.hasOwn(structures,structure))return null;
+ return {minEok:Number(min),page:Number(page),structure:structure as Structure};
 }
 const escaped=(s:string)=>'%'+s.replace(/[\\%_]/g,'\\$&')+'%';
-export async function closebetLiveRead(run:Query,day:string,reference:string|null,referenceCount:number|null,query:string,params:{minEok:number;page:number},now:Date){
- const {minEok,page}=params,limit=10,close=Date.parse(day+'T15:30:00+09:00'),open=Date.parse(day+'T09:00:00+09:00');
+export async function closebetLiveRead(run:Query,day:string,reference:string|null,referenceCount:number|null,query:string,params:{minEok:number;page:number;structure?:Structure},now:Date){
+ const {minEok,page,structure='ALL'}=params,limit=10,close=Date.parse(day+'T15:30:00+09:00'),open=Date.parse(day+'T09:00:00+09:00');
  const after=now.getTime()>=close,policy=after?'POST_CLOSE_DAILY_ONLY':'INTRADAY_MAX_90_MIN';
  const empty={storage:'TURSO',day,reference_day:reference,reference_market_count:referenceCount,complete_market:false,pattern_confirmed:false,
-  data_status:'KIS_CLOSEBET_OBSERVATION',quote_policy:policy,page,limit,total:0,raw_count:0,observed_count:0,turnover_available_count:0,
+  data_status:'KIS_CLOSEBET_OBSERVATION',quote_policy:policy,structure,page,limit,total:0,raw_count:0,observed_count:0,turnover_available_count:0,
   oldest_observed_utc:null as string|null,latest_observed_utc:null as string|null,read_at_utc:now.toISOString(),items:[] as Row[]};
  const current=(await run('SELECT trade_day,row_count FROM blue_eod_ingest_audit_v1 WHERE trade_day=? AND row_count>=1700',[day]))[0];
  if(current){
@@ -55,7 +58,7 @@ export async function closebetLiveRead(run:Query,day:string,reference:string|nul
  AND json_type(j,'$.low')='integer' AND json_extract(j,'$.low')=low
  AND json_type(j,'$.accumulated_volume')='integer' AND json_extract(j,'$.accumulated_volume')=volume
  ), filtered AS (
- SELECT * FROM valid WHERE amount>=? AND (code LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')
+ SELECT * FROM valid WHERE amount>=? AND (${structures[structure]}) AND (code LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')
  ), stats AS (
  SELECT (SELECT COUNT(*) FROM base) AS raw_count,(SELECT COUNT(DISTINCT code) FROM base) AS unique_count,
  (SELECT COUNT(*) FROM valid) AS observed_count,(SELECT COUNT(amount) FROM valid) AS turnover_available_count,

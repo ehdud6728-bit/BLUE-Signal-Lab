@@ -1,6 +1,6 @@
 // RESEARCH_ONLY. An observation of a stored KIS snapshot, not a closing-price signal.
 export const CLOSEBET_VERSION='closebet-observation-v1';
-export const CLOSEBET_RAW_VERSION='closebet-observation-v2';
+export const CLOSEBET_RAW_VERSION='closebet-observation-v3';
 export const kstDay=(d:Date)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 type Obj=Record<string,unknown>;
 const obj=(x:unknown):Obj|null=>x!==null&&typeof x==='object'&&!Array.isArray(x)?x as Obj:null;
@@ -9,13 +9,21 @@ const integer=(x:unknown):x is number=>typeof x==='number'&&Number.isSafeInteger
 const stamp=(x:unknown):x is string=>typeof x==='string'&&Number.isFinite(Date.parse(x));
 const dayFormat=(x:unknown):x is string=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x);
 const pct=(v:number,base:number)=>100*(v/base-1);
+export const CLOSEBET_STRUCTURES={ALL:'전체 구조',ABOVE_PREV_HIGH:'전일 고가 상회 유지',REJECTED_PREV_HIGH:'전일 고가 돌파 후 밀림',NOT_ABOVE_PREV_HIGH:'전일 고가 미돌파',GAP_UP:'당일 갭상승',BULLISH:'당일 양봉',LONG_UPPER_WICK:'몸통보다 긴 윗꼬리'} as const;
+export type ClosebetStructure=keyof typeof CLOSEBET_STRUCTURES;
+export function candleFacts(price:number,open:number,high:number,low:number,prevClose:number,priorHigh:number|null){
+ const body=Math.abs(price-open),upper=high-Math.max(open,price),lower=Math.min(open,price)-low,range=high-low;
+ const priorHighState:'UNKNOWN'|'ABOVE'|'REJECTED'|'NOT_ABOVE'=priorHigh===null?'UNKNOWN':price>priorHigh?'ABOVE':high>priorHigh?'REJECTED':'NOT_ABOVE';
+ return {gapPct:pct(open,prevClose),bodyPct:pct(price,open),upperWickShare:range>0?100*upper/range:null,lowerWickShare:range>0?100*lower/range:null,upperLongerThanBody:upper>body,priorHighState};
+}
+type CandleFacts=ReturnType<typeof candleFacts>;
 type Bar={t:string;o:number;h:number;l:number;c:number};
 export type Observation={
  code:string;name:string;price:number;observedAt:string;ageMinutes:number;stale:boolean;
  turnoverEok:number|null;amountRatio20:number|null;historyBars:number;kind:'BREAKOUT_WATCH'|'REBOUND_WATCH'|'INSUFFICIENT_HISTORY';
  prevHigh:number|null;prior20High:number|null;prior20Low:number|null;ma20:number|null;changePct:number|null;
  prevHighDistancePct:number|null;prior20HighDistancePct:number|null;highPullbackPct:number|null;closePositionPct:number|null;
- inverse:boolean|null;signals:string[];flow:null;marketContext:null;actualSupply:null;
+ candle?:CandleFacts;inverse:boolean|null;signals:string[];flow:null;marketContext:null;actualSupply:null;
 };
 export type ObservationPage={status:'NOT_PUBLISHED'|'VERIFIED_EOD_AVAILABLE'|'KIS_PROVISIONAL_PATTERNS'|'KIS_CLOSEBET_OBSERVATION';day:string;page:number;total:number;observedCount:number|null;matchedCount:number|null;snapshotId:string|null;scanAt:string|null;referenceDay:string|null;rows:Observation[];referenceCount?:number|null;rawCount?:number;turnoverCount?:number;quotePolicy?:string;oldestAt?:string|null;latestAt?:string|null};
 function barsFor(raw:unknown,day:string,reference:string,price:number):Bar[]{
@@ -60,6 +68,7 @@ export function readClosebetPage(raw:unknown,day:string,page:number,now:Date,min
    prevHigh:prev?.h??null,prior20High,prior20Low,ma20,changePct:prev?pct(price,prev.c):null,
    prevHighDistancePct:prev?pct(prev.h,price):null,prior20HighDistancePct:prior20High===null?null:pct(prior20High,price),
    highPullbackPct:last?pct(price,last.h):null,closePositionPct:last&&last.h>last.l?100*(price-last.l)/(last.h-last.l):null,
+   candle:last&&prev?candleFacts(price,last.o,last.h,last.l,prev.c,prior20High):undefined,
    inverse:ma20!==null&&positive(e.ma40)&&positive(e.ma60)?ma20<e.ma40&&e.ma40<e.ma60:null,
    signals:r.signals,flow:null,marketContext:null,actualSupply:null});
  }
@@ -67,20 +76,21 @@ export function readClosebetPage(raw:unknown,day:string,page:number,now:Date,min
 }
 
 
-export function makeClosebetRawQuery(api:string,day:string,q:string,minEok:number,page:number):URL{
+export function makeClosebetRawQuery(api:string,day:string,q:string,minEok:number,page:number,structure:ClosebetStructure='ALL'):URL{
+ if(!Object.hasOwn(CLOSEBET_STRUCTURES,structure))throw Error('가격 구조 조건을 확인하세요.');
  const checked=makeClosebetQuery(api,day,q,minEok,page);
  const u=new URL(api+'/api/research/provisional');
  for(const k of ['date','q','min_amount_eok','page'])u.searchParams.set(k,checked.searchParams.get(k)!);
- u.searchParams.set('view','closebet');return u;
+ u.searchParams.set('view','closebet');u.searchParams.set('structure',structure);return u;
 }
-export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,minEok:number):ObservationPage{
+export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,minEok:number,structure:ClosebetStructure='ALL'):ObservationPage{
  const p=obj(raw);
  if(!p||p.day!==day||p.page!==page||p.limit!==10||p.storage!=='TURSO'||p.complete_market!==false||p.pattern_confirmed!==false||!integer(p.total)||!Array.isArray(p.items)||p.items.length>10||!stamp(p.read_at_utc)||kstDay(new Date(p.read_at_utc))!==day||Date.parse(p.read_at_utc)>now.getTime())throw Error('관측 자료 형식 불일치');
  const result:ObservationPage={status:'KIS_CLOSEBET_OBSERVATION',day,page,total:p.total,observedCount:null,matchedCount:null,snapshotId:null,scanAt:p.read_at_utc,referenceDay:null,rows:[]};
  if(p.data_status==='VERIFIED_EOD_AVAILABLE'){
   if(p.total||p.items.length)throw Error('확정 상태 불일치');return {...result,status:'VERIFIED_EOD_AVAILABLE'};
  }
- if(p.data_status!=='KIS_CLOSEBET_OBSERVATION'||!integer(p.raw_count)||!integer(p.observed_count)||!integer(p.turnover_available_count)||p.observed_count>p.raw_count||p.turnover_available_count>p.observed_count||p.total>p.turnover_available_count||p.items.length!==Math.max(0,Math.min(10,p.total-(page-1)*10))||
+ if(p.data_status!=='KIS_CLOSEBET_OBSERVATION'||p.structure!==structure||!integer(p.raw_count)||!integer(p.observed_count)||!integer(p.turnover_available_count)||p.observed_count>p.raw_count||p.turnover_available_count>p.observed_count||p.total>p.turnover_available_count||p.items.length!==Math.max(0,Math.min(10,p.total-(page-1)*10))||
   (p.reference_market_count!==null&&(!integer(p.reference_market_count)||p.reference_market_count<1700||p.reference_market_count>10000||p.raw_count>p.reference_market_count))||
   (p.reference_market_count===null?(p.reference_day!==null||p.raw_count!==0):(!dayFormat(p.reference_day)||p.reference_day>=day))||
   !['POST_CLOSE_DAILY_ONLY','INTRADAY_MAX_90_MIN'].includes(String(p.quote_policy)))throw Error('관측 범위 검증 실패');
@@ -96,6 +106,8 @@ export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,
    (after?r.source!=='KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL':!['KIS_REST_INQUIRE_PRICE_PROVISIONAL','KIS_REST_INQUIRE_DAILY_PRICE_PROVISIONAL'].includes(String(r.source)))||
    !positive(r.price)||!positive(r.open)||!positive(r.high)||!positive(r.low)||r.low>Math.min(r.open,r.price)||r.high<Math.max(r.open,r.price)||!positive(r.previous_close)||!positive(r.previous_high)||!positive(r.traded_amount_krw)||r.traded_amount_krw<minEok*1e8||
    ![0,20].includes(Number(r.prior_bar_count)))throw Error('관측 종목 데이터 검증 실패');
+  const matches=structure==='ALL'||(structure==='ABOVE_PREV_HIGH'&&r.price>r.previous_high)||(structure==='REJECTED_PREV_HIGH'&&r.high>r.previous_high&&r.price<=r.previous_high)||(structure==='NOT_ABOVE_PREV_HIGH'&&r.high<=r.previous_high)||(structure==='GAP_UP'&&r.open>r.previous_close)||(structure==='BULLISH'&&r.price>r.open)||(structure==='LONG_UPPER_WICK'&&r.high-Math.max(r.open,r.price)>Math.abs(r.price-r.open));
+  if(!matches)throw Error('가격 구조 검색 조건 불일치');
   seen.add(r.code);
   const history=r.prior_bar_count===20;
   if(history?(!positive(r.prior20_high)||!positive(r.prior20_low)||!positive(r.ma20)||!positive(r.amount_ratio20)||r.prior20_low>r.prior20_high):[r.prior20_high,r.prior20_low,r.ma20,r.amount_ratio20].some(v=>v!==null))throw Error('보조 이력 검증 실패');
@@ -103,7 +115,7 @@ export function readClosebetRawPage(raw:unknown,day:string,page:number,now:Date,
   const ageMinutes=(now.getTime()-Date.parse(r.observed_at_utc))/60000;
   result.rows.push({code:r.code,name:r.name,price:r.price,observedAt:r.observed_at_utc,ageMinutes,stale:ageMinutes>15,turnoverEok:r.traded_amount_krw/1e8,amountRatio20:positive(r.amount_ratio20)?r.amount_ratio20:null,historyBars:history?21:0,
    kind:ma20===null?'INSUFFICIENT_HISTORY':r.price>r.previous_high&&r.price>ma20?'BREAKOUT_WATCH':'REBOUND_WATCH',
-   prevHigh:r.previous_high,prior20High,prior20Low,ma20,changePct:pct(r.price,r.previous_close),prevHighDistancePct:pct(r.previous_high,r.price),prior20HighDistancePct:prior20High===null?null:pct(prior20High,r.price),highPullbackPct:pct(r.price,r.high),closePositionPct:r.high>r.low?100*(r.price-r.low)/(r.high-r.low):null,inverse:null,signals:[],flow:null,marketContext:null,actualSupply:null});
+   prevHigh:r.previous_high,prior20High,prior20Low,ma20,changePct:pct(r.price,r.previous_close),prevHighDistancePct:pct(r.previous_high,r.price),prior20HighDistancePct:prior20High===null?null:pct(prior20High,r.price),highPullbackPct:pct(r.price,r.high),closePositionPct:r.high>r.low?100*(r.price-r.low)/(r.high-r.low):null,candle:candleFacts(r.price,r.open,r.high,r.low,r.previous_close,prior20High),inverse:null,signals:[],flow:null,marketContext:null,actualSupply:null});
  }
  return {...result,referenceDay:typeof p.reference_day==='string'?p.reference_day:null,referenceCount:p.reference_market_count as number|null,rawCount:p.raw_count,observedCount:p.observed_count,turnoverCount:p.turnover_available_count,quotePolicy:String(p.quote_policy),oldestAt:typeof p.oldest_observed_utc==='string'?p.oldest_observed_utc:null,latestAt:typeof p.latest_observed_utc==='string'?p.latest_observed_utc:null};
 }
