@@ -199,3 +199,30 @@ test('closebet evidence UI displays actual mini-chart and source-specific unknow
  assert.match(chart,/미니차트 표시 보류/);
  assert.match(chart,/실제 매물대가 아닙니다/);
 });
+
+import {closebetPhase} from '../web/src/closebet-observation.ts';
+test('phase uses only observed bars, matches frozen v45 A/B/C/FRESH, missing or anomalous stays unknown',()=>{
+ const day='2026-12-29';
+ const make=(prices)=>({price:prices.at(-1),chartBars:prices.map((c,i)=>({t:'2026-12-'+String(i+9).padStart(2,'0'),o:c,h:c,l:c,c,a:1e9}))});
+ const base=Array(18).fill(100);
+ assert.equal(closebetPhase(make([...base,112,111,110]),day).kind,'B_CONSOLIDATION');
+ assert.equal(closebetPhase(make([...base,112,112,110]),day).kind,'A_FIRST_DECLINE');
+ assert.equal(closebetPhase(make([...base,112,111,113]),day).kind,'C_CONTINUATION');
+ assert.equal(closebetPhase(make([...base,112,111,125]),day).kind,'FRESH_IMPULSE');
+ const b=closebetPhase(make([...base,112,111,110]),day);
+ assert.equal(b.pullLow,110);assert.equal(b.impulseLow,112);assert.equal(b.priorPeak,112);
+ assert.equal(closebetPhase(make(Array(21).fill(100)),day).kind,'NO_IMPULSE');
+ assert.equal(closebetPhase(make([...base,112,111,170]),day).kind,'UNKNOWN');
+ assert.equal(closebetPhase({price:100},day).kind,'UNKNOWN');
+ assert.equal(closebetPhase(make([...base,112,111,110]),'2026-12-28').kind,'UNKNOWN');
+});
+test('integration preserves research selection and uses explicit non-trading context labels',()=>{
+ const main=readFileSync(new URL('../web/src/main.tsx',import.meta.url),'utf8');
+ const ui=readFileSync(new URL('../web/src/ClosebetObservation.tsx',import.meta.url),'utf8');
+ assert.match(main,/B30 하단 상향 돌파\(1\.8·20\)/);
+ assert.match(main,/아래→위 돌파/);
+ assert.match(ui,/StockCardClassification code=\{r.code\}/);
+ assert.match(ui,/종목 기관·외국인 순매수 및 시장 내 순위/);
+ assert.match(ui,/익일 강제 매도 또는 한 달 자동 보유 조건이 아닙니다/);
+ assert.match(ui,/수평 관찰 기준/);
+});
