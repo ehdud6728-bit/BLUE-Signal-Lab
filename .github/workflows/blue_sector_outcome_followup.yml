@@ -1,0 +1,59 @@
+name: BLUE Sector Outcome Follow-up (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      cutoff:
+        type: string
+        required: true
+        default: '2026-12-30'
+        description: 'Confirmed KRX trading day after close (YYYY-MM-DD); first 20 sessions after frozen 12/29 anchor only'
+  pull_request:
+    paths:
+      - 'scripts/blue_sector_outcome_freeze.py'
+      - 'scripts/blue_sector_outcome_followup.py'
+      - 'research/data/sector-outcome-20261229.json'
+      - '.github/workflows/blue_sector_outcome_followup.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-sector-outcome-followup
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/blue_sector_outcome_followup.py --test
+  capture:
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Collect frozen-cohort outcomes (no DB, no flow recapture)
+        env:
+          CUTOFF: ${{ inputs.cutoff }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/blue_sector_outcome_followup.py --cutoff "$CUTOFF"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_SECTOR_OUTCOME_FOLLOWUP
+          path: output/sector-outcome-followup.json
+          if-no-files-found: error
+          retention-days: 14
