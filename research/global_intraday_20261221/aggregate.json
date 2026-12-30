@@ -1,0 +1,924 @@
+{
+  "research_only": true,
+  "baseline": {
+    "n": 118,
+    "dates": 15,
+    "severe_gap": 14,
+    "severe_gap_dates": 3,
+    "negative_gap": 31,
+    "mean_gap": 1.2880269904368709,
+    "median_gap": 1.0576772490323734,
+    "equal_date_mean_gap": -0.03645217639966636,
+    "mfe20": 36,
+    "mae20": 7,
+    "positive_net5": 94,
+    "mean_net5": 9.67677592698796
+  },
+  "case_sha256": "3efdd8015cf1b13100599e7ab590b3674d419037f8216820e9b187bf2b69393a",
+  "protocol_sha256": "b3448174acb3af77c0d2f8a1b268fc71f0dbe968440c0ddcc3615d09be3204e7",
+  "source_audit": {
+    "ESZ26.CME 5m": {
+      "status": "RETURNED",
+      "file": "ESZ26.CME.5m.json",
+      "sha256": "cc428b6ad23c9328b4e0af333c609cb9512f73784c9abaf51b88fad6abcf050b",
+      "meta": {
+        "symbol": "ESZ26.CME",
+        "dataGranularity": "5m",
+        "exchangeName": "CME",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 8109,
+      "extra_outside_request": 2,
+      "misaligned_inside": 0,
+      "null_inside": 1674,
+      "invalid_inside": 0,
+      "valid_inside": 6433
+    },
+    "ESZ26.CME 15m": {
+      "status": "RETURNED",
+      "file": "ESZ26.CME.15m.json",
+      "sha256": "6a2d45bcda0f0341d24398c6cc7f7942343782d6d7e01dee53b204c013a76b24",
+      "meta": {
+        "symbol": "ESZ26.CME",
+        "dataGranularity": "15m",
+        "exchangeName": "CME",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 2705,
+      "extra_outside_request": 2,
+      "misaligned_inside": 0,
+      "null_inside": 547,
+      "invalid_inside": 0,
+      "valid_inside": 2156
+    },
+    "NQZ26.CME 5m": {
+      "status": "RETURNED",
+      "file": "NQZ26.CME.5m.json",
+      "sha256": "aa9f76422ea3d732ac63aa2d213973ea3e731a043fca7f7d7153c92e8f59a101",
+      "meta": {
+        "symbol": "NQZ26.CME",
+        "dataGranularity": "5m",
+        "exchangeName": "CME",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 8109,
+      "extra_outside_request": 2,
+      "misaligned_inside": 0,
+      "null_inside": 1674,
+      "invalid_inside": 0,
+      "valid_inside": 6433
+    },
+    "NQZ26.CME 15m": {
+      "status": "RETURNED",
+      "file": "NQZ26.CME.15m.json",
+      "sha256": "ed1b6e7bd67c20e4bf2436b0e2ed00f52491bafa9f3bdad32b063e7461c08ac3",
+      "meta": {
+        "symbol": "NQZ26.CME",
+        "dataGranularity": "15m",
+        "exchangeName": "CME",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 2705,
+      "extra_outside_request": 2,
+      "misaligned_inside": 0,
+      "null_inside": 547,
+      "invalid_inside": 0,
+      "valid_inside": 2156
+    },
+    "GCZ26.CMX 5m": {
+      "status": "RETURNED",
+      "file": "GCZ26.CMX.5m.json",
+      "sha256": "457a3f5be627a24db6a426e0030471a13d49a3e0eeef414f1c56ea9bb478429f",
+      "meta": {
+        "symbol": "GCZ26.CMX",
+        "dataGranularity": "5m",
+        "exchangeName": "CMX",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 8108,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 3621,
+      "invalid_inside": 0,
+      "valid_inside": 4486
+    },
+    "GCZ26.CMX 15m": {
+      "status": "RETURNED",
+      "file": "GCZ26.CMX.15m.json",
+      "sha256": "49052b3df5519b0d18efb1b91398e942fa662585b0b1fd226561097e3038db62",
+      "meta": {
+        "symbol": "GCZ26.CMX",
+        "dataGranularity": "15m",
+        "exchangeName": "CMX",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 2704,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 1097,
+      "invalid_inside": 0,
+      "valid_inside": 1606
+    },
+    "GCG27.CMX 5m": {
+      "status": "RETURNED",
+      "file": "GCG27.CMX.5m.json",
+      "sha256": "34fa2dde56b4957a5bf42d5f80c0480d009832100f7c77a7e8d6ad4dc8584dc2",
+      "meta": {
+        "symbol": "GCG27.CMX",
+        "dataGranularity": "5m",
+        "exchangeName": "CMX",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 8108,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 1909,
+      "invalid_inside": 0,
+      "valid_inside": 6198
+    },
+    "GCG27.CMX 15m": {
+      "status": "RETURNED",
+      "file": "GCG27.CMX.15m.json",
+      "sha256": "6d844e0285c6493a5455f683d98e170bd3716556682f1c666f7571a896701376",
+      "meta": {
+        "symbol": "GCG27.CMX",
+        "dataGranularity": "15m",
+        "exchangeName": "CMX",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 2704,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 557,
+      "invalid_inside": 0,
+      "valid_inside": 2146
+    },
+    "CLF27.NYM 5m": {
+      "status": "RETURNED",
+      "file": "CLF27.NYM.5m.json",
+      "sha256": "dcfc5f6fd61d5e4c9ce04d1a094e63bd4f96551792134aea02fed5b4a3f18543",
+      "meta": {
+        "symbol": "CLF27.NYM",
+        "dataGranularity": "5m",
+        "exchangeName": "NYM",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 8108,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 1658,
+      "invalid_inside": 0,
+      "valid_inside": 6449
+    },
+    "CLF27.NYM 15m": {
+      "status": "RETURNED",
+      "file": "CLF27.NYM.15m.json",
+      "sha256": "d6d93007e3b3e83c179950938b6a26c8c24ae1ce34f115a5966a21089b66ce18",
+      "meta": {
+        "symbol": "CLF27.NYM",
+        "dataGranularity": "15m",
+        "exchangeName": "NYM",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "FUTURE",
+        "currency": "USD"
+      },
+      "returned": 2704,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 547,
+      "invalid_inside": 0,
+      "valid_inside": 2156
+    },
+    "KRW=X 5m": {
+      "status": "RETURNED",
+      "file": "KRW_X.5m.json",
+      "sha256": "9c187bca3f3e688ad99ea7f093bf1ddd5099311042205b30a0c791fbdefe74b2",
+      "meta": {
+        "symbol": "KRW=X",
+        "dataGranularity": "5m",
+        "exchangeName": "CCY",
+        "exchangeTimezoneName": "Europe/London",
+        "instrumentType": "CURRENCY",
+        "currency": "KRW"
+      },
+      "returned": 7201,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 396,
+      "invalid_inside": 0,
+      "valid_inside": 6804
+    },
+    "KRW=X 15m": {
+      "status": "RETURNED",
+      "file": "KRW_X.15m.json",
+      "sha256": "fc2a53486617386e2a3824d43b6755d55101a478250630a7087d7268a44b51d6",
+      "meta": {
+        "symbol": "KRW=X",
+        "dataGranularity": "15m",
+        "exchangeName": "CCY",
+        "exchangeTimezoneName": "Europe/London",
+        "instrumentType": "CURRENCY",
+        "currency": "KRW"
+      },
+      "returned": 2401,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 94,
+      "invalid_inside": 0,
+      "valid_inside": 2306
+    },
+    "DX-Y.NYB 5m": {
+      "status": "RETURNED",
+      "file": "DX-Y.NYB.5m.json",
+      "sha256": "5d75cd03811fb63f267ff6b1070eb4f2685f908870aeb1809d2b5e3bb2314fff",
+      "meta": {
+        "symbol": "DX-Y.NYB",
+        "dataGranularity": "5m",
+        "exchangeName": "NYB",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "INDEX",
+        "currency": "USD"
+      },
+      "returned": 8102,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 1783,
+      "invalid_inside": 0,
+      "valid_inside": 6318
+    },
+    "DX-Y.NYB 15m": {
+      "status": "RETURNED",
+      "file": "DX-Y.NYB.15m.json",
+      "sha256": "a71aff82b0769028d14b85c0182f22fa3df772112f169f07555b704f44664d08",
+      "meta": {
+        "symbol": "DX-Y.NYB",
+        "dataGranularity": "15m",
+        "exchangeName": "NYB",
+        "exchangeTimezoneName": "America/New_York",
+        "instrumentType": "INDEX",
+        "currency": "USD"
+      },
+      "returned": 2702,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 574,
+      "invalid_inside": 0,
+      "valid_inside": 2127
+    },
+    "^TNX 5m": {
+      "status": "RETURNED",
+      "file": "IDX_TNX.5m.json",
+      "sha256": "8868431711d82cbd39aca58b5ec5fba9b39dd17554d66e9b4357e31d8ad34c2f",
+      "meta": {
+        "symbol": "^TNX",
+        "dataGranularity": "5m",
+        "exchangeName": "CGI",
+        "exchangeTimezoneName": "America/Chicago",
+        "instrumentType": "INDEX",
+        "currency": "USD"
+      },
+      "returned": 1884,
+      "extra_outside_request": 1,
+      "misaligned_inside": 0,
+      "null_inside": 0,
+      "invalid_inside": 0,
+      "valid_inside": 1883
+    },
+    "^TNX 15m": {
+      "status": "RETURNED",
+      "file": "IDX_TNX.15m.json",
+      "sha256": "15482ab82f6eb1997bca5afbf6dee289403967cdb05cdbd5f936baf3572af4de",
+      "meta": {
+        "symbol": "^TNX",
+        "dataGranularity": "15m",
+        "exchangeName": "CGI",
+        "exchangeTimezoneName": "America/Chicago",
+        "instrumentType": "INDEX",
+        "currency": "USD"
+      },
+      "returned": 637,
+      "extra_outside_request": 1,
+      "misaligned_inside": 621,
+      "null_inside": 0,
+      "invalid_inside": 0,
+      "valid_inside": 15
+    },
+    "^VIX 5m": {
+      "status": "RETURNED",
+      "file": "IDX_VIX.5m.json",
+      "sha256": "33853a4be29113d875ec6a8f68551698a0e56414da4cac74923795cb903d6c84",
+      "meta": {
+        "symbol": "^VIX",
+        "dataGranularity": "5m",
+        "exchangeName": "CXI",
+        "exchangeTimezoneName": "America/Chicago",
+        "instrumentType": "INDEX",
+        "currency": "USD"
+      },
+      "returned": 3972,
+      "extra_outside_request": 0,
+      "misaligned_inside": 0,
+      "null_inside": 163,
+      "invalid_inside": 0,
+      "valid_inside": 3809
+    },
+    "^VIX 15m": {
+      "status": "RETURNED",
+      "file": "IDX_VIX.15m.json",
+      "sha256": "2cac1ceecf87d5257c1704e97e00a1a55789eff3df541dc72ad07ac09aa620b5",
+      "meta": {
+        "symbol": "^VIX",
+        "dataGranularity": "15m",
+        "exchangeName": "CXI",
+        "exchangeTimezoneName": "America/Chicago",
+        "instrumentType": "INDEX",
+        "currency": "USD"
+      },
+      "returned": 1324,
+      "extra_outside_request": 0,
+      "misaligned_inside": 0,
+      "null_inside": 53,
+      "invalid_inside": 0,
+      "valid_inside": 1271
+    }
+  },
+  "interval_parity": {
+    "ESZ26.CME": {
+      "match": 57,
+      "mismatch": 0,
+      "missing": 3
+    },
+    "NQZ26.CME": {
+      "match": 57,
+      "mismatch": 0,
+      "missing": 3
+    },
+    "GCZ26.CMX": {
+      "match": 37,
+      "mismatch": 0,
+      "missing": 23
+    },
+    "GCG27.CMX": {
+      "match": 56,
+      "mismatch": 0,
+      "missing": 4
+    },
+    "CLF27.NYM": {
+      "match": 57,
+      "mismatch": 0,
+      "missing": 3
+    },
+    "KRW=X": {
+      "match": 55,
+      "mismatch": 0,
+      "missing": 5
+    },
+    "DX-Y.NYB": {
+      "match": 47,
+      "mismatch": 0,
+      "missing": 13
+    },
+    "^TNX": {
+      "match": 0,
+      "mismatch": 0,
+      "missing": 60
+    },
+    "^VIX": {
+      "match": 15,
+      "mismatch": 0,
+      "missing": 45
+    }
+  },
+  "coverage": {
+    "ESZ26.CME": {
+      "cash": 15,
+      "open": 14,
+      "early": 14,
+      "cutoff": 14,
+      "from_cash_early": 14,
+      "from_open_early": 14
+    },
+    "NQZ26.CME": {
+      "cash": 15,
+      "open": 14,
+      "early": 14,
+      "cutoff": 14,
+      "from_cash_early": 14,
+      "from_open_early": 14
+    },
+    "GCZ26.CMX": {
+      "cash": 10,
+      "open": 9,
+      "early": 9,
+      "cutoff": 9,
+      "from_cash_early": 9,
+      "from_open_early": 9
+    },
+    "GCG27.CMX": {
+      "cash": 15,
+      "open": 13,
+      "early": 14,
+      "cutoff": 14,
+      "from_cash_early": 14,
+      "from_open_early": 13
+    },
+    "CLF27.NYM": {
+      "cash": 15,
+      "open": 14,
+      "early": 14,
+      "cutoff": 14,
+      "from_cash_early": 14,
+      "from_open_early": 14
+    },
+    "KRW=X": {
+      "cash": 15,
+      "open": 11,
+      "early": 15,
+      "cutoff": 14,
+      "from_cash_early": 15,
+      "from_open_early": 11
+    },
+    "DX-Y.NYB": {
+      "cash": 15,
+      "open": 4,
+      "early": 14,
+      "cutoff": 14,
+      "from_cash_early": 14,
+      "from_open_early": 4
+    },
+    "^TNX": {
+      "cash": 0,
+      "open": 0,
+      "early": 0,
+      "cutoff": 0,
+      "from_cash_early": 0,
+      "from_open_early": 0
+    },
+    "^VIX": {
+      "cash": 15,
+      "open": 0,
+      "early": 0,
+      "cutoff": 0,
+      "from_cash_early": 0,
+      "from_open_early": 0
+    }
+  },
+  "groups": {
+    "A_early": {
+      "True": {
+        "n": 42,
+        "dates": 6,
+        "severe_gap": 10,
+        "severe_gap_dates": 1,
+        "negative_gap": 20,
+        "mean_gap": -0.7657935423271854,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -0.9225759594427849,
+        "mfe20": 17,
+        "mae20": 0,
+        "positive_net5": 39,
+        "mean_net5": 14.369813240768224
+      },
+      "False": {
+        "n": 74,
+        "dates": 8,
+        "severe_gap": 4,
+        "severe_gap_dates": 2,
+        "negative_gap": 11,
+        "mean_gap": 2.482982129509713,
+        "median_gap": 2.612979224673378,
+        "equal_date_mean_gap": 0.5979693847343537,
+        "mfe20": 18,
+        "mae20": 7,
+        "positive_net5": 54,
+        "mean_net5": 7.32485876847233
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.7142857142857143,
+      "removed_mfe20_ratio": 0.4722222222222222,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.9090909090909091
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.09523809523809523,
+        0.8095238095238095
+      ]
+    },
+    "A_cutoff": {
+      "True": {
+        "n": 42,
+        "dates": 6,
+        "severe_gap": 10,
+        "severe_gap_dates": 1,
+        "negative_gap": 20,
+        "mean_gap": -0.7657935423271854,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -0.9225759594427849,
+        "mfe20": 17,
+        "mae20": 0,
+        "positive_net5": 39,
+        "mean_net5": 14.369813240768224
+      },
+      "False": {
+        "n": 74,
+        "dates": 8,
+        "severe_gap": 4,
+        "severe_gap_dates": 2,
+        "negative_gap": 11,
+        "mean_gap": 2.482982129509713,
+        "median_gap": 2.612979224673378,
+        "equal_date_mean_gap": 0.5979693847343537,
+        "mfe20": 18,
+        "mae20": 7,
+        "positive_net5": 54,
+        "mean_net5": 7.32485876847233
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.7142857142857143,
+      "removed_mfe20_ratio": 0.4722222222222222,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.9090909090909091
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.09523809523809523,
+        0.8095238095238095
+      ]
+    },
+    "B_early": {
+      "True": {
+        "n": 50,
+        "dates": 7,
+        "severe_gap": 10,
+        "severe_gap_dates": 1,
+        "negative_gap": 21,
+        "mean_gap": -0.4381434513556849,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -0.6076337472017167,
+        "mfe20": 17,
+        "mae20": 1,
+        "positive_net5": 39,
+        "mean_net5": 10.087085734615139
+      },
+      "False": {
+        "n": 66,
+        "dates": 7,
+        "severe_gap": 4,
+        "severe_gap_dates": 2,
+        "negative_gap": 10,
+        "mean_gap": 2.6285533541478974,
+        "median_gap": 2.687495248614831,
+        "equal_date_mean_gap": 0.5002479359471623,
+        "mfe20": 18,
+        "mae20": 6,
+        "positive_net5": 54,
+        "mean_net5": 9.715415428006983
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.7142857142857143,
+      "removed_mfe20_ratio": 0.4722222222222222,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.9090909090909091
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.09523809523809523,
+        0.8095238095238095
+      ]
+    },
+    "B_cutoff": {
+      "True": {
+        "n": 48,
+        "dates": 6,
+        "severe_gap": 10,
+        "severe_gap_dates": 1,
+        "negative_gap": 20,
+        "mean_gap": -0.4502452270821083,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -0.6842892327484157,
+        "mfe20": 16,
+        "mae20": 1,
+        "positive_net5": 38,
+        "mean_net5": 10.353894536763807
+      },
+      "False": {
+        "n": 68,
+        "dates": 8,
+        "severe_gap": 4,
+        "severe_gap_dates": 2,
+        "negative_gap": 11,
+        "mean_gap": 2.5468988192046793,
+        "median_gap": 2.662665341386956,
+        "equal_date_mean_gap": 0.4192543397135767,
+        "mfe20": 19,
+        "mae20": 6,
+        "positive_net5": 55,
+        "mean_net5": 9.538011282566986
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.7142857142857143,
+      "removed_mfe20_ratio": 0.4444444444444444,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.9090909090909091
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.047619047619047616,
+        0.7619047619047619
+      ]
+    },
+    "C_early": {
+      "True": {
+        "n": 42,
+        "dates": 6,
+        "severe_gap": 10,
+        "severe_gap_dates": 1,
+        "negative_gap": 20,
+        "mean_gap": -0.7657935423271854,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -0.9225759594427849,
+        "mfe20": 17,
+        "mae20": 0,
+        "positive_net5": 39,
+        "mean_net5": 14.369813240768224
+      },
+      "False": {
+        "n": 74,
+        "dates": 8,
+        "severe_gap": 4,
+        "severe_gap_dates": 2,
+        "negative_gap": 11,
+        "mean_gap": 2.482982129509713,
+        "median_gap": 2.612979224673378,
+        "equal_date_mean_gap": 0.5979693847343537,
+        "mfe20": 18,
+        "mae20": 7,
+        "positive_net5": 54,
+        "mean_net5": 7.32485876847233
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.7142857142857143,
+      "removed_mfe20_ratio": 0.4722222222222222,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.9090909090909091
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.09523809523809523,
+        0.8095238095238095
+      ]
+    },
+    "C_cutoff": {
+      "True": {
+        "n": 40,
+        "dates": 5,
+        "severe_gap": 10,
+        "severe_gap_dates": 1,
+        "negative_gap": 19,
+        "mean_gap": -0.7966981777474686,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -1.0775509845470375,
+        "mfe20": 16,
+        "mae20": 0,
+        "positive_net5": 38,
+        "mean_net5": 14.90412017865428
+      },
+      "False": {
+        "n": 76,
+        "dates": 9,
+        "severe_gap": 4,
+        "severe_gap_dates": 2,
+        "negative_gap": 12,
+        "mean_gap": 2.413753630472049,
+        "median_gap": 2.554068360556564,
+        "equal_date_mean_gap": 0.5151171382170341,
+        "mfe20": 19,
+        "mae20": 7,
+        "positive_net5": 55,
+        "mean_net5": 7.229038129382191
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.7142857142857143,
+      "removed_mfe20_ratio": 0.4444444444444444,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.9090909090909091
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.047619047619047616,
+        0.7619047619047619
+      ]
+    },
+    "reversal_early": {
+      "True": {
+        "n": 61,
+        "dates": 4,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 4,
+        "mean_gap": 3.1385229247633597,
+        "median_gap": 2.710413694721826,
+        "equal_date_mean_gap": 1.8334973192103543,
+        "mfe20": 16,
+        "mae20": 3,
+        "positive_net5": 48,
+        "mean_net5": 10.108289847338117
+      },
+      "False": {
+        "n": 55,
+        "dates": 10,
+        "severe_gap": 14,
+        "severe_gap_dates": 3,
+        "negative_gap": 27,
+        "mean_gap": -0.7249554473561449,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -0.8085689955623298,
+        "mfe20": 19,
+        "mae20": 4,
+        "positive_net5": 45,
+        "mean_net5": 9.617564078028957
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.0,
+      "removed_mfe20_ratio": 0.4444444444444444,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.0
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.047619047619047616,
+        0.7619047619047619
+      ]
+    },
+    "reversal_cutoff": {
+      "True": {
+        "n": 61,
+        "dates": 4,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 4,
+        "mean_gap": 3.1385229247633597,
+        "median_gap": 2.710413694721826,
+        "equal_date_mean_gap": 1.8334973192103543,
+        "mfe20": 16,
+        "mae20": 3,
+        "positive_net5": 48,
+        "mean_net5": 10.108289847338117
+      },
+      "False": {
+        "n": 55,
+        "dates": 10,
+        "severe_gap": 14,
+        "severe_gap_dates": 3,
+        "negative_gap": 27,
+        "mean_gap": -0.7249554473561449,
+        "median_gap": 0.0,
+        "equal_date_mean_gap": -0.8085689955623298,
+        "mfe20": 19,
+        "mae20": 4,
+        "positive_net5": 45,
+        "mean_net5": 9.617564078028957
+      },
+      "None": {
+        "n": 2,
+        "dates": 1,
+        "severe_gap": 0,
+        "severe_gap_dates": 0,
+        "negative_gap": 0,
+        "mean_gap": 0.20491803278688525,
+        "median_gap": 0.20491803278688525,
+        "equal_date_mean_gap": 0.20491803278688525,
+        "mfe20": 1,
+        "mae20": 0,
+        "positive_net5": 1,
+        "mean_net5": -1.856072797319261
+      },
+      "removed_severe_ratio": 0.0,
+      "removed_mfe20_ratio": 0.4444444444444444,
+      "leave_one_date_out_capture_range": [
+        0.0,
+        0.0
+      ],
+      "leave_one_date_out_strong_removed_range": [
+        0.047619047619047616,
+        0.7619047619047619
+      ]
+    }
+  },
+  "cutoff_marker_disagreement": {
+    "A": 0,
+    "B": 1,
+    "C": 1,
+    "reversal": 0
+  }
+}

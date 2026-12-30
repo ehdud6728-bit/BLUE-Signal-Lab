@@ -1,0 +1,2264 @@
+{
+  "research_only": true,
+  "method": {
+    "bounds": "5m fixed ENV118, 1h continuous G80, no cutpoint optimization"
+  },
+  "source_hashes": {
+    "results/cases.csv": "e806ec89d528b050e182f6a2f8a55e56eabc6e4dd193122ad6b82f426a96feb2",
+    "results/dates.csv": "93a92451086b03fff4ca5f38560511f597792802b0088c8ead61f71860fce8d5",
+    "hourly/results/cases.csv": "fb2cd74afb829ce95e3419edf14b7132fc3f633239c2ee4b5beb4672e4765a12",
+    "hourly/results/dates.csv": "c5936175b1f5878fd08d99522f4cce0368b676eb65570a0beb8fb7efe372c490",
+    "SOURCE_MANIFEST.json": "e7e9b99aa73b57b1d8d786f2592cafebff5b678bf5b6848d649e282cf08ab6c8",
+    "ESZ26.CME.5m.json": "cc428b6ad23c9328b4e0af333c609cb9512f73784c9abaf51b88fad6abcf050b",
+    "NQZ26.CME.5m.json": "aa9f76422ea3d732ac63aa2d213973ea3e731a043fca7f7d7153c92e8f59a101",
+    "ESZ26.CME.15m.json": "6a2d45bcda0f0341d24398c6cc7f7942343782d6d7e01dee53b204c013a76b24",
+    "NQZ26.CME.15m.json": "ed1b6e7bd67c20e4bf2436b0e2ed00f52491bafa9f3bdad32b063e7461c08ac3",
+    "hourly/ESZ26.CME.1h.json": "e5deb2d9179a5f82aeaaee331947812437882856a8487fad11f8629039208de4",
+    "hourly/NQZ26.CME.1h.json": "5c35c6dd71e9cf4782d16f431f5e9f1955a74c608faadc211fca8b63394b74b3",
+    "hourly/ES_F.1h.json": "d5a61cf9f92b444f67e19909a44a87ce511659f549e5918e4e134ed538349904",
+    "hourly/NQ_F.1h.json": "da108c3f66b8e816d4c13741f288d996f61c7dab1abbd73875ef7916774d2a80"
+  },
+  "source_audit": {
+    "ESZ26.CME.5m.json": {
+      "valid": 6433,
+      "null": 1674,
+      "invalid": 0,
+      "unaligned": 0,
+      "outside": 2
+    },
+    "NQZ26.CME.5m.json": {
+      "valid": 6433,
+      "null": 1674,
+      "invalid": 0,
+      "unaligned": 0,
+      "outside": 2
+    },
+    "ESZ26.CME.15m.json": {
+      "valid": 2156,
+      "null": 547,
+      "invalid": 0,
+      "unaligned": 0,
+      "outside": 2
+    },
+    "NQZ26.CME.15m.json": {
+      "valid": 2156,
+      "null": 547,
+      "invalid": 0,
+      "unaligned": 0,
+      "outside": 2
+    },
+    "hourly/ESZ26.CME.1h.json": {
+      "valid": 1593,
+      "null": 400,
+      "invalid": 0,
+      "unaligned": 4,
+      "outside": 2
+    },
+    "hourly/NQZ26.CME.1h.json": {
+      "valid": 1591,
+      "null": 402,
+      "invalid": 0,
+      "unaligned": 4,
+      "outside": 2
+    },
+    "hourly/ES_F.1h.json": {
+      "valid": 3036,
+      "null": 852,
+      "invalid": 0,
+      "unaligned": 0,
+      "outside": 1
+    },
+    "hourly/NQ_F.1h.json": {
+      "valid": 3034,
+      "null": 854,
+      "invalid": 0,
+      "unaligned": 0,
+      "outside": 1
+    }
+  },
+  "cohorts": {
+    "ENV118": {
+      "baseline": {
+        "n": 118,
+        "days": 15,
+        "bad": 14,
+        "bad_days": 3,
+        "strong": 36,
+        "mae20": 7,
+        "positive": 94,
+        "mean_ret": 9.67677592698796,
+        "median_ret": 9.883917488134355,
+        "mean_gap": 1.2880269904368709,
+        "date_mean_gap": -0.03645217639966636,
+        "date_mean_ret": -0.8039797584545887
+      },
+      "markers": {
+        "A": {
+          "True": {
+            "n": 42,
+            "days": 6,
+            "bad": 10,
+            "bad_days": 1,
+            "strong": 17,
+            "mae20": 0,
+            "positive": 39,
+            "mean_ret": 14.369813240768224,
+            "median_ret": 9.89923430847411,
+            "mean_gap": -0.7657935423271854,
+            "date_mean_gap": -0.9225759594427849,
+            "date_mean_ret": 5.845502256317256
+          },
+          "False": {
+            "n": 74,
+            "days": 8,
+            "bad": 4,
+            "bad_days": 2,
+            "strong": 18,
+            "mae20": 7,
+            "positive": 54,
+            "mean_ret": 7.32485876847233,
+            "median_ret": 9.938290103248551,
+            "mean_gap": 2.482982129509713,
+            "date_mean_gap": 0.5979693847343537,
+            "date_mean_ret": -5.659579639675388
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.7142857142857143,
+          "foregone": 0.4722222222222222,
+          "confirmed_keep": 0.5,
+          "loo_capture": [
+            0.0,
+            0.9090909090909091
+          ],
+          "loo_keep": [
+            0.14285714285714285,
+            0.8571428571428571
+          ],
+          "screen_pass": false
+        },
+        "A1": {
+          "True": {
+            "n": 23,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 16,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 21.081637587057596,
+            "median_ret": 20.49407806191117,
+            "mean_gap": 1.0777653658590516,
+            "date_mean_gap": 0.06512470017181478,
+            "date_mean_ret": 9.820297009040678
+          },
+          "False": {
+            "n": 93,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 19,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.104236994375195,
+            "median_ret": 9.033333333333333,
+            "mean_gap": 1.3633198429163311,
+            "date_mean_gap": -0.08609770720884773,
+            "date_mean_ret": -3.6058649642383274
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4444444444444444,
+          "confirmed_keep": 0.5277777777777778,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.19047619047619047,
+            0.9047619047619048
+          ],
+          "screen_pass": false
+        },
+        "A2": {
+          "True": {
+            "n": 1,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": 2.001790281329923,
+            "median_ret": 2.001790281329923,
+            "mean_gap": -0.959079283887468,
+            "date_mean_gap": -0.959079283887468,
+            "date_mean_ret": 2.001790281329923
+          },
+          "False": {
+            "n": 115,
+            "days": 13,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 92,
+            "mean_ret": 9.944086214764242,
+            "median_ret": 9.949307479224377,
+            "mean_gap": 1.3264037225205605,
+            "date_mean_gap": 0.01595220039273749,
+            "date_mean_ret": -0.9388779892945763
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9722222222222222,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9523809523809523,
+            1.0
+          ],
+          "screen_pass": false
+        },
+        "B": {
+          "True": {
+            "n": 50,
+            "days": 7,
+            "bad": 10,
+            "bad_days": 1,
+            "strong": 17,
+            "mae20": 1,
+            "positive": 39,
+            "mean_ret": 10.087085734615139,
+            "median_ret": 8.73940166852649,
+            "mean_gap": -0.4381434513556849,
+            "date_mean_gap": -0.6076337472017167,
+            "date_mean_ret": 3.2393971236021395
+          },
+          "False": {
+            "n": 66,
+            "days": 7,
+            "bad": 4,
+            "bad_days": 2,
+            "strong": 18,
+            "mae20": 6,
+            "positive": 54,
+            "mean_ret": 9.715415428006983,
+            "median_ret": 11.715665135125356,
+            "mean_gap": 2.6285533541478974,
+            "date_mean_gap": 0.5002479359471623,
+            "date_mean_ret": -4.69705763495922
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.7142857142857143,
+          "foregone": 0.4722222222222222,
+          "confirmed_keep": 0.5,
+          "loo_capture": [
+            0.0,
+            0.9090909090909091
+          ],
+          "loo_keep": [
+            0.14285714285714285,
+            0.8571428571428571
+          ],
+          "screen_pass": false
+        },
+        "P": {
+          "True": {
+            "n": 1,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": 7.288532883642496,
+            "median_ret": 7.288532883642496,
+            "mean_gap": -2.5295109612141653,
+            "date_mean_gap": -2.5295109612141653,
+            "date_mean_ret": 7.288532883642496
+          },
+          "False": {
+            "n": 5,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 3,
+            "mean_ret": 3.2243378801092395,
+            "median_ret": 8.466233766233767,
+            "mean_gap": 4.039257883184125,
+            "date_mean_gap": 4.039257883184125,
+            "date_mean_ret": 3.2243378801092395
+          },
+          "None": {
+            "n": 112,
+            "days": 13,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 90,
+            "mean_ret": 9.986154795539202,
+            "median_ret": 9.954443603641854,
+            "mean_gap": 1.1992893430075384,
+            "date_mean_gap": -0.1581945821511504,
+            "date_mean_ret": -1.736351318505428
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.027777777777777776,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.0,
+            0.047619047619047616
+          ],
+          "screen_pass": false
+        },
+        "Q": {
+          "True": {
+            "n": 1,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": 7.288532883642496,
+            "median_ret": 7.288532883642496,
+            "mean_gap": -2.5295109612141653,
+            "date_mean_gap": -2.5295109612141653,
+            "date_mean_ret": 7.288532883642496
+          },
+          "False": {
+            "n": 5,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 3,
+            "mean_ret": 3.2243378801092395,
+            "median_ret": 8.466233766233767,
+            "mean_gap": 4.039257883184125,
+            "date_mean_gap": 4.039257883184125,
+            "date_mean_ret": 3.2243378801092395
+          },
+          "None": {
+            "n": 112,
+            "days": 13,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 90,
+            "mean_ret": 9.986154795539202,
+            "median_ret": 9.954443603641854,
+            "mean_gap": 1.1992893430075384,
+            "date_mean_gap": -0.1581945821511504,
+            "date_mean_ret": -1.736351318505428
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.027777777777777776,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.0,
+            0.047619047619047616
+          ],
+          "screen_pass": false
+        },
+        "R": {
+          "True": {
+            "n": 22,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 15,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 22.03631129181241,
+            "median_ret": 22.21157647588951,
+            "mean_gap": 1.0252042782448665,
+            "date_mean_gap": -0.7288120089257328,
+            "date_mean_ret": 11.021916475905815
+          },
+          "False": {
+            "n": 94,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 20,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.029498474035583,
+            "median_ret": 8.939837398373983,
+            "mean_gap": 1.3725835604743608,
+            "date_mean_gap": 0.13043048618139252,
+            "date_mean_ret": -3.933579364292456
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4166666666666667,
+          "confirmed_keep": 0.5555555555555556,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.23809523809523808,
+            0.9523809523809523
+          ],
+          "screen_pass": false
+        },
+        "U": {
+          "True": {
+            "n": 0,
+            "days": 0,
+            "bad": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 0
+          },
+          "False": {
+            "n": 6,
+            "days": 2,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 4,
+            "mean_ret": 3.901703714031449,
+            "median_ret": 7.8773833249381315,
+            "mean_gap": 2.94446307578441,
+            "date_mean_gap": 0.7548734609849799,
+            "date_mean_ret": 5.256435381875868
+          },
+          "None": {
+            "n": 112,
+            "days": 13,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 90,
+            "mean_ret": 9.986154795539202,
+            "median_ret": 9.954443603641854,
+            "mean_gap": 1.1992893430075384,
+            "date_mean_gap": -0.1581945821511504,
+            "date_mean_ret": -1.736351318505428
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.027777777777777776,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.0,
+            0.047619047619047616
+          ],
+          "screen_pass": false
+        }
+      },
+      "bands": {
+        "POSITIVE_FLAT": {
+          "n": 74,
+          "days": 8,
+          "bad": 4,
+          "bad_days": 2,
+          "strong": 18,
+          "mae20": 7,
+          "positive": 54,
+          "mean_ret": 7.32485876847233,
+          "median_ret": 9.938290103248551,
+          "mean_gap": 2.482982129509713,
+          "date_mean_gap": 0.5979693847343537,
+          "date_mean_ret": -5.659579639675388
+        },
+        "MILD_0_0.5": {
+          "n": 0,
+          "days": 0,
+          "bad": 0,
+          "strong": 0,
+          "mae20": 0,
+          "positive": 0
+        },
+        "MEDIUM_0.5_1": {
+          "n": 19,
+          "days": 3,
+          "bad": 10,
+          "bad_days": 1,
+          "strong": 1,
+          "mae20": 0,
+          "positive": 17,
+          "mean_ret": 6.244973242628458,
+          "median_ret": 5.95,
+          "mean_gap": -2.9974701153947354,
+          "date_mean_gap": -1.9102766190573848,
+          "date_mean_ret": 1.8707075035938348
+        },
+        "LARGE_1_2": {
+          "n": 22,
+          "days": 2,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 16,
+          "mae20": 0,
+          "positive": 21,
+          "mean_ret": 21.94890337368158,
+          "median_ret": 22.21157647588951,
+          "mean_gap": 1.1703492135748024,
+          "date_mean_gap": 0.5772266922014562,
+          "date_mean_ret": 13.729550372896055
+        },
+        "VERY_LARGE_2_PLUS": {
+          "n": 1,
+          "days": 1,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 0,
+          "mae20": 0,
+          "positive": 1,
+          "mean_ret": 2.001790281329923,
+          "median_ret": 2.001790281329923,
+          "mean_gap": -0.959079283887468,
+          "date_mean_gap": -0.959079283887468,
+          "date_mean_ret": 2.001790281329923
+        },
+        "UNKNOWN": {
+          "n": 2,
+          "days": 1,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 1,
+          "mae20": 0,
+          "positive": 1,
+          "mean_ret": -1.856072797319261,
+          "median_ret": -1.856072797319261,
+          "mean_gap": 0.20491803278688525,
+          "date_mean_gap": 0.20491803278688525,
+          "date_mean_ret": -1.856072797319261
+        }
+      },
+      "coverage": {
+        "path": 2,
+        "hour_path": 14,
+        "norm": 14,
+        "hour_common_matches": 14,
+        "dates": 15
+      }
+    },
+    "ENV15": {
+      "baseline": {
+        "n": 118,
+        "days": 15,
+        "bad": 14,
+        "bad_days": 3,
+        "strong": 36,
+        "mae20": 7,
+        "positive": 94,
+        "mean_ret": 9.67677592698796,
+        "median_ret": 9.883917488134355,
+        "mean_gap": 1.2880269904368709,
+        "date_mean_gap": -0.03645217639966636,
+        "date_mean_ret": -0.8039797584545887
+      },
+      "markers": {
+        "A": {
+          "True": {
+            "n": 42,
+            "days": 6,
+            "bad": 10,
+            "bad_days": 1,
+            "strong": 17,
+            "mae20": 0,
+            "positive": 39,
+            "mean_ret": 14.369813240768224,
+            "median_ret": 9.89923430847411,
+            "mean_gap": -0.7657935423271854,
+            "date_mean_gap": -0.9225759594427849,
+            "date_mean_ret": 5.845502256317256
+          },
+          "False": {
+            "n": 74,
+            "days": 8,
+            "bad": 4,
+            "bad_days": 2,
+            "strong": 18,
+            "mae20": 7,
+            "positive": 54,
+            "mean_ret": 7.32485876847233,
+            "median_ret": 9.938290103248551,
+            "mean_gap": 2.482982129509713,
+            "date_mean_gap": 0.5979693847343537,
+            "date_mean_ret": -5.659579639675388
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.7142857142857143,
+          "foregone": 0.4722222222222222,
+          "confirmed_keep": 0.5,
+          "loo_capture": [
+            0.0,
+            0.9090909090909091
+          ],
+          "loo_keep": [
+            0.14285714285714285,
+            0.8571428571428571
+          ],
+          "screen_pass": false
+        },
+        "A1": {
+          "True": {
+            "n": 23,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 16,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 21.081637587057596,
+            "median_ret": 20.49407806191117,
+            "mean_gap": 1.0777653658590516,
+            "date_mean_gap": 0.06512470017181478,
+            "date_mean_ret": 9.820297009040678
+          },
+          "False": {
+            "n": 93,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 19,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.104236994375195,
+            "median_ret": 9.033333333333333,
+            "mean_gap": 1.3633198429163311,
+            "date_mean_gap": -0.08609770720884773,
+            "date_mean_ret": -3.6058649642383274
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4444444444444444,
+          "confirmed_keep": 0.5277777777777778,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.19047619047619047,
+            0.9047619047619048
+          ],
+          "screen_pass": false
+        },
+        "A2": {
+          "True": {
+            "n": 1,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": 2.001790281329923,
+            "median_ret": 2.001790281329923,
+            "mean_gap": -0.959079283887468,
+            "date_mean_gap": -0.959079283887468,
+            "date_mean_ret": 2.001790281329923
+          },
+          "False": {
+            "n": 115,
+            "days": 13,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 92,
+            "mean_ret": 9.944086214764242,
+            "median_ret": 9.949307479224377,
+            "mean_gap": 1.3264037225205605,
+            "date_mean_gap": 0.01595220039273749,
+            "date_mean_ret": -0.9388779892945763
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9722222222222222,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9523809523809523,
+            1.0
+          ],
+          "screen_pass": false
+        },
+        "B": {
+          "True": {
+            "n": 50,
+            "days": 7,
+            "bad": 10,
+            "bad_days": 1,
+            "strong": 17,
+            "mae20": 1,
+            "positive": 39,
+            "mean_ret": 10.087085734615139,
+            "median_ret": 8.73940166852649,
+            "mean_gap": -0.4381434513556849,
+            "date_mean_gap": -0.6076337472017167,
+            "date_mean_ret": 3.2393971236021395
+          },
+          "False": {
+            "n": 66,
+            "days": 7,
+            "bad": 4,
+            "bad_days": 2,
+            "strong": 18,
+            "mae20": 6,
+            "positive": 54,
+            "mean_ret": 9.715415428006983,
+            "median_ret": 11.715665135125356,
+            "mean_gap": 2.6285533541478974,
+            "date_mean_gap": 0.5002479359471623,
+            "date_mean_ret": -4.69705763495922
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.7142857142857143,
+          "foregone": 0.4722222222222222,
+          "confirmed_keep": 0.5,
+          "loo_capture": [
+            0.0,
+            0.9090909090909091
+          ],
+          "loo_keep": [
+            0.14285714285714285,
+            0.8571428571428571
+          ],
+          "screen_pass": false
+        },
+        "P": {
+          "True": {
+            "n": 22,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 15,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 22.03631129181241,
+            "median_ret": 22.21157647588951,
+            "mean_gap": 1.0252042782448665,
+            "date_mean_gap": -0.7288120089257328,
+            "date_mean_ret": 11.021916475905815
+          },
+          "False": {
+            "n": 94,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 20,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.029498474035583,
+            "median_ret": 8.939837398373983,
+            "mean_gap": 1.3725835604743608,
+            "date_mean_gap": 0.13043048618139252,
+            "date_mean_ret": -3.933579364292456
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4166666666666667,
+          "confirmed_keep": 0.5555555555555556,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.23809523809523808,
+            0.9523809523809523
+          ],
+          "screen_pass": false
+        },
+        "Q": {
+          "True": {
+            "n": 2,
+            "days": 2,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 2,
+            "mean_ret": 4.645161582486209,
+            "median_ret": 4.645161582486209,
+            "mean_gap": -1.7442951225508168,
+            "date_mean_gap": -1.7442951225508168,
+            "date_mean_ret": 4.645161582486209
+          },
+          "False": {
+            "n": 114,
+            "days": 12,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 91,
+            "mean_ret": 9.967380542230222,
+            "median_ret": 9.954443603641854,
+            "mean_gap": 1.3602275355357774,
+            "date_mean_gap": 0.22807413052664605,
+            "date_mean_ret": -1.6244955620393324
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9722222222222222,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9523809523809523,
+            1.0
+          ],
+          "screen_pass": false
+        },
+        "R": {
+          "True": {
+            "n": 22,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 15,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 22.03631129181241,
+            "median_ret": 22.21157647588951,
+            "mean_gap": 1.0252042782448665,
+            "date_mean_gap": -0.7288120089257328,
+            "date_mean_ret": 11.021916475905815
+          },
+          "False": {
+            "n": 94,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 20,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.029498474035583,
+            "median_ret": 8.939837398373983,
+            "mean_gap": 1.3725835604743608,
+            "date_mean_gap": 0.13043048618139252,
+            "date_mean_ret": -3.933579364292456
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4166666666666667,
+          "confirmed_keep": 0.5555555555555556,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.23809523809523808,
+            0.9523809523809523
+          ],
+          "screen_pass": false
+        },
+        "U": {
+          "True": {
+            "n": 0,
+            "days": 0,
+            "bad": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 0
+          },
+          "False": {
+            "n": 116,
+            "days": 14,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 93,
+            "mean_ret": 9.875618146372567,
+            "median_ret": 9.938290103248551,
+            "mean_gap": 1.3067012828101465,
+            "date_mean_gap": -0.05369290562727719,
+            "date_mean_ret": -0.7288302556785407
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9722222222222222,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9523809523809523,
+            1.0
+          ],
+          "screen_pass": false
+        }
+      },
+      "bands": {
+        "POSITIVE_FLAT": {
+          "n": 74,
+          "days": 8,
+          "bad": 4,
+          "bad_days": 2,
+          "strong": 18,
+          "mae20": 7,
+          "positive": 54,
+          "mean_ret": 7.32485876847233,
+          "median_ret": 9.938290103248551,
+          "mean_gap": 2.482982129509713,
+          "date_mean_gap": 0.5979693847343537,
+          "date_mean_ret": -5.659579639675388
+        },
+        "MILD_0_0.5": {
+          "n": 0,
+          "days": 0,
+          "bad": 0,
+          "strong": 0,
+          "mae20": 0,
+          "positive": 0
+        },
+        "MEDIUM_0.5_1": {
+          "n": 19,
+          "days": 3,
+          "bad": 10,
+          "bad_days": 1,
+          "strong": 1,
+          "mae20": 0,
+          "positive": 17,
+          "mean_ret": 6.244973242628458,
+          "median_ret": 5.95,
+          "mean_gap": -2.9974701153947354,
+          "date_mean_gap": -1.9102766190573848,
+          "date_mean_ret": 1.8707075035938348
+        },
+        "LARGE_1_2": {
+          "n": 22,
+          "days": 2,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 16,
+          "mae20": 0,
+          "positive": 21,
+          "mean_ret": 21.94890337368158,
+          "median_ret": 22.21157647588951,
+          "mean_gap": 1.1703492135748024,
+          "date_mean_gap": 0.5772266922014562,
+          "date_mean_ret": 13.729550372896055
+        },
+        "VERY_LARGE_2_PLUS": {
+          "n": 1,
+          "days": 1,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 0,
+          "mae20": 0,
+          "positive": 1,
+          "mean_ret": 2.001790281329923,
+          "median_ret": 2.001790281329923,
+          "mean_gap": -0.959079283887468,
+          "date_mean_gap": -0.959079283887468,
+          "date_mean_ret": 2.001790281329923
+        },
+        "UNKNOWN": {
+          "n": 2,
+          "days": 1,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 1,
+          "mae20": 0,
+          "positive": 1,
+          "mean_ret": -1.856072797319261,
+          "median_ret": -1.856072797319261,
+          "mean_gap": 0.20491803278688525,
+          "date_mean_gap": 0.20491803278688525,
+          "date_mean_ret": -1.856072797319261
+        }
+      },
+      "coverage": {
+        "path": 14,
+        "hour_path": 14,
+        "norm": 14,
+        "hour_common_matches": 14,
+        "dates": 15
+      }
+    },
+    "ENVhour": {
+      "baseline": {
+        "n": 118,
+        "days": 15,
+        "bad": 14,
+        "bad_days": 3,
+        "strong": 36,
+        "mae20": 7,
+        "positive": 94,
+        "mean_ret": 9.67677592698796,
+        "median_ret": 9.883917488134355,
+        "mean_gap": 1.2880269904368709,
+        "date_mean_gap": -0.03645217639966636,
+        "date_mean_ret": -0.8039797584545887
+      },
+      "markers": {
+        "A": {
+          "True": {
+            "n": 42,
+            "days": 6,
+            "bad": 10,
+            "bad_days": 1,
+            "strong": 17,
+            "mae20": 0,
+            "positive": 39,
+            "mean_ret": 14.369813240768224,
+            "median_ret": 9.89923430847411,
+            "mean_gap": -0.7657935423271854,
+            "date_mean_gap": -0.9225759594427849,
+            "date_mean_ret": 5.845502256317256
+          },
+          "False": {
+            "n": 74,
+            "days": 8,
+            "bad": 4,
+            "bad_days": 2,
+            "strong": 18,
+            "mae20": 7,
+            "positive": 54,
+            "mean_ret": 7.32485876847233,
+            "median_ret": 9.938290103248551,
+            "mean_gap": 2.482982129509713,
+            "date_mean_gap": 0.5979693847343537,
+            "date_mean_ret": -5.659579639675388
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.7142857142857143,
+          "foregone": 0.4722222222222222,
+          "confirmed_keep": 0.5,
+          "loo_capture": [
+            0.0,
+            0.9090909090909091
+          ],
+          "loo_keep": [
+            0.14285714285714285,
+            0.8571428571428571
+          ],
+          "screen_pass": false
+        },
+        "A1": {
+          "True": {
+            "n": 23,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 16,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 21.081637587057596,
+            "median_ret": 20.49407806191117,
+            "mean_gap": 1.0777653658590516,
+            "date_mean_gap": 0.06512470017181478,
+            "date_mean_ret": 9.820297009040678
+          },
+          "False": {
+            "n": 93,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 19,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.104236994375195,
+            "median_ret": 9.033333333333333,
+            "mean_gap": 1.3633198429163311,
+            "date_mean_gap": -0.08609770720884773,
+            "date_mean_ret": -3.6058649642383274
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4444444444444444,
+          "confirmed_keep": 0.5277777777777778,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.19047619047619047,
+            0.9047619047619048
+          ],
+          "screen_pass": false
+        },
+        "A2": {
+          "True": {
+            "n": 1,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": 2.001790281329923,
+            "median_ret": 2.001790281329923,
+            "mean_gap": -0.959079283887468,
+            "date_mean_gap": -0.959079283887468,
+            "date_mean_ret": 2.001790281329923
+          },
+          "False": {
+            "n": 115,
+            "days": 13,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 92,
+            "mean_ret": 9.944086214764242,
+            "median_ret": 9.949307479224377,
+            "mean_gap": 1.3264037225205605,
+            "date_mean_gap": 0.01595220039273749,
+            "date_mean_ret": -0.9388779892945763
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9722222222222222,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9523809523809523,
+            1.0
+          ],
+          "screen_pass": false
+        },
+        "B": {
+          "True": {
+            "n": 50,
+            "days": 7,
+            "bad": 10,
+            "bad_days": 1,
+            "strong": 17,
+            "mae20": 1,
+            "positive": 39,
+            "mean_ret": 10.087085734615139,
+            "median_ret": 8.73940166852649,
+            "mean_gap": -0.4381434513556849,
+            "date_mean_gap": -0.6076337472017167,
+            "date_mean_ret": 3.2393971236021395
+          },
+          "False": {
+            "n": 66,
+            "days": 7,
+            "bad": 4,
+            "bad_days": 2,
+            "strong": 18,
+            "mae20": 6,
+            "positive": 54,
+            "mean_ret": 9.715415428006983,
+            "median_ret": 11.715665135125356,
+            "mean_gap": 2.6285533541478974,
+            "date_mean_gap": 0.5002479359471623,
+            "date_mean_ret": -4.69705763495922
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.7142857142857143,
+          "foregone": 0.4722222222222222,
+          "confirmed_keep": 0.5,
+          "loo_capture": [
+            0.0,
+            0.9090909090909091
+          ],
+          "loo_keep": [
+            0.14285714285714285,
+            0.8571428571428571
+          ],
+          "screen_pass": false
+        },
+        "P": {
+          "True": {
+            "n": 22,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 15,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 22.03631129181241,
+            "median_ret": 22.21157647588951,
+            "mean_gap": 1.0252042782448665,
+            "date_mean_gap": -0.7288120089257328,
+            "date_mean_ret": 11.021916475905815
+          },
+          "False": {
+            "n": 94,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 20,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.029498474035583,
+            "median_ret": 8.939837398373983,
+            "mean_gap": 1.3725835604743608,
+            "date_mean_gap": 0.13043048618139252,
+            "date_mean_ret": -3.933579364292456
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4166666666666667,
+          "confirmed_keep": 0.5555555555555556,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.23809523809523808,
+            0.9523809523809523
+          ],
+          "screen_pass": false
+        },
+        "Q": {
+          "True": {
+            "n": 1,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": 2.001790281329923,
+            "median_ret": 2.001790281329923,
+            "mean_gap": -0.959079283887468,
+            "date_mean_gap": -0.959079283887468,
+            "date_mean_ret": 2.001790281329923
+          },
+          "False": {
+            "n": 115,
+            "days": 13,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 92,
+            "mean_ret": 9.944086214764242,
+            "median_ret": 9.949307479224377,
+            "mean_gap": 1.3264037225205605,
+            "date_mean_gap": 0.01595220039273749,
+            "date_mean_ret": -0.9388779892945763
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9722222222222222,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9523809523809523,
+            1.0
+          ],
+          "screen_pass": false
+        },
+        "R": {
+          "True": {
+            "n": 22,
+            "days": 3,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 15,
+            "mae20": 0,
+            "positive": 22,
+            "mean_ret": 22.03631129181241,
+            "median_ret": 22.21157647588951,
+            "mean_gap": 1.0252042782448665,
+            "date_mean_gap": -0.7288120089257328,
+            "date_mean_ret": 11.021916475905815
+          },
+          "False": {
+            "n": 94,
+            "days": 11,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 20,
+            "mae20": 7,
+            "positive": 71,
+            "mean_ret": 7.029498474035583,
+            "median_ret": 8.939837398373983,
+            "mean_gap": 1.3725835604743608,
+            "date_mean_gap": 0.13043048618139252,
+            "date_mean_ret": -3.933579364292456
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.4166666666666667,
+          "confirmed_keep": 0.5555555555555556,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.23809523809523808,
+            0.9523809523809523
+          ],
+          "screen_pass": false
+        },
+        "U": {
+          "True": {
+            "n": 0,
+            "days": 0,
+            "bad": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 0
+          },
+          "False": {
+            "n": 116,
+            "days": 14,
+            "bad": 14,
+            "bad_days": 3,
+            "strong": 35,
+            "mae20": 7,
+            "positive": 93,
+            "mean_ret": 9.875618146372567,
+            "median_ret": 9.938290103248551,
+            "mean_gap": 1.3067012828101465,
+            "date_mean_gap": -0.05369290562727719,
+            "date_mean_ret": -0.7288302556785407
+          },
+          "None": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 1,
+            "mae20": 0,
+            "positive": 1,
+            "mean_ret": -1.856072797319261,
+            "median_ret": -1.856072797319261,
+            "mean_gap": 0.20491803278688525,
+            "date_mean_gap": 0.20491803278688525,
+            "date_mean_ret": -1.856072797319261
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9722222222222222,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9523809523809523,
+            1.0
+          ],
+          "screen_pass": false
+        }
+      },
+      "bands": {
+        "POSITIVE_FLAT": {
+          "n": 74,
+          "days": 8,
+          "bad": 4,
+          "bad_days": 2,
+          "strong": 18,
+          "mae20": 7,
+          "positive": 54,
+          "mean_ret": 7.32485876847233,
+          "median_ret": 9.938290103248551,
+          "mean_gap": 2.482982129509713,
+          "date_mean_gap": 0.5979693847343537,
+          "date_mean_ret": -5.659579639675388
+        },
+        "MILD_0_0.5": {
+          "n": 0,
+          "days": 0,
+          "bad": 0,
+          "strong": 0,
+          "mae20": 0,
+          "positive": 0
+        },
+        "MEDIUM_0.5_1": {
+          "n": 19,
+          "days": 3,
+          "bad": 10,
+          "bad_days": 1,
+          "strong": 1,
+          "mae20": 0,
+          "positive": 17,
+          "mean_ret": 6.244973242628458,
+          "median_ret": 5.95,
+          "mean_gap": -2.9974701153947354,
+          "date_mean_gap": -1.9102766190573848,
+          "date_mean_ret": 1.8707075035938348
+        },
+        "LARGE_1_2": {
+          "n": 22,
+          "days": 2,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 16,
+          "mae20": 0,
+          "positive": 21,
+          "mean_ret": 21.94890337368158,
+          "median_ret": 22.21157647588951,
+          "mean_gap": 1.1703492135748024,
+          "date_mean_gap": 0.5772266922014562,
+          "date_mean_ret": 13.729550372896055
+        },
+        "VERY_LARGE_2_PLUS": {
+          "n": 1,
+          "days": 1,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 0,
+          "mae20": 0,
+          "positive": 1,
+          "mean_ret": 2.001790281329923,
+          "median_ret": 2.001790281329923,
+          "mean_gap": -0.959079283887468,
+          "date_mean_gap": -0.959079283887468,
+          "date_mean_ret": 2.001790281329923
+        },
+        "UNKNOWN": {
+          "n": 2,
+          "days": 1,
+          "bad": 0,
+          "bad_days": 0,
+          "strong": 1,
+          "mae20": 0,
+          "positive": 1,
+          "mean_ret": -1.856072797319261,
+          "median_ret": -1.856072797319261,
+          "mean_gap": 0.20491803278688525,
+          "date_mean_gap": 0.20491803278688525,
+          "date_mean_ret": -1.856072797319261
+        }
+      },
+      "coverage": {
+        "path": 14,
+        "hour_path": 14,
+        "norm": 14,
+        "hour_common_matches": 14,
+        "dates": 15
+      }
+    },
+    "G80": {
+      "baseline": {
+        "n": 229,
+        "days": 76,
+        "bad": 104,
+        "bad_days": 41,
+        "strong": 45,
+        "mae20": 104,
+        "positive": 50,
+        "mean_ret": -10.746859927217388,
+        "median_ret": -12.447887323943663,
+        "mean_gap": null,
+        "date_mean_gap": null,
+        "date_mean_ret": -5.865039401556579
+      },
+      "markers": {
+        "A": {
+          "True": {
+            "n": 108,
+            "days": 28,
+            "bad": 57,
+            "bad_days": 20,
+            "strong": 23,
+            "mae20": 57,
+            "positive": 24,
+            "mean_ret": -10.434078430856108,
+            "median_ret": -14.110631229235882,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -0.6580011179342455
+          },
+          "False": {
+            "n": 98,
+            "days": 33,
+            "bad": 40,
+            "bad_days": 16,
+            "strong": 18,
+            "mae20": 40,
+            "positive": 18,
+            "mean_ret": -12.348564136916842,
+            "median_ret": -12.539484202512375,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -11.037495515476932
+          },
+          "None": {
+            "n": 23,
+            "days": 15,
+            "bad": 7,
+            "bad_days": 5,
+            "strong": 4,
+            "mae20": 7,
+            "positive": 8,
+            "mean_ret": -5.3909203209770205,
+            "median_ret": -8.074798927613946,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -4.205440747026823
+          },
+          "capture": 0.5480769230769231,
+          "foregone": 0.5111111111111111,
+          "confirmed_keep": 0.4,
+          "loo_capture": [
+            0.4891304347826087,
+            0.5876288659793815
+          ],
+          "loo_keep": [
+            0.325,
+            0.43902439024390244
+          ],
+          "screen_pass": false
+        },
+        "A1": {
+          "True": {
+            "n": 15,
+            "days": 6,
+            "bad": 10,
+            "bad_days": 5,
+            "strong": 3,
+            "mae20": 10,
+            "positive": 3,
+            "mean_ret": -11.65873568338216,
+            "median_ret": -20.645140781108086,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -8.52593240533529
+          },
+          "False": {
+            "n": 191,
+            "days": 55,
+            "bad": 87,
+            "bad_days": 31,
+            "strong": 38,
+            "mae20": 87,
+            "positive": 39,
+            "mean_ret": -11.3202027261758,
+            "median_ret": -12.9,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -6.027377979652472
+          },
+          "None": {
+            "n": 23,
+            "days": 15,
+            "bad": 7,
+            "bad_days": 5,
+            "strong": 4,
+            "mae20": 7,
+            "positive": 8,
+            "mean_ret": -5.3909203209770205,
+            "median_ret": -8.074798927613946,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -4.205440747026823
+          },
+          "capture": 0.09615384615384616,
+          "foregone": 0.06666666666666667,
+          "confirmed_keep": 0.8444444444444444,
+          "loo_capture": [
+            0.06930693069306931,
+            0.10869565217391304
+          ],
+          "loo_keep": [
+            0.825,
+            0.8636363636363636
+          ],
+          "screen_pass": false
+        },
+        "A2": {
+          "True": {
+            "n": 0,
+            "days": 0,
+            "bad": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 0
+          },
+          "False": {
+            "n": 206,
+            "days": 61,
+            "bad": 97,
+            "bad_days": 36,
+            "strong": 41,
+            "mae20": 97,
+            "positive": 42,
+            "mean_ret": -11.344853184224807,
+            "median_ret": -12.928749319270022,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -6.273137431358978
+          },
+          "None": {
+            "n": 23,
+            "days": 15,
+            "bad": 7,
+            "bad_days": 5,
+            "strong": 4,
+            "mae20": 7,
+            "positive": 8,
+            "mean_ret": -5.3909203209770205,
+            "median_ret": -8.074798927613946,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -4.205440747026823
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.9111111111111111,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.9,
+            0.9318181818181818
+          ],
+          "screen_pass": false
+        },
+        "B": {
+          "True": {
+            "n": 96,
+            "days": 29,
+            "bad": 43,
+            "bad_days": 18,
+            "strong": 19,
+            "mae20": 43,
+            "positive": 27,
+            "mean_ret": -7.843983677607873,
+            "median_ret": -11.74153957879448,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": 0.19802901142323492
+          },
+          "False": {
+            "n": 97,
+            "days": 29,
+            "bad": 47,
+            "bad_days": 15,
+            "strong": 21,
+            "mae20": 47,
+            "positive": 14,
+            "mean_ret": -14.617532394749094,
+            "median_ret": -14.300000000000002,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -11.970527388373894
+          },
+          "None": {
+            "n": 36,
+            "days": 18,
+            "bad": 14,
+            "bad_days": 8,
+            "strong": 5,
+            "mae20": 14,
+            "positive": 9,
+            "mean_ret": -8.058551333104546,
+            "median_ret": -9.660019526482795,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -5.796696754818383
+          },
+          "capture": 0.41346153846153844,
+          "foregone": 0.4222222222222222,
+          "confirmed_keep": 0.4666666666666667,
+          "loo_capture": [
+            0.33695652173913043,
+            0.4479166666666667
+          ],
+          "loo_keep": [
+            0.4,
+            0.5121951219512195
+          ],
+          "screen_pass": false
+        },
+        "P": {
+          "True": {
+            "n": 7,
+            "days": 4,
+            "bad": 2,
+            "bad_days": 2,
+            "strong": 0,
+            "mae20": 2,
+            "positive": 1,
+            "mean_ret": -8.840590641853677,
+            "median_ret": -12.9,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -8.79710845071994
+          },
+          "False": {
+            "n": 178,
+            "days": 52,
+            "bad": 86,
+            "bad_days": 30,
+            "strong": 40,
+            "mae20": 86,
+            "positive": 38,
+            "mean_ret": -11.604434093517815,
+            "median_ret": -13.841400460005111,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -5.489085151298636
+          },
+          "None": {
+            "n": 44,
+            "days": 20,
+            "bad": 16,
+            "bad_days": 9,
+            "strong": 5,
+            "mae20": 16,
+            "positive": 11,
+            "mean_ret": -7.58085273167352,
+            "median_ret": -8.09418493330663,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -6.256106642394559
+          },
+          "capture": 0.019230769230769232,
+          "foregone": 0.0,
+          "confirmed_keep": 0.8888888888888888,
+          "loo_capture": [
+            0.009708737864077669,
+            0.021739130434782608
+          ],
+          "loo_keep": [
+            0.875,
+            0.9090909090909091
+          ],
+          "screen_pass": false
+        },
+        "Q": {
+          "True": {
+            "n": 0,
+            "days": 0,
+            "bad": 0,
+            "strong": 0,
+            "mae20": 0,
+            "positive": 0
+          },
+          "False": {
+            "n": 185,
+            "days": 56,
+            "bad": 88,
+            "bad_days": 32,
+            "strong": 40,
+            "mae20": 88,
+            "positive": 39,
+            "mean_ret": -11.499856233184577,
+            "median_ret": -13.761538461538459,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -5.7253725298287295
+          },
+          "None": {
+            "n": 44,
+            "days": 20,
+            "bad": 16,
+            "bad_days": 9,
+            "strong": 5,
+            "mae20": 16,
+            "positive": 11,
+            "mean_ret": -7.58085273167352,
+            "median_ret": -8.09418493330663,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -6.256106642394559
+          },
+          "capture": 0.0,
+          "foregone": 0.0,
+          "confirmed_keep": 0.8888888888888888,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.875,
+            0.9090909090909091
+          ],
+          "screen_pass": false
+        },
+        "R": {
+          "True": {
+            "n": 28,
+            "days": 12,
+            "bad": 10,
+            "bad_days": 7,
+            "strong": 8,
+            "mae20": 10,
+            "positive": 8,
+            "mean_ret": 3.4087707665940634,
+            "median_ret": -8.467321128993605,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": 13.12044527006718
+          },
+          "False": {
+            "n": 115,
+            "days": 39,
+            "bad": 47,
+            "bad_days": 20,
+            "strong": 23,
+            "mae20": 47,
+            "positive": 27,
+            "mean_ret": -12.095243579390338,
+            "median_ret": -10.370384407146727,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -9.711152250840065
+          },
+          "None": {
+            "n": 86,
+            "days": 25,
+            "bad": 47,
+            "bad_days": 14,
+            "strong": 14,
+            "mae20": 47,
+            "positive": 15,
+            "mean_ret": -13.552598757761936,
+            "median_ret": -14.080328198932852,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -8.978135999053743
+          },
+          "capture": 0.09615384615384616,
+          "foregone": 0.17777777777777778,
+          "confirmed_keep": 0.5111111111111111,
+          "loo_capture": [
+            0.06930693069306931,
+            0.10869565217391304
+          ],
+          "loo_keep": [
+            0.45,
+            0.5609756097560976
+          ],
+          "screen_pass": false
+        },
+        "U": {
+          "True": {
+            "n": 2,
+            "days": 1,
+            "bad": 0,
+            "bad_days": 0,
+            "strong": 2,
+            "mae20": 0,
+            "positive": 2,
+            "mean_ret": 30.348170537702835,
+            "median_ret": 30.348170537702835,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": 30.348170537702835
+          },
+          "False": {
+            "n": 191,
+            "days": 57,
+            "bad": 90,
+            "bad_days": 33,
+            "strong": 38,
+            "mae20": 90,
+            "positive": 39,
+            "mean_ret": -11.683871290138343,
+            "median_ret": -13.199669239250278,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -6.521940762618806
+          },
+          "None": {
+            "n": 36,
+            "days": 18,
+            "bad": 14,
+            "bad_days": 8,
+            "strong": 5,
+            "mae20": 14,
+            "positive": 9,
+            "mean_ret": -8.058551333104546,
+            "median_ret": -9.660019526482795,
+            "mean_gap": null,
+            "date_mean_gap": null,
+            "date_mean_ret": -5.796696754818383
+          },
+          "capture": 0.0,
+          "foregone": 0.044444444444444446,
+          "confirmed_keep": 0.8444444444444444,
+          "loo_capture": [
+            0.0,
+            0.0
+          ],
+          "loo_keep": [
+            0.825,
+            0.8837209302325582
+          ],
+          "screen_pass": false
+        }
+      },
+      "bands": {
+        "POSITIVE_FLAT": {
+          "n": 85,
+          "days": 25,
+          "bad": 38,
+          "bad_days": 14,
+          "strong": 18,
+          "mae20": 38,
+          "positive": 16,
+          "mean_ret": -12.745555341282621,
+          "median_ret": -12.929161882893226,
+          "mean_gap": null,
+          "date_mean_gap": null,
+          "date_mean_ret": -11.64166722012203
+        },
+        "MILD_0_0.5": {
+          "n": 72,
+          "days": 23,
+          "bad": 34,
+          "bad_days": 11,
+          "strong": 11,
+          "mae20": 34,
+          "positive": 13,
+          "mean_ret": -11.104829379839037,
+          "median_ret": -14.333745193922882,
+          "mean_gap": null,
+          "date_mean_gap": null,
+          "date_mean_ret": 0.28499274567320304
+        },
+        "MEDIUM_0.5_1": {
+          "n": 29,
+          "days": 4,
+          "bad": 11,
+          "bad_days": 3,
+          "strong": 9,
+          "mae20": 11,
+          "positive": 9,
+          "mean_ret": -7.3656929766896715,
+          "median_ret": -7.330854830551336,
+          "mean_gap": null,
+          "date_mean_gap": null,
+          "date_mean_ret": -3.6600427333593517
+        },
+        "LARGE_1_2": {
+          "n": 20,
+          "days": 9,
+          "bad": 14,
+          "bad_days": 8,
+          "strong": 3,
+          "mae20": 14,
+          "positive": 4,
+          "mean_ret": -12.025737013443818,
+          "median_ret": -16.907772567863447,
+          "mean_gap": null,
+          "date_mean_gap": null,
+          "date_mean_ret": -9.281596114099239
+        },
+        "VERY_LARGE_2_PLUS": {
+          "n": 0,
+          "days": 0,
+          "bad": 0,
+          "strong": 0,
+          "mae20": 0,
+          "positive": 0
+        },
+        "UNKNOWN": {
+          "n": 23,
+          "days": 15,
+          "bad": 7,
+          "bad_days": 5,
+          "strong": 4,
+          "mae20": 7,
+          "positive": 8,
+          "mean_ret": -5.3909203209770205,
+          "median_ret": -8.074798927613946,
+          "mean_gap": null,
+          "date_mean_gap": null,
+          "date_mean_ret": -4.205440747026823
+        }
+      },
+      "coverage": {
+        "path": 58,
+        "hour_path": 58,
+        "norm": 53,
+        "hour_common_matches": 58,
+        "dates": 76
+      }
+    }
+  },
+  "endpoint_and_label_checks": 1262
+}
