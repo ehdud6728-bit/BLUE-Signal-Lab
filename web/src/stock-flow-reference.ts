@@ -19,7 +19,7 @@ export function parseFlowReference(input:unknown):FlowReference|null{
  }
  return v;
 }
-export function stockFlowEvidence(ref:FlowReference|null,day:string,code:string,confirmed:boolean){
+export function stockFlowEvidence(ref:FlowReference|null,day:string,code:string,confirmed:boolean,expectedMarket?:FlowMarket['market']){
  if(!confirmed||!ref||ref.day!==day||!/^[0-9A-Z]{6}$/.test(code))return null;
  const values=FLOW_HORIZONS.map(horizon=>{
   const match=(actor:FlowActor)=>{
@@ -27,10 +27,17 @@ export function stockFlowEvidence(ref:FlowReference|null,day:string,code:string,
     const row=g.poolRows.find(r=>r.code===code)??g.rows.find(r=>r.code===code&&r.checked);
     return row?[{market:m.market,netKrw:row.netKrw,observedRank:g.rows.find(r=>r.code===code&&r.checked)?.rank??null}]:[];
    }));
-   return matches.length===1?matches[0]:null;
+   return matches.length===1&&(!expectedMarket||matches[0].market===expectedMarket)?matches[0]:null;
   };
   const institution=match('institution'),foreign=match('foreign_total');
   return {horizon,institution,foreign,both:!!institution&&!!foreign&&institution.market===foreign.market};
  });
  return {day:ref.day,values,any:values.some(v=>v.institution||v.foreign),both:values.some(v=>v.both)};
+}
+
+/** Join existing rotation candidates only, not a sector flow estimate. */
+export function rotationFlowContext(ref:FlowReference|null,snapshot:{status:string;day:string;reference_basis?:string},market:string,group:{membership_source?:string;leaders:{code:string}[];followers:{code:string}[]}){
+ if(snapshot.status!=='READY'||snapshot.reference_basis!=='EXACT_BENCHMARK_DATES'||!ref||ref.day!==snapshot.day||(market!=='KOSPI'&&market!=='KOSDAQ'))return null;
+ const count=(rows:{code:string}[])=>{const codes=[...new Set(rows.map(r=>r.code))];const evidence=codes.map(code=>stockFlowEvidence(ref,snapshot.day,code,true,market));return {total:codes.length,known:evidence.filter(e=>e?.any).length,both:evidence.filter(e=>e?.both).length};};
+ return {day:ref.day,market:market as FlowMarket['market'],officialMembership:group.membership_source==='KRX_INDEX_CONSTITUENTS',leaders:count(group.leaders),followers:count(group.followers)};
 }
