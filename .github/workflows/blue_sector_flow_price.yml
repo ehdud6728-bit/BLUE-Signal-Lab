@@ -1,0 +1,88 @@
+name: BLUE Sector Flow Price Context (READ ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      flow_run_id:
+        description: 'Verified sector-mode flow run (default = 12/29 pilot)'
+        required: true
+        type: string
+        default: '52756216863'
+      sector_sha:
+        description: 'SHA-256 of flow-rank-sector.json from capture log'
+        required: true
+        type: string
+        default: '4596edbee4e6ab88b4034181ae6aa10c7b64a05a6302b8eb860033bb45ab60d5'
+      range_sha:
+        description: 'SHA-256 of flow-rank-range.json from capture log'
+        required: true
+        type: string
+        default: '569a6af856a5feaf1339426871c8aa0c26bf6e6624e5fd2b3b57637cd71b07e6'
+  pull_request:
+    paths:
+      - 'scripts/blue_sector_flow_price.py'
+      - 'scripts/blue_sector_flow_export.py'
+      - 'scripts/blue_flow_sector_research.py'
+      - '.github/workflows/blue_sector_flow_price.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: blue-sector-flow-price-context
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/blue_sector_flow_price.py --test
+  capture:
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify prior source run identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLOW_RUN_ID: ${{ inputs.flow_run_id }}
+        run: |
+          case "$FLOW_RUN_ID" in ''|*[!0-9]*) exit 2;; esac
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FLOW_RUN_ID" > flow-run.json
+          python -c 'import json,sys; x=json.load(open("flow-run.json")); assert x["id"]==int(sys.argv[1]) and x["head_branch"]=="main" and x["event"]=="workflow_dispatch" and x["status"]=="completed" and x["conclusion"]=="success" and x["path"].split("@")[0]==".github/workflows/blue_flow_rank_pilot.yml"' "$FLOW_RUN_ID"
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_STOCK_FLOW_RANK_PILOT
+          run-id: ${{ inputs.flow_run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: frozen
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Collect matched price and flow context (no database, no flow recapture)
+        env:
+          FLOW_RUN_ID: ${{ inputs.flow_run_id }}
+          SECTOR_SHA: ${{ inputs.sector_sha }}
+          RANGE_SHA: ${{ inputs.range_sha }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          python scripts/blue_sector_flow_price.py --sector frozen/flow-rank-sector.json --range frozen/flow-rank-range.json --run-id "$FLOW_RUN_ID" --sector-sha "$SECTOR_SHA" --range-sha "$RANGE_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_SECTOR_FLOW_PRICE_CONTEXT
+          path: output/sector-flow-price.json
+          if-no-files-found: error
+          retention-days: 14
