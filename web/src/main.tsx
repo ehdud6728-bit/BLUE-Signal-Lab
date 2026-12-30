@@ -150,10 +150,15 @@ const researchRequestError=(message:string)=>({
   ACCESS_REQUIRED:'로그인이 필요합니다. Cloudflare Access를 확인해 주세요.',
 }[message]||'분석 시작에 실패했습니다. 서버 연결 상태를 확인해 주세요.');
 const showSignal=(t:string)=>({
-  BB20_LOWER:'B20 하단 돌파',
-  BB30_LOWER:'B30 하단 돌파(하락선)',
-  BB40_LOWER:'B40 하단 돌파',
-  BB40_LOWER_ALT:'B40 하단 돌파(대체)',
+  BB20_LOWER:'B20 하단 상향 돌파',
+  BB30_LOWER:'B30 하단 상향 돌파(하락선)',
+  BB40_LOWER:'B40 하단 상향 돌파',
+  BB20_LOWER_ALT:'B20 하단 상향 돌파(1.8·20)',
+  BB30_LOWER_ALT:'B30 하단 상향 돌파(1.8·20)',
+  BB40_LOWER_ALT:'B40 하단 상향 돌파(1.8·20)',
+  BB20_ALT:'B20 상단 돌파(1.8·20)',
+  BB30_ALT:'B30 상단 돌파(1.8·20)',
+  BB40_ALT:'B40 상단 돌파(1.8·20)',
   BB30_LOWER_RECLAIM:'B30 하단 반등(상승·수평선)',
   ENV20_LOWER_TOUCH:'엔벨(20,-20%) 하단 첫 터치',
 }[t]||t.replace(/^(?:BLUE|BB)(?=\d)/i,'B'));
@@ -1583,7 +1588,7 @@ function App(){
           <label>검색 방법</label><div className="switch"><button className={mode==='single'?'active':''} type="button" onClick={()=>chooseMode('single')}>지정 날짜</button><button className={mode==='range'?'active':''} type="button" onClick={()=>chooseMode('range')}>기간 검색</button></div>
           {mode==='single'?<><label htmlFor="scan-date">검색 날짜</label><input id="scan-date" type="date" value={date} onChange={e=>chooseDate(e.target.value)}/></>:
           <><label htmlFor="scan-start">시작일</label><input id="scan-start" type="date" value={start} onChange={e=>chooseStart(e.target.value)}/><label htmlFor="scan-end">종료일</label><input id="scan-end" type="date" value={end} onChange={e=>chooseEnd(e.target.value)}/></>}
-          {searchKinds.includes('technical')&&<><label>기술 신호</label><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} disabled={busy} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
+          {searchKinds.includes('technical')&&<><label>기술 신호</label><details className="g142-help"><summary>볼린저 하단·대체 설정 설명</summary><small>하단은 하락 중인 이동 밴드를 양봉 몸통으로 아래→위 돌파하는 기존 조건입니다. 기본 2σ·26봉 이동, 대체 1.8σ·20봉 이동. 상승·수평 B30 재탈환은 별도입니다. 역배열이나 과매도 확정과 같지 않으며 대체의 우위는 검증 전입니다.</small></details><div className="checks">{tags.map(t=><label className="check" key={t}><input type="checkbox" checked={signals.includes(t)} disabled={busy} onChange={()=>flip(t)}/>{showSignal(t)}</label>)}</div>
           <p className="small">하단 돌파도 기본 검색에 포함됩니다. B30 하단 반등은 기존 B30 하락선 돌파와 구분한 별도 탐색 신호이며, 과거 날짜는 재분석 후 표시될 수 있습니다.</p>
           <label htmlFor="scan-logic">신호 조합</label><select id="scan-logic" value={logic} disabled={busy} onChange={e=>{setLogic(e.target.value);if(!independentMode)markFilterDraft();}}><option value="any">하나라도 충족 (OR)</option><option value="all">모두 충족 (AND)</option></select></>}
           <div className="r1599-filters" role="group" aria-label="거래대금 검색 조건">
@@ -1651,7 +1656,7 @@ function App(){
         <div className={'r152-ai-content '+(activeView==='ai'?'':'r151-hidden')}>
           {storageMode==='d1'&&mode==='single'&&latest&&date>latest&&<p className="r159-data-note">{date}에는 저장된 확정 일봉이 없어, AI 시황은 최근 저장일 {latest} 기준으로 조회합니다.</p>}
           {storageMode==='turso'&&activeView==='ai'&&<section ref={aiRef} id="ai-panel" className="r152-ai-section">
-            <div className="blue-research"><ResearchNavigation value={aiResearchTab} onChange={setAiResearchTab}/>{aiResearchTab==="center"?<ResearchCenter onNavigate={setAiResearchTab}/>:aiResearchTab==="profit"?<ResearchProfitability/>:aiResearchTab==="highreturn"?<HighReturnProfiles/>:aiResearchTab==="combined"?<CombinedPatternResearch/>:aiResearchTab==="closebet"?<ClosebetObservation api={API}/>:aiResearchTab==="entrypoint"?<EntryPointSearch key={r1594AiRefresh} api={API}/>:aiResearchTab==="p2forward"?<P2ForwardResearch key={r1594AiRefresh} api={API}/>:aiResearchTab==="market"?<MarketRotation key={r1594AiRefresh} api={API}/>:aiResearchTab==="overview"?<TursoAiReadiness key={r1594AiRefresh} api={API} active={true}/>:aiResearchTab==="radar"?<AdaptiveRadar/>:<RecentPatternRanking section={aiResearchTab} api={API} latestDay={latest} onSearchToday={searchAiToday}/>}</div>
+            <div className="blue-research"><ResearchNavigation value={aiResearchTab} onChange={setAiResearchTab}/>{aiResearchTab==="center"?<ResearchCenter onNavigate={setAiResearchTab}/>:aiResearchTab==="profit"?<ResearchProfitability/>:aiResearchTab==="highreturn"?<HighReturnProfiles/>:aiResearchTab==="combined"?<CombinedPatternResearch/>:aiResearchTab==="closebet"?<ClosebetObservation api={API} strength={marketStrengthView.snapshot}/>:aiResearchTab==="entrypoint"?<EntryPointSearch key={r1594AiRefresh} api={API}/>:aiResearchTab==="p2forward"?<P2ForwardResearch key={r1594AiRefresh} api={API}/>:aiResearchTab==="market"?<MarketRotation key={r1594AiRefresh} api={API}/>:aiResearchTab==="overview"?<TursoAiReadiness key={r1594AiRefresh} api={API} active={true}/>:aiResearchTab==="radar"?<AdaptiveRadar/>:<RecentPatternRanking section={aiResearchTab} api={API} latestDay={latest} onSearchToday={searchAiToday}/>}</div>
           </section>}
           {storageMode==='d1'&&<section ref={aiRef} id="ai-panel" className="r152-ai-section">
             <AiWidget key={'market-'+aiReportDay+'-'+r1594AiRefresh} kind="market"

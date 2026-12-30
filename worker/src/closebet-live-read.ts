@@ -93,7 +93,7 @@ export async function closebetLiveRead(run:Query,day:string,reference:string|nul
  const dates=rows.length?await run('SELECT trade_day FROM blue_eod_ingest_audit_v1 WHERE trade_day<=? AND row_count>=1700 ORDER BY trade_day DESC LIMIT 20',[reference]):[];
  const sessions=dates.map(r=>String(r.trade_day));
  if(sessions.some((d,i)=>!dayRe.test(d)||(i>0&&d>=sessions[i-1]))||(sessions.length&&sessions[0]!==reference))throw Error('INVALID_CLOSEBET_HISTORY_DATES');
- const bars=rows.length&&sessions.length===20?await run('WITH codes(code) AS (VALUES '+rows.map(()=>'(?)').join(',')+'), sessions(trade_day) AS (VALUES '+sessions.map(()=>'(?)').join(',')+') SELECT e.code,e.trade_day,e.high,e.low,e.close,e.amount FROM codes CROSS JOIN sessions CROSS JOIN blue_eod_daily_v1 e ON e.code=codes.code AND e.trade_day=sessions.trade_day ORDER BY e.code,e.trade_day DESC',[...rows.map(r=>String(r.code)),...sessions]):[];
+ const bars=rows.length&&sessions.length===20?await run('WITH codes(code) AS (VALUES '+rows.map(()=>'(?)').join(',')+'), sessions(trade_day) AS (VALUES '+sessions.map(()=>'(?)').join(',')+') SELECT e.code,e.trade_day,e.open,e.high,e.low,e.close,e.amount FROM codes CROSS JOIN sessions CROSS JOIN blue_eod_daily_v1 e ON e.code=codes.code AND e.trade_day=sessions.trade_day ORDER BY e.code,e.trade_day DESC',[...rows.map(r=>String(r.code)),...sessions]):[];
  const byCode=new Map<string,Row[]>();
  for(const b of bars){const k=String(b.code),list=byCode.get(k)??[];list.push(b);byCode.set(k,list);}
  let history_missing_count=0;
@@ -112,9 +112,13 @@ export async function closebetLiveRead(run:Query,day:string,reference:string|nul
   const candidate_kind=research&&ratio!==null&&ratio>=1&&ma!==null&&price>ma&&price>prevHigh&&price>o
    ?priorHigh!==null&&price>priorHigh?'BREAKOUT20':priorMa!==null&&prev<=priorMa?'RECOVER_MA20':null:null;
   if(research&&candidate_kind===null)return [];
+  // The same archive read used for selection supplies the exact candles. No new DB query.
+  const chart=historyOk&&prior.every(b=>pos(b.open)&&n(b.low)<=n(b.open)&&n(b.open)<=n(b.high))
+   ?[...prior].reverse().map(b=>({t:String(b.trade_day),o:n(b.open),h:n(b.high),l:n(b.low),c:n(b.close),a:n(b.amount)})).concat({t:day,o,h:high,l:low,c:price,a:amount}):null;
+  const chartBars=chart&&chart.every((b,i)=>i===0||Math.abs(b.o/chart[i-1].c-1)<.4)?chart:null;
   return [{code,name:String(r.name||code).slice(0,70),price,open:o,high,low,observed_at_utc:at,source:String(r.source),traded_amount_krw:amount,previous_close:prev,previous_high:prevHigh,
    prior20_high:priorHigh,prior20_low:historyOk?Math.min(...prior.map(b=>n(b.low))):null,
-   ma20:ma,previous_ma20:priorMa,amount_ratio20:ratio,candidate_kind,prior_bar_count:historyOk?20:0,provisional:true,pattern_confirmed:false}];
+   ma20:ma,previous_ma20:priorMa,amount_ratio20:ratio,candidate_kind,chart_bars:chartBars,prior_bar_count:historyOk?20:0,provisional:true,pattern_confirmed:false}];
  });
  if(research){items.sort((a,b)=>(b.amount_ratio20??0)-(a.amount_ratio20??0)||b.traded_amount_krw-a.traded_amount_krw||a.code.localeCompare(b.code));return {...coverage,history_missing_count,total:items.length,items:items.slice((page-1)*limit,page*limit)};}
  return {...coverage,total,items};

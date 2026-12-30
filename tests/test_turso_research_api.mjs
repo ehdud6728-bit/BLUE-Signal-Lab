@@ -5,7 +5,7 @@ import {InvalidResearchQuery,tursoResearchDates,tursoResearchSearch,tursoResearc
   tursoResearchCoverage,tursoPatternPulse,tursoExitStudyReport} from '../worker/src/turso-research.ts';
 
 import {RECENT_ASOF,RECENT_RECOMMENDATIONS} from '../web/src/recent-pattern-data.ts';
-import {matchedRecent,AUDITED_CONTEXT_MARKER} from '../web/src/recent-match.ts';
+import {matchedRecent,AUDITED_CONTEXT_MARKER,needsAuditedContext} from '../web/src/recent-match.ts';
 import {contextTags} from '../worker/src/audited-ai-context.ts';
 import {caseParams} from '../web/src/ai-case-selection.ts';
 import {privateAiCases,InvalidAiCaseQuery} from '../worker/src/turso-private-ai-cases.ts';
@@ -460,7 +460,15 @@ test('ordinary basic page omits optional DB work without changing page identity'
  assert.equal(full.page_evidence,true);assert.equal(full.ai_count,null);
  assert.deepEqual(full.items.map(x=>[x.code,x.day,x.close_price,x.signals]),base.items.map(x=>[x.code,x.day,x.close_price,x.signals]));
  assert.ok(full.items.every(x=>x.extras.rhythm_observation_v1&&x.extras.audited_candle_features&&x.extras.observed_prior_closes_v1?.length===3));
- assert.equal(e.calls.length,5);
+ // A daily published recommendation snapshot can introduce an extended candidate.
+ // This fixture intentionally lacks audit source/day_sha256 columns, so exactly
+ // one attempted audit read per eligible date must fail closed, without any further read.
+ const eligible=full.items.filter(x=>needsAuditedContext(x.signals,x.extras.audited_candle_features));
+ const optionalDays=[...new Set(eligible.map(x=>x.day))].sort();
+ const extra=e.calls.filter(c=>c.sql.includes('SELECT a.trade_day,a.row_count,a.source,a.day_sha256'));
+ assert.deepEqual(extra.map(c=>c.args[0]).sort(),optionalDays);
+ assert.equal(e.calls.length,5+optionalDays.length);
+ assert.ok(eligible.every(x=>x.extras.audited_ai_context_status==='UNAVAILABLE'&&!x.extras.audited_candle_features.includes(AUDITED_CONTEXT_MARKER)));
  const candleArgs=e.calls.find(c=>c.sql.includes('SELECT e.trade_day,e.code,e.open')).args;
  assert.equal(candleArgs.length,1);assert.equal(JSON.parse(candleArgs[0]).length,10);
 });
