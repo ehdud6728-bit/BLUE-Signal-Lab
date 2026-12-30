@@ -19,3 +19,5 @@ v38 ZIP SHA256 b884fe8ec505a08bc42cc1a842d2eaba5c035a847616b39b3f8759e5b28a4cf7.
 - 마감 후 복기와 장중 데이터 구별. 강한 상승/긴 윗꼬리를 수익 단정으로 바꾸지 않음.
 - 로컬 node --experimental-strip-types --test tests/test_research_navigation.mjs, CI/실시간 웹/실행 DB 배포 전 검증 필요.
 - 다음: 200/224일선 포함 충분한 장기 실거래일 이력, 시점 일치 수급·테마 원천 확보. 강의별 유형을 재현 가능한 조건으로 정의하고 탐색/대조·OOS 성과를 별도 분석 후 조건 선정.
+
+후속 통합: [2026-12-30 연구 반영](BLUE_RESEARCH_INTEGRATION_20261230.md).
