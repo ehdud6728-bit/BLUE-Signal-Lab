@@ -22,6 +22,11 @@ on:
       - 'scripts/blue_flow_rank_pilot.py'
       - 'scripts/blue_flow_rank_range.py'
       - 'scripts/blue_flow_sector_research.py'
+      - 'scripts/blue_sector_flow_export.py'
+      - 'web/src/sector-flow-data.ts'
+      - 'web/src/sector-flow-reference.ts'
+      - 'web/src/SectorFlowReference.tsx'
+      - 'tests/test_sector_flow_reference.mjs'
       - 'scripts/research_dated_classification.py'
       - 'scripts/blue_flow_reference_export.py'
       - 'tests/test_blue_flow_reference_export.py'
@@ -58,7 +63,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-strip-types --test tests/test_rotation_watch.mjs tests/test_stock_flow_reference.mjs
+      - run: node --experimental-strip-types --test tests/test_rotation_watch.mjs tests/test_stock_flow_reference.mjs tests/test_sector_flow_reference.mjs
   capture:
     needs: tests
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
