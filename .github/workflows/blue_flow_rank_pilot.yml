@@ -27,6 +27,7 @@ on:
       - 'web/src/stock-flow-reference.ts'
       - 'web/src/stock-flow-data.ts'
       - 'web/src/StockFlowReference.tsx'
+      - 'web/src/RotationLeaders.tsx'
       - 'web/src/StockCardClassification.tsx'
       - 'web/src/MarketRotation.tsx'
       - 'web/src/rotation-watch.ts'
