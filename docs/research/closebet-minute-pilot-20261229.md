@@ -1,0 +1,7 @@
+# BLUE v43 종가베팅 과거 분봉 원천 검증 (연구 전용)
+- 488280 에스투더블유, 211270 AP위성, 2026-12-28(D0), 2026-12-29(D1), KRX(J)만 고정. 신규 발급 없이 기존 vault SELECT 방식 재사용. 읽기 전용 KIS 26 GET 상한(2 daily + 4 sessions x 6 pages), 1초 간격, 재시도 없음, 모든 실패에서 중단/보류. 실거래·DB·추천·검색기 변경 없음.
+- 공식 KIS [국내주식-213] 예제: https://github.com/koreainvestment/open-trading-api/blob/main/examples_llm/domestic_stock/inquire_time_dailychartprice/inquire_time_dailychartprice.py (과거 날짜 및 시간 입력, 최대 120개, 저장기간 최대 1년이라고 명시; 실제 응답은 미확인). 정규장 분봉 09:00/09:01~15:19 연속, 15:30 종가, OHLC/분봉 거래량 합과 같은 제공처의 일봉 원본 대조 및 기존 공개 OHLC 대조까지 성공한 세션만 분석. 날짜, 중복, 시간, 상하 관계 및 범위 검증. 15:20 시점의 관측으로 15:19 라벨까지 사용. 장 마감 정보는 감사/사후 결과에만 사용. 라벨의 정확한 시점 의미와 공급자/거래소간 volume parity는 별도 독립 검증 필요. 미체결 분봉 공백이 있다면 보류(보간 금지).
+- 14~15:19 수익률, 거래량 비중, 직전 13시대 대비 분당 거래량, 저고점, typical-price×volume proxy(실제 VWAP 아님), 누적거래대금/거래량 비율(단조·일봉 금액 일치한 경우만, 단위와 정확도는 미검증). 종가 이후 정보와 분리. 수급/실제 매물대/테마는 아직 결론 없음. D1 결과는 공유 사례이며 전략 수익 검증 아님.
+- 참고 일봉 값: 기존 v35/12-29 후속 사례 공개 OHLC. 매일경제 15:33 기준 AP위성 D1 C14170, 정규장 시세 제공처 일부 차이. 기존 고정 참고값과 KIS 불일치 시 해당 세션 보류.
+- node --test tools/turso/closebet-minute-pilot.test.mjs 6개 오프라인 테스트 성공(합성 테스트 데이터, 실분봉 아님). dry_run KIS 0 호출.
+- PR 병합 후 Actions BLUE closebet minute pilot (RESEARCH ONLY) main 수동 Run workflow, confirm_fixed_scope 체크. 기존 KIS 토큰 만료 또는 권한 오류는 안전 중단, 신규 발급하지 않음. BLUE_CLOSEBET_MINUTE_PILOT artifact를 다운로드하여 실제 가격/거래량/시간 대조 후 성공·실패 사례 비교. 원천 실패 시 연구 결론 보류.
