@@ -48,6 +48,24 @@ export function closebetReview(r:Observation,day:string){
   missing:'수급·시황/재료·실제 매물대·장기 파동 미확인 — 종가베팅 적합성 판단 보류',
  };
 }
+
+// v45/v46 price-phase evidence only. No ranking, gate, exit, or recommendation.
+// The 10% / 8 prior observed bars definition is the frozen exploratory proxy.
+export function closebetPhase(r:Observation,day:string){
+ const bars=r.chartBars;
+ const unknown={kind:'UNKNOWN' as const,label:'선행 파동 자료 부족',impulseDay:null,impulsePct:null,age:null,pullLow:null,impulseOpen:null,impulseLow:null,signalLow:null,priorPeak:null,priorPeakDistance:null};
+ if(!bars||bars.length!==21||bars[20].t!==day||bars[20].c!==r.price||bars.some((b,i)=>!dayFormat(b.t)||![b.o,b.h,b.l,b.c].every(positive)||b.l>Math.min(b.o,b.c)||b.h<Math.max(b.o,b.c)||(i>0&&(b.t<=bars[i-1].t||Math.abs(b.o/bars[i-1].c-1)>=.305||Math.abs(b.c/bars[i-1].c-1)>=.305||b.h/bars[i-1].c-1>.305||b.l/bars[i-1].c-1<-.305))))return unknown;
+ const i=20, c=bars[i].c;
+ let j=-1;
+ for(let k=i-1;k>=i-8;k--)if(10*bars[k].c>=11*bars[k-1].c){j=k;break;}
+ if(j<0)return {...unknown,kind:'NO_IMPULSE' as const,label:'직전 8봉 급등 기준 미충족',signalLow:bars[i].l};
+ const peak=Math.max(...bars.slice(j,i).map(b=>b.c));
+ const priorDown=bars.slice(j+1,i).some((b,k)=>b.c<bars[j+k].c);
+ const kind=10*c>=11*bars[i-1].c?'FRESH_IMPULSE':c>peak?'C_CONTINUATION':c<bars[i-1].c&&!priorDown?'A_FIRST_DECLINE':priorDown&&c<=peak?'B_CONSOLIDATION':'OTHER';
+ const labels={FRESH_IMPULSE:'당일 새 급등',C_CONTINUATION:'선행 급등 후 종가 고점 갱신',A_FIRST_DECLINE:'선행 급등 후 첫 하락',B_CONSOLIDATION:'선행 급등 후 조정 진행',OTHER:'기타 가격 구조'};
+ return {kind,label:labels[kind],impulseDay:bars[j].t,impulsePct:pct(bars[j].c,bars[j-1].c),age:i-j,pullLow:Math.min(...bars.slice(j+1).map(b=>b.l)),impulseOpen:bars[j].o,impulseLow:bars[j].l,signalLow:bars[i].l,priorPeak:peak,priorPeakDistance:pct(peak,c)};
+}
+
 export type ObservationPage={status:'NOT_PUBLISHED'|'VERIFIED_EOD_AVAILABLE'|'KIS_PROVISIONAL_PATTERNS'|'KIS_CLOSEBET_OBSERVATION';day:string;page:number;total:number;observedCount:number|null;matchedCount:number|null;snapshotId:string|null;scanAt:string|null;referenceDay:string|null;rows:Observation[];referenceCount?:number|null;rawCount?:number;turnoverCount?:number;quotePolicy?:string;oldestAt?:string|null;latestAt?:string|null;candidateStatus?:'OK'|'LIMIT_EXCEEDED';screenedCount?:number;priceGateCount?:number;historyMissingCount?:number;candidateLimit?:number};
 function barsFor(raw:unknown,day:string,reference:string,price:number):Bar[]{
  const c=obj(raw);if(c?.basis!=='PROVISIONAL_STORED_V1'||c.day!==day||c.reference_day!==reference||!Array.isArray(c.bars)||c.bars.length<2||c.bars.length>121)return [];
