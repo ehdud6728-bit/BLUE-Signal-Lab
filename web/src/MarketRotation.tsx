@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react';
 import MarketTrends from './MarketTrends';
 import StockFlowBoard from './StockFlowReference';
+import SectorFlowReference from './SectorFlowReference';
 import RotationLeaders from './RotationLeaders';
 import MarketAiBriefing from './MarketAiBriefing';
 import {flowWindow} from './market-briefing';
@@ -23,6 +24,7 @@ export default function MarketRotation({api}:{api:string}){
  <div className="blue-pattern-heading"><strong>시장 브리핑 · 업종 순환매</strong><button type="button" disabled={loading} onClick={()=>setRev(x=>x+1)}>새로고침</button></div>
  {loading&&<p>저장된 시장 자료 조회 중…</p>}{error&&<p role="alert">{error}</p>}
  {!loading&&!error&&!ready&&<p className="blue-note">아직 KIS 시장 자료가 저장되지 않았습니다. 시장 수집 Actions를 실행해 주세요. 임의 수치를 표시하지 않습니다.</p>}
+ <SectorFlowReference/>
  <StockFlowBoard/>
  <MarketAiBriefing api={api} revision={rev}/>
  {ready&&data&&<>
