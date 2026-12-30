@@ -1,11 +1,12 @@
 import {useState} from 'react';
 import {STOCK_FLOW_REFERENCE} from './stock-flow-data';
 import {FLOW_HORIZONS,parseFlowReference,stockFlowEvidence,type FlowActor} from './stock-flow-reference';
-const ref=parseFlowReference(STOCK_FLOW_REFERENCE);
+export const publishedStockFlowReference=parseFlowReference(STOCK_FLOW_REFERENCE);
+const ref=publishedStockFlowReference;
 const amount=(x:number)=>(x/100000000).toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1})+'억';
 const actorLabel:Record<FlowActor,string>={institution:'기관',foreign_total:'외국인합계'};
-export function StockFlowCard({code,day,confirmed=false,compact=false}:{code:string;day:string;confirmed?:boolean;compact?:boolean}){
- const e=stockFlowEvidence(ref,day,code,confirmed);
+export function StockFlowCard({code,day,confirmed=false,compact=false,market}:{code:string;day:string;confirmed?:boolean;compact?:boolean;market?:'KOSPI'|'KOSDAQ'}){
+ const e=stockFlowEvidence(ref,day,code,confirmed,market);
  if(!e)return !compact&&confirmed?<small>종목별 수급 · 해당 기준일 검산 자료 미게시</small>:null;
  if(!e.any)return compact?null:<small>{day} 마감 후 수급 · 해당 종목 검산 순매수 금액 미게시 (순매도라는 의미 아님)</small>;
  if(compact)return <div className="stock-classification-line"><span className="stock-classification-tag">{e.both?'기관·외국인 동반 순매수':'검산 순매수 관측'} · 마감 후</span><small>{e.values.filter(v=>v.both||!e.both&&(v.institution||v.foreign)).map(v=>v.horizon+'일').join(' · ')}</small></div>;
