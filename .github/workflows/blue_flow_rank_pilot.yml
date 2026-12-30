@@ -6,9 +6,16 @@ on:
         description: 'Confirmed KRX trade day (YYYY-MM-DD, after 18:00 KST for today)'
         type: string
         required: true
+      method:
+        description: 'range = range totals and exact candidate pool; daily = original daily intersection'
+        type: choice
+        options: [range, daily]
+        default: range
+        required: true
   pull_request:
     paths:
       - 'scripts/blue_flow_rank_pilot.py'
+      - 'scripts/blue_flow_rank_range.py'
       - 'web/src/rotation-watch.ts'
       - 'web/src/MarketTrends.tsx'
       - 'tests/test_rotation_watch.mjs'
@@ -27,7 +34,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python scripts/blue_flow_rank_pilot.py --test
+      - run: |
+          python scripts/blue_flow_rank_pilot.py --test
+          python scripts/blue_flow_rank_range.py --test
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -48,14 +57,21 @@ jobs:
       - name: Collect bounded daily ranks (no database)
         env:
           TARGET_DAY: ${{ inputs.trade_day }}
+          METHOD: ${{ inputs.method }}
           KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
           KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
-        run: python scripts/blue_flow_rank_pilot.py --day "$TARGET_DAY"
+        run: |
+          case "$METHOD" in
+            daily) python scripts/blue_flow_rank_pilot.py --day "$TARGET_DAY" ;;
+            range) python scripts/blue_flow_rank_range.py --day "$TARGET_DAY" ;;
+            *) exit 2 ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
           name: BLUE_STOCK_FLOW_RANK_PILOT
-          path: output/flow-rank-pilot.json
+          path: output/flow-rank-*.json
           if-no-files-found: error
           retention-days: 14
+
