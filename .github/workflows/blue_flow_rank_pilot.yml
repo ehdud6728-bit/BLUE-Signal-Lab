@@ -7,9 +7,9 @@ on:
         type: string
         required: true
       method:
-        description: 'range = range totals and exact candidate pool; daily = original daily intersection'
+        description: 'sector = range + dated KRX industry research; range = exact candidate pool; daily = original daily intersection'
         type: choice
-        options: [range, daily]
+        options: [range, daily, sector]
         default: range
         required: true
       publish_reference:
@@ -21,6 +21,8 @@ on:
     paths:
       - 'scripts/blue_flow_rank_pilot.py'
       - 'scripts/blue_flow_rank_range.py'
+      - 'scripts/blue_flow_sector_research.py'
+      - 'scripts/research_dated_classification.py'
       - 'scripts/blue_flow_reference_export.py'
       - 'tests/test_blue_flow_reference_export.py'
       - 'tests/test_stock_flow_reference.mjs'
@@ -51,6 +53,7 @@ jobs:
       - run: |
           python scripts/blue_flow_rank_pilot.py --test
           python scripts/blue_flow_rank_range.py --test
+          python scripts/blue_flow_sector_research.py
           python tests/test_blue_flow_reference_export.py
       - uses: actions/setup-node@v4
         with:
@@ -81,6 +84,7 @@ jobs:
           case "$METHOD" in
             daily) python scripts/blue_flow_rank_pilot.py --day "$TARGET_DAY" ;;
             range) python scripts/blue_flow_rank_range.py --day "$TARGET_DAY" ;;
+            sector) python scripts/blue_flow_rank_range.py --day "$TARGET_DAY" --sector ;;
             *) exit 2 ;;
           esac
       - uses: actions/upload-artifact@v4
