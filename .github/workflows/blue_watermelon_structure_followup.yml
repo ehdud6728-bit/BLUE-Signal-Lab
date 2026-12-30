@@ -1,0 +1,74 @@
+name: BLUE Watermelon Structure Followup (RESEARCH ONLY)
+on:
+  push:
+    branches: ['research/watermelon-support-context-20261220']
+    paths: ['.github/workflows/blue_watermelon_structure_followup.yml','research/pattern_watermelon_structure_followup.py']
+  pull_request:
+    paths: ['.github/workflows/blue_watermelon_structure_followup.yml','research/pattern_watermelon_structure_followup.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-watermelon-structure-followup-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install 'pandas==2.2.3' 'numpy==2.2.6'
+      - run: |
+          python research/pattern_watermelon_structure_followup.py --test
+          node --check tools/turso/watermelon-support-audit.mjs
+  research:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/watermelon-support-context-20261220' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Prepare private work and exact readers
+        run: |
+          set -euo pipefail
+          umask 077
+          echo "PRIVATE=$RUNNER_TEMP/blue-watermelon-support-context" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/blue-watermelon-support-context" output/watermelon-structure-followup
+          python -m pip install 'pykrx==1.2.9' 'pandas==2.2.3' 'numpy==2.2.6' pyarrow requests
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+      - name: Read-only archived EOD and G80 receipt validation
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node --experimental-strip-types tools/turso/watermelon-support-audit.mjs "$PRIVATE"
+      - name: Frozen first-support context, structural exits, and market directions
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          python research/pattern_watermelon_structure_followup.py --private "$PRIVATE" --out output/watermelon-structure-followup/aggregate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_WATERMELON_STRUCTURE_FOLLOWUP_AGGREGATE
+          path: output/watermelon-structure-followup/aggregate.json
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: rm -rf "$PRIVATE"

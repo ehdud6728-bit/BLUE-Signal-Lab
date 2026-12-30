@@ -1,0 +1,393 @@
+{
+  "D1_open_net": {
+    "F_RISK": {
+      "HOLD": {
+        "baseline_winners": 7,
+        "loss10": 7,
+        "loss20": 1,
+        "mean": -7.215299166522857,
+        "median": -9.162704918032784,
+        "n": 17,
+        "new_loss10": 0,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 17
+        },
+        "rescued10": 0,
+        "rescued20": 0,
+        "win": 7,
+        "winner_retained": 7,
+        "worst": -45.975675675675674
+      },
+      "SIGNAL_LOW_CLOSE": {
+        "baseline_winners": 7,
+        "loss10": 6,
+        "loss20": 0,
+        "mean": -5.367001400736332,
+        "median": -7.311070110701112,
+        "n": 17,
+        "new_loss10": 2,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 5,
+          "NEXT_OPEN_EXIT": 12
+        },
+        "rescued10": 3,
+        "rescued20": 1,
+        "win": 6,
+        "winner_retained": 5,
+        "worst": -19.724460431654677
+      },
+      "SIGNAL_LOW_TOUCH": {
+        "baseline_winners": 7,
+        "loss10": 4,
+        "loss20": 0,
+        "mean": -4.0271649831150125,
+        "median": -3.885858585858581,
+        "n": 17,
+        "new_loss10": 3,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 3,
+          "SKIP_OPEN_BELOW": 2,
+          "TOUCH_EXIT": 12
+        },
+        "rescued10": 6,
+        "rescued20": 1,
+        "win": 3,
+        "winner_retained": 3,
+        "worst": -13.568442622950815
+      }
+    },
+    "F_UNKNOWN": {
+      "HOLD": {
+        "baseline_winners": 5,
+        "loss10": 1,
+        "loss20": 0,
+        "mean": 3.335240087809337,
+        "median": 0.034448160535116845,
+        "n": 9,
+        "new_loss10": 0,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 9
+        },
+        "rescued10": 0,
+        "rescued20": 0,
+        "win": 5,
+        "winner_retained": 5,
+        "worst": -14.985314685314687
+      },
+      "SIGNAL_LOW_CLOSE": {
+        "baseline_winners": 5,
+        "loss10": 1,
+        "loss20": 0,
+        "mean": 3.335240087809337,
+        "median": 0.034448160535116845,
+        "n": 9,
+        "new_loss10": 0,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 9
+        },
+        "rescued10": 0,
+        "rescued20": 0,
+        "win": 5,
+        "winner_retained": 5,
+        "worst": -14.985314685314687
+      },
+      "SIGNAL_LOW_TOUCH": {
+        "baseline_winners": 5,
+        "loss10": 1,
+        "loss20": 0,
+        "mean": 1.03150869298284,
+        "median": -0.705679513184587,
+        "n": 9,
+        "new_loss10": 0,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 5,
+          "TOUCH_EXIT": 4
+        },
+        "rescued10": 0,
+        "rescued20": 0,
+        "win": 4,
+        "winner_retained": 4,
+        "worst": -11.615956770502223
+      }
+    },
+    "NO_F_RISK": {
+      "HOLD": {
+        "baseline_winners": 79,
+        "loss10": 5,
+        "loss20": 0,
+        "mean": 11.649030830033627,
+        "median": 10.88036679476364,
+        "n": 92,
+        "new_loss10": 0,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 92
+        },
+        "rescued10": 0,
+        "rescued20": 0,
+        "win": 79,
+        "winner_retained": 79,
+        "worst": -19.648659003831416
+      },
+      "SIGNAL_LOW_CLOSE": {
+        "baseline_winners": 79,
+        "loss10": 6,
+        "loss20": 1,
+        "mean": 9.43491492994882,
+        "median": 9.667647058823526,
+        "n": 92,
+        "new_loss10": 2,
+        "new_loss20": 1,
+        "reasons": {
+          "HORIZON_CLOSE": 62,
+          "NEXT_OPEN_EXIT": 30
+        },
+        "rescued10": 1,
+        "rescued20": 0,
+        "win": 70,
+        "winner_retained": 70,
+        "worst": -20.348309178743964
+      },
+      "SIGNAL_LOW_TOUCH": {
+        "baseline_winners": 79,
+        "loss10": 5,
+        "loss20": 0,
+        "mean": 5.887059907249201,
+        "median": 0.0,
+        "n": 92,
+        "new_loss10": 3,
+        "new_loss20": 0,
+        "reasons": {
+          "GAP_EXIT": 2,
+          "HORIZON_CLOSE": 42,
+          "SKIP_OPEN_BELOW": 13,
+          "TOUCH_EXIT": 35
+        },
+        "rescued10": 3,
+        "rescued20": 0,
+        "win": 42,
+        "winner_retained": 42,
+        "worst": -18.738003220611922
+      }
+    },
+    "all": {
+      "HOLD": {
+        "baseline_winners": 91,
+        "loss10": 13,
+        "loss20": 1,
+        "mean": 8.297185689173634,
+        "median": 8.834006940191873,
+        "n": 118,
+        "new_loss10": 0,
+        "new_loss20": 0,
+        "reasons": {
+          "HORIZON_CLOSE": 118
+        },
+        "rescued10": 0,
+        "rescued20": 0,
+        "win": 91,
+        "winner_retained": 91,
+        "worst": -45.975675675675674
+      },
+      "SIGNAL_LOW_CLOSE": {
+        "baseline_winners": 91,
+        "loss10": 13,
+        "loss20": 1,
+        "mean": 6.837206021466591,
+        "median": 7.1409250879839075,
+        "n": 118,
+        "new_loss10": 4,
+        "new_loss20": 1,
+        "reasons": {
+          "HORIZON_CLOSE": 76,
+          "NEXT_OPEN_EXIT": 42
+        },
+        "rescued10": 4,
+        "rescued20": 1,
+        "win": 81,
+        "winner_retained": 80,
+        "worst": -20.348309178743964
+      },
+      "SIGNAL_LOW_TOUCH": {
+        "baseline_winners": 91,
+        "loss10": 10,
+        "loss20": 0,
+        "mean": 4.088400720261159,
+        "median": 0.0,
+        "n": 118,
+        "new_loss10": 6,
+        "new_loss20": 0,
+        "reasons": {
+          "GAP_EXIT": 2,
+          "HORIZON_CLOSE": 50,
+          "SKIP_OPEN_BELOW": 15,
+          "TOUCH_EXIT": 51
+        },
+        "rescued10": 9,
+        "rescued20": 1,
+        "win": 49,
+        "winner_retained": 49,
+        "worst": -18.738003220611922
+      }
+    }
+  },
+  "finance": {
+    "matched_loss": {
+      "business_status": {
+        "SOURCE_REJECTED": 3
+      },
+      "collected": 3,
+      "debt_equity_pct": {
+        "median": 114.38348736266508,
+        "n": 3,
+        "negative": 0
+      },
+      "op_margin_pct": {
+        "median": 13.475828707886803,
+        "n": 3,
+        "negative": 1
+      },
+      "operating_cf": {
+        "median": 23158699690.0,
+        "n": 3,
+        "negative": 1
+      },
+      "operating_income": {
+        "median": 24458719399.0,
+        "n": 3,
+        "negative": 1
+      },
+      "requested": 3,
+      "revenue": {
+        "median": 120115584247.0,
+        "n": 3,
+        "negative": 0
+      }
+    },
+    "matched_pairs": 3,
+    "matched_win": {
+      "business_status": {
+        "HUMAN_REVIEW_REQUIRED": 1,
+        "SOURCE_REJECTED": 2
+      },
+      "collected": 3,
+      "debt_equity_pct": {
+        "median": 21.712118923653943,
+        "n": 3,
+        "negative": 0
+      },
+      "op_margin_pct": {
+        "median": 14.62547614601425,
+        "n": 3,
+        "negative": 0
+      },
+      "operating_cf": {
+        "median": 63968927009.0,
+        "n": 3,
+        "negative": 0
+      },
+      "operating_income": {
+        "median": 50235639808.0,
+        "n": 3,
+        "negative": 0
+      },
+      "requested": 3,
+      "revenue": {
+        "median": 232585305131.0,
+        "n": 3,
+        "negative": 0
+      }
+    },
+    "matched_winners": {
+      "business_status": {
+        "HUMAN_REVIEW_REQUIRED": 1,
+        "SOURCE_REJECTED": 2
+      },
+      "collected": 3,
+      "debt_equity_pct": {
+        "median": 21.712118923653943,
+        "n": 3,
+        "negative": 0
+      },
+      "op_margin_pct": {
+        "median": 14.62547614601425,
+        "n": 3,
+        "negative": 0
+      },
+      "operating_cf": {
+        "median": 63968927009.0,
+        "n": 3,
+        "negative": 0
+      },
+      "operating_income": {
+        "median": 50235639808.0,
+        "n": 3,
+        "negative": 0
+      },
+      "requested": 3,
+      "revenue": {
+        "median": 232585305131.0,
+        "n": 3,
+        "negative": 0
+      }
+    },
+    "severe": {
+      "business_status": {
+        "SOURCE_REJECTED": 12
+      },
+      "collected": 12,
+      "debt_equity_pct": {
+        "median": 104.17722513952936,
+        "n": 12,
+        "negative": 0
+      },
+      "op_margin_pct": {
+        "median": 5.342881771119499,
+        "n": 12,
+        "negative": 5
+      },
+      "operating_cf": {
+        "median": -668339570.5,
+        "n": 12,
+        "negative": 6
+      },
+      "operating_income": {
+        "median": 3620688395.5,
+        "n": 12,
+        "negative": 5
+      },
+      "requested": 12,
+      "revenue": {
+        "median": 112477269494.5,
+        "n": 12,
+        "negative": 0
+      }
+    }
+  },
+  "historical_D0_close": {
+    "loss10": 12,
+    "loss20": 2,
+    "mean": 9.97677592698796,
+    "median": 10.183917488134353,
+    "n": 118,
+    "win": 94,
+    "worst": -45.55796316359697
+  },
+  "input_sha256": {
+    "cohort": "875c9880fc02bd237f0bc03b3db992f0249266799db4eaf69df0e6b8f6612a21",
+    "finance": "25857c4f9dc3a039c2ad946624f1634be572d9c5f47c42adcc482a0e7cbf426c"
+  },
+  "limits": [
+    "Frozen same historical cohort, no independent test",
+    "D0 low price level not wick measure, not fixed percent",
+    "D1 open execution approximation, no liquidity, costs fixed 0.3pp on filled trade",
+    "15 selected dated DART evidence records, technology/business not verified; no value exclusion rule"
+  ],
+  "status": "RESEARCH_ONLY"
+}

@@ -1,0 +1,106 @@
+name: BLUE Bilateral Wick Density (RESEARCH ONLY)
+on:
+  push:
+    branches: ['research/watermelon-support-context-20261220']
+    paths: ['research/pattern_bilateral_wick_density.py','.github/workflows/blue_bilateral_wick_density.yml']
+  pull_request:
+    paths: ['research/pattern_bilateral_wick_density.py','.github/workflows/blue_bilateral_wick_density.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-bilateral-wick-density-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install 'pandas==2.2.3' 'numpy==2.2.6'
+      - run: python research/pattern_bilateral_wick_density.py --test
+  archived-water:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/watermelon-support-context-20261220' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install 'pykrx==1.2.9' 'pandas==2.2.3' 'numpy==2.2.6' pyarrow requests cryptography
+      - name: Archived bilateral density and independent KRX audit
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python research/pattern_bilateral_wick_density.py --lane water --out output/bilateral-water --key research/keys/video_case_evidence.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_BILATERAL_WICK_WATER
+          path: |
+            output/bilateral-water/aggregate.json
+            output/bilateral-water/cases.sealed.json
+          if-no-files-found: error
+          retention-days: 14
+  frozen-env118:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/watermelon-support-context-20261220' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: python -m pip install 'pykrx==1.2.9' 'pandas==2.2.3' 'numpy==2.2.6' cryptography
+      - name: Reuse authenticated study export, read only
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/blue-bilateral-private"
+          (cd tools/turso && npm install --no-audit --no-fund --ignore-scripts --no-package-lock)
+          node tools/turso/pattern-exit-export.mjs --mode=study --sessions=120 --out="$RUNNER_TEMP/blue-bilateral-private/source.json"
+          test -s "$RUNNER_TEMP/blue-bilateral-private/source.json"
+      - name: Frozen 118 exact population, bilateral density and F parity
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python research/pattern_bilateral_wick_density.py --lane env118 --source "$RUNNER_TEMP/blue-bilateral-private/source.json" --snapshot research/adaptive-history/2026-12-16.json --out output/bilateral-env118 --key research/keys/video_case_evidence.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_BILATERAL_WICK_ENV118
+          path: |
+            output/bilateral-env118/aggregate.json
+            output/bilateral-env118/cases.sealed.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Remove raw private input
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/blue-bilateral-private"

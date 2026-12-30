@@ -1,0 +1,57 @@
+name: BLUE Watermelon Squeeze Geometry (RESEARCH ONLY)
+on:
+  push:
+    branches: ['research/watermelon-support-context-20261220']
+    paths: ['.github/workflows/blue_watermelon_squeeze_geometry.yml','research/pattern_watermelon_video_squeeze_geometry.py']
+  pull_request:
+    paths: ['.github/workflows/blue_watermelon_squeeze_geometry.yml','research/pattern_watermelon_video_squeeze_geometry.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blue-watermelon-squeeze-geometry-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install 'pandas==2.2.3' 'numpy==2.2.6'
+      - run: python research/pattern_watermelon_video_squeeze_geometry.py --test
+  research:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/research/watermelon-support-context-20261220' &&
+      github.actor == github.repository_owner &&
+      github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    needs: synthetic
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: scripts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Install pinned research readers
+        run: python -m pip install 'pykrx==1.2.9' 'pandas==2.2.3' 'numpy==2.2.6' pyarrow requests cryptography
+      - name: Archived geometry comparison and independent KRX audit
+        env:
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python research/pattern_watermelon_video_squeeze_geometry.py --out output/watermelon-squeeze-geometry --key research/keys/video_case_evidence.pem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_WATERMELON_SQUEEZE_GEOMETRY
+          path: |
+            output/watermelon-squeeze-geometry/aggregate.json
+            output/watermelon-squeeze-geometry/cases.sealed.json
+          if-no-files-found: error
+          retention-days: 14
