@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {rotationWatch} from './rotation-watch';
 import {marketBriefing,type Flow} from './market-briefing';
 type IndexSummary={day:string;close:number;previous_day:string;change_pct:number;change5_pct:number|null;sessions:number};
 type Trend={day:string;matched_sessions:number;rs5:number;rs10:number;rs20:number;momentum:number;quadrant:string};
@@ -13,6 +14,7 @@ export default function MarketTrends({api,domestic=[],domesticStale=true}:{api:s
  useEffect(()=>{const ctrl=new AbortController();setBusy(true);setErr('');fetch(api+'/api/research/market-trends',{credentials:'include',cache:'no-store',signal:ctrl.signal}).then(r=>{if(!r.ok)throw Error('과거 시장 자료 조회 실패');return r.json();}).then(d=>{if(!ctrl.signal.aborted)setData(d);}).catch(e=>{if(!ctrl.signal.aborted){setErr(e.message);setData(null);}}).finally(()=>{if(!ctrl.signal.aborted)setBusy(false);});return()=>ctrl.abort();},[api,refresh]);
  const m=data?.markets?.find(x=>x.market===scope);
  const available=(m?.rows||[]).filter((x):x is Sector&{trend:Trend}=>x.trend!==null);
+ const watch=rotationWatch(m?.rows??[],m?.benchmark?.day??null);
  const selected=available.filter(x=>quadrant==='ALL'||x.trend.quadrant===quadrant).sort((a,b)=>b.trend.momentum-a.trend.momentum||b.trend.rs10-a.trend.rs10);
  const scaleX=Math.max(1,...available.map(x=>Math.abs(x.trend.rs10))),scaleY=Math.max(1,...available.map(x=>Math.abs(x.trend.momentum)));
  const [focus,setFocus]=useState('');
@@ -39,6 +41,16 @@ export default function MarketTrends({api,domestic=[],domesticStale=true}:{api:s
  <p>가로축: 최근 10개 기준일 구간의 시장 대비 상대성과. 세로축: 그 상대성과의 5개 기준일 전 대비 변화. 같은 시장의 동일 날짜 26개 일봉이 필요합니다. 정식 RRG 산식이나 미래 순환매 확률이 아닙니다.</p>
  <div className="blue-periods">{['KOSPI','KOSDAQ'].map(v=><button key={v} aria-pressed={scope===v} onClick={()=>{setScope(v);setFocus('');setAll(false);}}>{v}</button>)}</div>
  <small>기준일 {m?.benchmark?.day??'미확인'} · 분석 가능 {available.length}/{m?.universe??0}개 · 업종 목록 기준 {data.category_receipt_day}</small>
+ <div className="blue-research-card">
+ <strong>주도 업종과 다음 관찰 업종</strong>
+ <small>{m?.benchmark?.day??'기준일 미확인'} 확정 일봉 기반 · {data.stale_receipt?'이전 수집 자료 · ':''}테마 및 종목 순매수 미연동</small>
+ {([{key:'LEADING',title:'현재 주도 관찰 (10일 상대성과 순)',rows:watch.leading},{key:'IMPROVING',title:'다음 관찰 후보 (상대성과 개선 순)',rows:watch.improving},{key:'WEAKENING',title:'주도 약화 관찰 (변화 감소 순)',rows:watch.weakening}]).map(group=><div key={group.key}>
+ <strong>{group.title}</strong>
+ {group.rows.length?group.rows.slice(0,3).map(s=><p key={s.code}>{s.name} · 10일 상대 {fmt(s.trend!.rs10)} · 변화 {fmt(s.trend!.momentum,'%p')}</p>):<p>일치 업종 없음 또는 자료 부족</p>}
+ {group.rows.length>0&&<button type="button" onClick={()=>{setQuadrant(group.key);setFocus('');setAll(false);}}>전체 {group.rows.length}개 보기</button>}
+ </div>)}
+ <small>확인 {watch.known}/{m?.universe??0}개 · 개선은 아직 시장보다 약한 상태입니다. 다음 주도 업종이라는 예측이나 자금 유입 판정이 아닙니다.</small>
+ </div>
  <svg viewBox="0 0 320 230" role="img" aria-label="업종 상대성과와 변화 사분면" style={{width:'100%',maxHeight:300}}>
  <rect x="16" y="16" width="144" height="92" rx="4" fill={color.IMPROVING} opacity=".10"/><rect x="160" y="16" width="144" height="92" rx="4" fill={color.LEADING} opacity=".10"/>
  <rect x="16" y="108" width="144" height="92" rx="4" fill={color.LAGGING} opacity=".10"/><rect x="160" y="108" width="144" height="92" rx="4" fill={color.WEAKENING} opacity=".10"/>
@@ -56,3 +68,4 @@ export default function MarketTrends({api,domestic=[],domesticStale=true}:{api:s
  </>}
  </section>;
 }
+
