@@ -11,6 +11,7 @@ on:
     paths:
       - 'scripts/blue_sector_outcome_freeze.py'
       - 'scripts/blue_sector_outcome_followup.py'
+      - 'scripts/blue_sector_outcome_audit.py'
       - 'research/data/sector-outcome-20261229.json'
       - '.github/workflows/blue_sector_outcome_followup.yml'
 permissions:
@@ -29,7 +30,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python scripts/blue_sector_outcome_followup.py --test
+      - run: python scripts/blue_sector_outcome_followup.py --test && python scripts/blue_sector_outcome_audit.py --test
   capture:
     needs: tests
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
@@ -51,9 +52,12 @@ jobs:
           KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
         run: python scripts/blue_sector_outcome_followup.py --cutoff "$CUTOFF"
+      - name: Independently verify and summarize all matured horizons
+        run: python scripts/blue_sector_outcome_audit.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: BLUE_SECTOR_OUTCOME_FOLLOWUP
-          path: output/sector-outcome-followup.json
+          path: output/sector-outcome-*.json
           if-no-files-found: error
           retention-days: 14
