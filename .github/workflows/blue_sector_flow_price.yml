@@ -21,6 +21,11 @@ on:
     paths:
       - 'scripts/blue_sector_flow_price.py'
       - 'scripts/blue_sector_flow_export.py'
+      - 'scripts/blue_sector_price_export.py'
+      - 'web/src/sector-price-data.ts'
+      - 'web/src/sector-price-reference.ts'
+      - 'web/src/SectorFlowReference.tsx'
+      - 'tests/test_sector_price_reference.mjs'
       - 'scripts/blue_flow_sector_research.py'
       - '.github/workflows/blue_sector_flow_price.yml'
 permissions:
@@ -41,6 +46,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/blue_sector_flow_price.py --test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --experimental-strip-types --test tests/test_sector_price_reference.mjs
   capture:
     needs: tests
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
