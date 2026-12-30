@@ -12,10 +12,23 @@ on:
         options: [range, daily]
         default: range
         required: true
+      publish_reference:
+        description: 'Explicitly publish a newer validated range reference to main (default off)'
+        type: boolean
+        default: false
+        required: false
   pull_request:
     paths:
       - 'scripts/blue_flow_rank_pilot.py'
       - 'scripts/blue_flow_rank_range.py'
+      - 'scripts/blue_flow_reference_export.py'
+      - 'tests/test_blue_flow_reference_export.py'
+      - 'tests/test_stock_flow_reference.mjs'
+      - 'web/src/stock-flow-reference.ts'
+      - 'web/src/stock-flow-data.ts'
+      - 'web/src/StockFlowReference.tsx'
+      - 'web/src/StockCardClassification.tsx'
+      - 'web/src/MarketRotation.tsx'
       - 'web/src/rotation-watch.ts'
       - 'web/src/MarketTrends.tsx'
       - 'tests/test_rotation_watch.mjs'
@@ -37,10 +50,11 @@ jobs:
       - run: |
           python scripts/blue_flow_rank_pilot.py --test
           python scripts/blue_flow_rank_range.py --test
+          python tests/test_blue_flow_reference_export.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --experimental-strip-types --test tests/test_rotation_watch.mjs
+      - run: node --experimental-strip-types --test tests/test_rotation_watch.mjs tests/test_stock_flow_reference.mjs
   capture:
     needs: tests
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
@@ -75,3 +89,35 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+  publish_reference:
+    needs: capture
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && inputs.method == 'range' && inputs.publish_reference == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_STOCK_FLOW_RANK_PILOT
+          path: output
+      - name: Publish only compact dated validated reference
+        env:
+          TARGET_DAY: ${{ inputs.trade_day }}
+        run: |
+          set -euo pipefail
+          python -c 'import json,sys; assert json.load(open("output/flow-rank-range.json"))["target_day"]==sys.argv[1]' "$TARGET_DAY"
+          python scripts/blue_flow_reference_export.py --input output/flow-rank-range.json --run-id "$GITHUB_RUN_ID" --output web/src/stock-flow-data.ts
+          git add web/src/stock-flow-data.ts
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish audited dated stock flow reference"
+          git push origin HEAD:main
