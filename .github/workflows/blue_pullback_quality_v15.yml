@@ -1,0 +1,20 @@
+name: BLUE pullback quality v15 tests
+on:
+  pull_request:
+    paths:
+      - 'research/blue_pullback_quality_v15.py'
+      - 'research/blue_execution_research_v14.py'
+      - 'tests/test_blue_pullback_quality_v15.py'
+      - '.github/workflows/blue_pullback_quality_v15.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_blue_pullback_quality_v15.py' -v
