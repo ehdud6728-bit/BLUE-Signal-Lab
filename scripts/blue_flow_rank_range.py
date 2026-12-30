@@ -75,7 +75,7 @@ def audit_windows(windows,exact,failed):
             exact_groups.append(g)
     return mismatch,checked,exact_groups
 
-def capture(stock,day):
+def capture(stock,day,sector=False):
     dates=calendar(stock,day);members={m:{} for m in MARKETS}
     for d in dates:
         for m in MARKETS:
@@ -83,7 +83,7 @@ def capture(stock,day):
             codes=set(raw);need(bool(codes) and len(raw)==len(codes) and all(normal_code(c) for c in codes),"MEMBERSHIP_INVALID")
             members[m][d]=codes;time.sleep(.65)
         need(not members["KOSPI"][d]&members["KOSDAQ"][d],"MARKET_MEMBERSHIP_OVERLAP")
-    markets=[];exact_calls=0
+    markets=[];exact_calls=0;sector_markets=[]
     for m in MARKETS:
         windows=[make_window(stock,dates[-h:],members[m],m) for h in HORIZONS]
         candidates=sorted({r["code"] for w in windows for g in w["groups"] for r in g["rows"][:2]}|{c for w in windows for c in w["repair"]})
@@ -100,13 +100,20 @@ def capture(stock,day):
             except Exception:failed.append(c)
             exact_calls+=1;time.sleep(.65)
         mismatches,checked,exact_groups=audit_windows(windows,exact,failed)
+        if sector:
+            from blue_flow_sector_research import build_market
+            sector_markets.append(build_market(stock,day,m,members[m][day],windows,mismatches,checked,failed))
         markets.append({"market":m,"range_coverage":[{"days":w["days"],"actors":w["stats"],"eligible":len(w["cohort"]),"missing_other_candidate_codes":w["repair"]} for w in windows],
          "groups":[g for w in windows for g in w["groups"]],"exact_candidate_groups":exact_groups,
          "sample_count":len(candidates),"sample_complete":len(exact),"sample_failed":failed,"mismatches":mismatches,"overlap_checks":checked})
-    return {"schema":"BLUE_FLOW_RANK_RANGE_V1","source":"KRX_VIA_PYKRX_1_2_9","target_day":day,"days":dates,
+    result={"schema":"BLUE_FLOW_RANK_RANGE_V1","source":"KRX_VIA_PYKRX_1_2_9","target_day":day,"days":dates,
       "observed_at_utc":datetime.now(timezone.utc).isoformat(),"mode":"AFTER_CLOSE_RESEARCH_ONLY","bulk_calls":18,"exact_calls":exact_calls,"markets":markets,
       "limits":["date-range provider response; missing is not zero","stable provider market membership only","exact sample same provider; no independent validation",
       "exact candidate pool is selected by flow and is not full market or unbiased research","end-of-day flow not available before close by assumption","no database writes or operational scoring"]}
+    if sector:
+        result["sector_research"]={"schema":"BLUE_FLOW_SECTOR_RESEARCH_V1","source":result["source"],"target_day":day,"days":dates,"observed_at_utc":result["observed_at_utc"],"markets":sector_markets,
+          "limits":["target-day KRX official industry only; historical industry changes not verified","cross-section and one exact-date sample checked per market, same provider not independent","stable market cohort per window; unknown industry remains a separate bucket","only observed signed flows, not full sector net inflow if missing","market positive share and top1 share are observed positive amounts, not net-flow shares","period sums are overlapping, not consecutive buying or prediction","no DB calls or ranking changes"]}
+    return result
 
 def test():
     days=["2026-12-22","2026-12-23","2026-12-24","2026-12-28","2026-12-29"]
@@ -162,19 +169,37 @@ def test():
         assert market["exact_candidate_groups"][5]["rows"][0]["code"]==b
         assert market["exact_candidate_groups"][5]["rows"][0]["net_krw"]==45
         assert market["range_coverage"][2]["missing_other_candidate_codes"]==[b]
+        # Verify the optional research mode receives full signed range maps, not just rank rows.
+        from unittest.mock import patch
+        def fake_sector(stock,day,market,members,windows,mismatches,checked,failed):
+            assert len(windows)==3 and all(len(w["values"]["institution"])==2 for w in windows)
+            assert not mismatches and not failed and checked==9
+            return {"market":market,"status":"TEST_ONLY"}
+        with patch("blue_flow_sector_research.build_market",side_effect=fake_sector) as spy:
+            sector_result=capture(Provider(),days[-1],sector=True)
+            assert spy.call_count==2 and len(sector_result["sector_research"]["markets"])==2
+            assert sector_result["markets"]==result["markets"]
+            assert "sector_research" not in result
     finally:time.sleep=sleep
     print("BLUE_FLOW_RANK_RANGE_TESTS PASS")
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--test",action="store_true");p.add_argument("--day");p.add_argument("--out",default="output/flow-rank-range.json");args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--test",action="store_true");p.add_argument("--day");p.add_argument("--sector",action="store_true");p.add_argument("--out",default="output/flow-rank-range.json");args=p.parse_args()
     if args.test:test();return
     need(args.day and re.fullmatch(r"20\d{2}-\d{2}-\d{2}",args.day),"TARGET_DAY_REQUIRED")
     target=date.fromisoformat(args.day);kst=datetime.now(timezone(timedelta(hours=9)))
     need(target<kst.date() or target==kst.date() and kst.hour>=18,"AFTER_CLOSE_ONLY")
     from pykrx import stock
-    result=capture(stock,args.day);out=Path(args.out);out.parent.mkdir(parents=True,exist_ok=True)
+    result=capture(stock,args.day,sector=args.sector);out=Path(args.out);out.parent.mkdir(parents=True,exist_ok=True)
+    sector_report=result.pop("sector_research",None)
     raw=json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2);out.write_text(raw,encoding="utf-8")
+    if sector_report is not None:
+        sector_report["range_sha256"]=hashlib.sha256(raw.encode()).hexdigest()
+        sector_raw=json.dumps(sector_report,ensure_ascii=False,sort_keys=True,indent=2,allow_nan=False)
+        out.with_name("flow-rank-sector.json").write_text(sector_raw,encoding="utf-8")
+        print("BLUE_FLOW_SECTOR",json.dumps({"target_day":args.day,"sha256":hashlib.sha256(sector_raw.encode()).hexdigest(),"markets":[{"market":m["market"],"status":m["status"]} for m in sector_report["markets"]]},ensure_ascii=False))
     print("BLUE_FLOW_RANK_RANGE",json.dumps({"target_day":args.day,"sha256":hashlib.sha256(raw.encode()).hexdigest(),"bulk_calls":result["bulk_calls"],"exact_calls":result["exact_calls"],
       "markets":[{"market":m["market"],"samples":m["sample_complete"],"mismatches":m["mismatches"],"overlap_checks":m["overlap_checks"],
       "groups":[{k:g[k] for k in ("actor","horizon","known","eligible","scope")} for g in m["groups"]]} for m in result["markets"]]},ensure_ascii=False))
 if __name__=="__main__":main()
+
