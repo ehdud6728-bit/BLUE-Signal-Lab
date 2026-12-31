@@ -1,0 +1,110 @@
+name: BLUE V70 Contact Flow Refresh
+on:
+  schedule:
+    - cron: '40 10 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Daily or recent 20-session recovery
+        type: choice
+        options: [daily, backfill]
+        default: backfill
+  push:
+    branches: [main, feature/v70-contact-flow-refresh]
+    paths: ['.github/workflows/blue_v70_contact_refresh.yml']
+  pull_request:
+    paths: ['scripts/blue_v70_contact_refresh.py', 'tests/test_contact_flow_refresh.py', '.github/workflows/blue_v70_contact_refresh.yml']
+permissions:
+  contents: read
+concurrency:
+  group: blue-v70-contact-flow-${{ github.event_name == 'pull_request' && github.ref || 'capture' }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python tests/test_contact_flow_refresh.py
+  capture:
+    needs: test
+    if: github.event_name != 'pull_request' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: data/contact-flow
+          path: data
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Collect and verify append-only changes
+        env:
+          MODE: ${{ inputs.mode || (github.event_name == 'schedule' && 'daily' || 'backfill') }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python app/scripts/blue_v70_contact_refresh.py --source data/web/public/contact-flow --output collected --mode "$MODE" --limit 80 --run "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_V70_CONTACT_FLOW
+          path: collected/
+          retention-days: 14
+          if-no-files-found: error
+  publish:
+    needs: capture
+    if: github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: data/contact-flow
+          path: data
+      - uses: actions/download-artifact@v4
+        with:
+          name: BLUE_V70_CONTACT_FLOW
+          path: collected
+      - name: Verify snapshot and retain all original records
+        run: |
+          PYTHONPATH=app/scripts python - <<'PY'
+          from pathlib import Path
+          import shutil
+          from blue_v70_contact_refresh import load,validate,read,digest,need
+          old=Path('data/web/public/contact-flow'); new=Path('collected/data')
+          r=read(Path('collected/report.json'))
+          need(digest(old/'manifest.json')==r['base_manifest'],'BASE_CHANGED')
+          m,a=load(old); n,b=load(new)
+          need(n['requested'][:len(m['requested'])]==m['requested'] and set(a)<=set(b),'HISTORY_LOSS')
+          for d,v in a.items():
+              w=b[d]; rows=validate(w,d)
+              need(v['eligible']==w['eligible'] and v['exactChecked']==w['exactChecked'] and all(rows.get(c)==x for c,x in validate(v,d).items()),'OLD_ROW_CHANGED')
+          for d in n['days']: shutil.copyfile(new/(d+'.json'),old/(d+'.json'))
+          shutil.copyfile(new/'manifest.json',old/'manifest.json')
+          print('Verified publication:',r)
+          PY
+          cd data
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add web/public/contact-flow
+          if git diff --cached --quiet; then echo 'No verified changes'; exit 0; fi
+          git commit -m 'V70 append-only dated KRX flow refresh'
+          git push origin HEAD:data/contact-flow
