@@ -34,3 +34,19 @@ export function linkedFlowContext(day:string,code:string,confirmed:boolean,c:Cla
  const industryPrice=group&&market&&prices?.day===day&&prices.flowRun===sector?.sourceRun&&prices.sectorSha256===sector?.sourceSha256&&prices.rangeSha256===sector?.rangeSha256?sectorPriceGroup(sectorPriceWindow(prices,market,5),c.industry):null;
  return {individual,group,industryPrice};
 }
+
+/** V63: qualitative reference alongside an existing signal, not a filter or score.
+ * A current zone is not evidence of earlier absorption; no back-projection. */
+export function supplementalGeometry(geometry:ReturnType<typeof signalGeometry>,base:number|null,confirmed:boolean){
+ const price=positive(base);
+ const {cloud,supply,supplyState,joint}=geometry;
+ if(!confirmed||price===null)return {cloudText:'확정 자료 대기',supplyText:'확정 자료 대기',next:null,clearance:null,overlap:null,absorption:'확정 자료 대기'};
+ const cloudText=!cloud?'구름 미확인':cloud.position==='ABOVE'?'구름 위 · 상단보다 높은 위치':cloud.position==='BELOW'?'구름 아래 · 하단부터 접근 관찰':'구름 내부·경계 · 상단 통과 관찰';
+ const supplyText=supply?(price<supply.low?'추정 매물대 앞 · 하단 접근 관찰':'추정 매물대 내부·경계 · 상단 통과 관찰'):supplyState==='NO_UPPER_CONCENTRATION'?'기준 집중구간 없음 · 저항 없음은 아님':'매물대 미확인';
+ const edges:{label:string;price:number}[]=[];
+ const tops:{label:string;price:number}[]=[];
+ if(cloud&&cloud.upper>=price){edges.push({label:price<cloud.lower?'구름 하단':'구름 상단',price:price<cloud.lower?cloud.lower:cloud.upper});tops.push({label:'구름 상단',price:cloud.upper});}
+ if(supply){edges.push({label:price<supply.low?'매물 하단':'매물 상단',price:price<supply.low?supply.low:supply.high});tops.push({label:'매물 상단',price:supply.high});}
+ const pick=(x:typeof edges,descending=false)=>{if(!x.length)return null;const sorted=x.slice().sort((a,b)=>descending?b.price-a.price:a.price-b.price);const p=sorted[0].price;return {label:sorted.filter(e=>e.price===p).map(e=>e.label).join('·'),price:p,distancePct:distance(p,price)};};
+ return {cloudText,supplyText,next:pick(edges),clearance:pick(tops,true),overlap:joint?.overlap??null,absorption:'과거 고정 매물대·접촉 거래량 이력 필요 · 미확인'};
+}
