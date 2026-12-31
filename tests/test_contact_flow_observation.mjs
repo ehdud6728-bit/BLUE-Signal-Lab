@@ -19,3 +19,18 @@ data.delete(ds[2]);assert.equal(recentEvidence(q,ds,data).post,null);assert.equa
 assert.equal(parseDay({...fixture(ds[0]),rows:[...rows,rows[0]]},ds[0]),null);
 assert.equal(flowLabel([-100,50,40,10]),'개인 매도·기관/외인 동반 매수');
 console.log('V69 exact-date card reference: PASS');
+// Run against the committed recent source if available; no network and no imputation.
+const manifestPath=new URL('../web/public/contact-flow/manifest.json',import.meta.url);
+if(fs.existsSync(manifestPath)){
+ const doc=JSON.parse(fs.readFileSync(manifestPath)),calendar=parseManifest(doc);assert.ok(calendar);
+ const maps=new Map();let rows=0;
+ for(const date of doc.days){const d=JSON.parse(fs.readFileSync(new URL('../web/public/contact-flow/'+date+'.json',import.meta.url)));const m=parseDay(d,date);assert.ok(m,date);maps.set(date,m);rows+=m.size;}
+ assert.ok(rows>0);
+ if(doc.days.includes('2026-12-28')){
+  const aim=maps.get('2026-12-28').get('0009K0');
+  assert.ok(aim);assert.equal(aim[2],19020);
+  const v=recentEvidence({code:aim[0],market:aim[1],asof:'2026-12-28',date:'2026-12-28',close:19020,confirmed:true},calendar,maps);
+  assert.deepEqual(v.event,[-2687839075,832007310,2006322245,-150490480]);assert.equal(v.post,null);
+ }
+ console.log('V69 committed recent reference rows:',rows);
+}
