@@ -1,0 +1,10 @@
+.slc-card {border:1px solid #9aaac33d;border-radius:10px;padding:9px;margin:8px 0;min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:.87rem;}
+.slc-card summary {cursor:pointer;font-weight:650;line-height:1.45;}
+.slc-card small {display:block;font-size:.77rem;line-height:1.45;color:inherit;opacity:.82;white-space:normal;}
+.slc-body {display:grid;gap:8px;margin-top:7px;}
+.slc-body section {min-width:0;display:grid;gap:6px;border-top:1px solid #9aaac33d;padding-top:7px;}
+.slc-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:6px;}
+.slc-grid>div {min-width:0;background:#8299bb12;border-radius:7px;padding:7px;display:grid;gap:4px;}
+.slc-grid b {font-weight:650;line-height:1.35;}
+.slc-body p {margin:0;font-size:.82rem;line-height:1.5;}
+.slc-limit {border-top:1px solid #9aaac33d;padding-top:7px;color:inherit;}

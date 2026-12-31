@@ -24,7 +24,7 @@ test('actual known cross and unknown siblings are distinct; supply provenance re
 test('both search layouts pass same discovery reference price; summary precedes details',async()=>{
  const main=await readFile(new URL('../web/src/main.tsx',import.meta.url),'utf8');
  const ui=await readFile(new URL('../web/src/StockResearchReference.tsx',import.meta.url),'utf8');
- assert.equal((main.match(/referencePrice=\{r\.close_price\}/g)||[]).length,2);
+ assert.equal((main.match(/<StockResearchReference\b[^\n]*?referencePrice=\{r\.close_price\}/g)||[]).length,2);
  assert.ok(ui.indexOf('className="sr-context"')<ui.indexOf('className="sr-reference"'));
  assert.match(ui,/현재가 예측이나 매수 추천 아님/);
 });
