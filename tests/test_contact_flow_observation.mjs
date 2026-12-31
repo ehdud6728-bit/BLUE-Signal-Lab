@@ -34,3 +34,11 @@ if(fs.existsSync(manifestPath)){
  }
  console.log('V69 committed recent reference rows:',rows);
 }
+const {parseRemoteManifest}=await import('../web/src/contact-flow-observation.ts');
+const extra=[...ds,'2026-12-21'];
+const remote={schema:'BLUE_CONTACT_FLOW_MANIFEST_V1',requested:extra,days:ds,files:Object.fromEntries(ds.map(d=>[d,'a'.repeat(64)]))};
+assert.deepEqual(parseRemoteManifest(remote).calendar,extra);
+assert.equal(parseRemoteManifest({...remote,files:{}}),null);
+assert.equal(parseRemoteManifest({...remote,requested:[...ds,ds[0]]}),null);
+assert.equal(parseRemoteManifest({...remote,files:{...remote.files,[ds[0]]:'bad'}}),null);
+console.log('V70 dynamic calendar / hash manifest: PASS');
