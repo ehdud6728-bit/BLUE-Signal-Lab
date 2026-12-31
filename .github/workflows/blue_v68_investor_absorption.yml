@@ -1,0 +1,80 @@
+name: BLUE V68 Investor Flow Absorption (RESEARCH ONLY)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, research/v68-absorption-investor-flow]
+    paths: ['.github/workflows/blue_v68_investor_absorption.yml']
+  pull_request:
+    paths: ['scripts/v68/**', '.github/workflows/blue_v68_investor_absorption.yml']
+permissions:
+  contents: read
+concurrency:
+  group: blue-v68-research-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/v68/blue_v68_flow.py test
+  capture:
+    needs: test
+    if: github.event_name != 'pull_request' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/research/v68-absorption-investor-flow')
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        part: [0, 1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Read-only exact date investor and OHLCV source
+        env:
+          PART: ${{ matrix.part }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/v68/blue_v68_flow.py capture "$PART"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_V68_FLOW_PART_${{ matrix.part }}
+          path: output/v68/capture-*.json
+          if-no-files-found: error
+          retention-days: 14
+  summary:
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: BLUE_V68_FLOW_PART_*
+          path: output/v68
+          merge-multiple: true
+      - run: python scripts/v68/blue_v68_flow.py summary
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_V68_ABSORPTION_FLOW_REPORT
+          path: output/v68/report.json
+          if-no-files-found: error
+          retention-days: 14
