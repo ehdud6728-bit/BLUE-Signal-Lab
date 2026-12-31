@@ -64,10 +64,58 @@ def append_verified(doc, additions):
     updated={**doc,'rows':sorted(rows.values(),key=lambda r:r[0])}
     validate(updated,doc['date'])
     return updated,len(rows)-old
+def priority_codes(path,scope,maps):
+    if not path or not path.exists():return {},[],0
+    v=read(path);need(v['schema']=='BLUE_CONTACT_FLOW_PRIORITY_V1' and valid_date(v['end']),'PRIORITY_SCHEMA')
+    found={};targets=set();rejected=0;seen=set()
+    for r in v['rows']:
+        d,c=r['date'],r['code'];key=(d,c,r['source'])
+        need(valid_date(d) and d<=v['end'] and re.fullmatch(r'[0-9A-Z]{6}',c) and r['source'] in ('SIGNAL','G80') and type(r['close'])==int and r['close']>0 and key not in seen,'PRIORITY_ROW')
+        seen.add(key)
+        if d not in scope:continue
+        if d not in maps or c not in maps[d] or maps[d][c][1]!=r['close']:
+            rejected+=1;continue
+        found[c]=max(found.get(c,''),d);targets.add((d,c))
+    return found,sorted(targets),rejected
+def flow_rank(stock,d,px):
+    # Actual positive actor values only. No missing-other-foreign imputation.
+    tables={}
+    for key,actor in (('institution','기관합계'),('foreign','외국인'),('other','기타외국인')):
+        f=call(stock.get_market_net_purchases_of_equities,day(d),day(d),'ALL',actor)
+        need(not f.empty and f.index.is_unique and {'매도거래대금','매수거래대금','순매수거래대금'}<=set(f.columns),'RANK_SCHEMA')
+        t={}
+        for c,r in f.iterrows():
+            c=str(c);a,b,n=[integer(r[k]) for k in ('매도거래대금','매수거래대금','순매수거래대금')]
+            need(a>=0 and b>=0 and b-a==n,'RANK_BALANCE')
+            if c in px and abs(n)<=px[c][3]:t[c]=n
+        tables[key]=t
+    inst=tables['institution']; foreign={c:tables['foreign'][c]+tables['other'][c] for c in tables['foreign'].keys()&tables['other'].keys()}
+    top=lambda t:sorted((c for c in t if 0<t[c]<=px[c][3]),key=lambda c:(-t[c],c))[:50]
+    result={}
+    for kind in (inst,foreign):
+        for i,c in enumerate(top(kind)):result[c]=min(i,result.get(c,100))
+    return result
+def rank_missing(missing,maps,search,rank,limit):
+    turnover=lambda c:sum(maps[d][c][3] for d in missing[c])
+    order=sorted(missing,key=lambda c:(-turnover(c),c))
+    # Search by most recent confirmed discovery, then latest missing day, then liquidity.
+    searches=sorted((c for c in order if c in search),key=lambda c:(-int(search[c].replace('-','')),-int(max(missing[c]).replace('-','')),-turnover(c),c))
+    flows=sorted((c for c in order if c in rank),key=lambda c:(rank[c],-turnover(c),c))
+    chosen=[];lane={}
+    def take(seq,n,label):
+        before=len(chosen)
+        for c in seq:
+            if len(chosen)-before>=n or len(chosen)>=limit:break
+            if c not in lane:chosen.append(c);lane[c]=label
+    take(searches,limit*2//3,'SEARCH')
+    take(flows,limit//5,'FLOW_RANK')
+    take(order,limit-len(chosen),'TURNOVER')
+    # Re-label overlap picked from fallback for transparent coverage.
+    return chosen,lane
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--source',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--mode',choices=['daily','backfill'],default='daily');p.add_argument('--limit',type=int,default=80);p.add_argument('--run',type=int,required=True)
+    p.add_argument('--priority',type=Path);p.add_argument('--mode',choices=['daily','backfill'],default='daily');p.add_argument('--limit',type=int,default=80);p.add_argument('--run',type=int,required=True)
     a=p.parse_args();need(0<=a.limit<=120,'LIMIT');need(a.output.resolve()!=a.source.resolve(),'OUTPUT')
     from pykrx import stock
     m,docs=load(a.source); old={d:validate(v,d) for d,v in docs.items()}
@@ -80,7 +128,7 @@ def main():
         except Exception as e:
             report['capture_errors'].append([d,type(e).__name__]);print('CAPTURE_MISSING',d,type(e).__name__,flush=True)
     # No weekend/holiday repeated repair unless explicitly requested.
-    scope=ds[-20:] if a.mode=='backfill' else ds[-5:] if ds[-1]!=m['requested'][-1] or report['new_days'] else []
+    scope=ds[-20:] if a.mode=='backfill' or ds[-1]!=m['requested'][-1] or report['new_days'] else []
     maps={}; missing=defaultdict(list)
     for d in scope:
         if d not in docs:continue
@@ -90,9 +138,18 @@ def main():
             maps[d]=px
             for c in px.keys()-rows.keys():missing[c].append(d)
         except Exception as e:report['price_errors'].append([d,type(e).__name__])
-    ranked=sorted(missing,key=lambda c:(-sum(maps[d][c][3] for d in missing[c]),c))
-    report['missing_candidates']=len(ranked); consecutive=0
-    for c in ranked[:a.limit]:
+    try:search,targets,rejected=priority_codes(a.priority,scope,maps)
+    except Exception:search,targets,rejected={},[],0;report['priority_invalid']=True
+    missing_pairs={(d,c) for c,ds0 in missing.items() for d in ds0}
+    report['priority_targets']=len(targets);report['priority_rejected']=rejected
+    report['priority_codes']=len(search);report['priority_before']=sum((d,c) not in missing_pairs for d,c in targets)
+    try:rank=flow_rank(stock,max(maps),maps[max(maps)]) if maps else {}
+    except Exception:rank={};report['rank_unavailable']=True
+    ranked,lanes=rank_missing(missing,maps,search,rank,a.limit)
+    report['priority_lanes']={'SEARCH':0,'FLOW_RANK':0,'TURNOVER':0}
+    report['missing_candidates']=len(missing); consecutive=0
+    for c in ranked:
+        report['priority_lanes'][lanes[c]]+=1
         report['attempted']+=1
         dates=sorted(missing[c]); start,end=dates[0],dates[-1]
         try:
@@ -113,6 +170,8 @@ def main():
         except Exception as e:
             report['failures']+=1;consecutive+=1
             if consecutive>=5:break
+    final_maps={d:validate(v,d) for d,v in docs.items()}
+    report['priority_after']=sum(c in final_maps[d] for d,c in targets)
     a.output.mkdir(parents=True,exist_ok=True);out=a.output/'data';out.mkdir(exist_ok=True)
     files={}
     for d,v in sorted(docs.items()):
