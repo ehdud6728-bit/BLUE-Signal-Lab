@@ -13,6 +13,8 @@ on:
       - 'tests/test_observed_extremes.mjs'
       - 'tests/test_observed_candles.mjs'
       - 'tests/test_supply_contact_observation.mjs'
+      - 'tests/test_search_card_context.mjs'
+      - 'worker/src/mini-chart-context.ts'
       - 'tests/test_stock_linked_context.mjs'
       - 'tests/test_search_date_scope.mjs'
       - 'tests/test_compact_research_summary.mjs'
@@ -135,7 +137,7 @@ jobs:
       - name: Verify weekly pattern card matching (no credentials)
         run: node --experimental-strip-types --test tests/test_weekly_pattern_match.mjs tests/test_observed_extremes.mjs tests/test_observed_candles.mjs
       - name: Verify supplemental supply contact and cloud context (no credentials)
-        run: node --experimental-strip-types --test tests/test_supply_contact_observation.mjs tests/test_stock_linked_context.mjs
+        run: node --experimental-strip-types --test tests/test_supply_contact_observation.mjs tests/test_stock_linked_context.mjs tests/test_search_card_context.mjs
       - name: Verify rhythm observation (no credentials)
         run: node --experimental-strip-types --test tests/test_rhythm_observation.mjs tests/test_turso_rhythm_path.mjs tests/test_rhythm_structure.mjs tests/test_research_navigation.mjs
       - name: Verify G80 integrated filter and mini overlay
