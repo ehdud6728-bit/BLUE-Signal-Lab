@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {parseManifest,parseDay,parseHistory,historyEvidence,recentEvidence,flowLabel,validTarget,type FlowEvidence} from './contact-flow-observation';
+import {parseManifest,parseRemoteManifest,parseDay,parseHistory,historyEvidence,recentEvidence,flowLabel,validTarget,type FlowEvidence} from './contact-flow-observation';
 const base=import.meta.env.BASE_URL+'contact-flow/';
 const cache=new Map<string,Promise<unknown>>();
 function read(name:string){
@@ -11,15 +11,41 @@ let history:ReturnType<typeof parseHistory>|undefined;let historyLoad:Promise<Re
 const getHistory=()=>history!==undefined?Promise.resolve(history):(historyLoad??=read('v68-history.json').then(v=>history=parseHistory(v)));
 const parsedDays=new Map<string,Promise<ReturnType<typeof parseDay>>>();
 function getDay(d:string){if(!parsedDays.has(d))parsedDays.set(d,read(d+'.json').then(v=>parseDay(v,d)));return parsedDays.get(d)!;}
+const remoteBase='https://raw.githubusercontent.com/ehdud6728-bit/BLUE-Signal-Lab/refs/heads/data/contact-flow/web/public/contact-flow/';
+async function remoteBytes(name:string){
+ const response=await fetch(remoteBase+name,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(5000)});
+ if(!response.ok)throw new Error('REMOTE_UNAVAILABLE');
+ return response.arrayBuffer();
+}
+let remoteSnapshot:Promise<ReturnType<typeof parseRemoteManifest>>|undefined;
+const remoteManifest=()=>remoteSnapshot??=(async()=>parseRemoteManifest(JSON.parse(new TextDecoder().decode(await remoteBytes('manifest.json')))))().catch(()=>null);
+const remoteDays=new Map<string,Promise<ReturnType<typeof parseDay>>>();
+function getRemoteDay(d:string,hash:string){
+ const key=d+'|'+hash;
+ if(!remoteDays.has(key))remoteDays.set(key,(async()=>{
+  const b=await remoteBytes(d+'.json');const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+  return h===hash?parseDay(JSON.parse(new TextDecoder().decode(b)),d):null;
+ })().catch(()=>null));
+ return remoteDays.get(key)!;
+}
 type Target=Parameters<typeof validTarget>[0];
 async function getEvidence(target:Target){
  if(!validTarget(target))return null;
- const {raw:m,calendar}=await manifest();const {date,asof}=target;
+ const {date,asof}=target;
+ const remote=await remoteManifest();
+ let remoteValue:FlowEvidence|null=null;
+ if(remote?.calendar.includes(date)){
+  const k=remote.calendar.indexOf(date),ds=remote.calendar.slice(k,k+6).filter(d=>d<=asof&&remote.days.includes(d));
+  const data=new Map(await Promise.all(ds.map(async d=>[d,await getRemoteDay(d,remote.files[d])] as const)));
+  remoteValue=recentEvidence(target,remote.calendar,data);if(remoteValue?.post)return remoteValue;
+ }
+ const {raw:m,calendar}=await manifest();
  if(calendar?.includes(date)){
   const k=calendar.indexOf(date),ds=calendar.slice(k,k+6).filter(d=>d<=asof&&(m as {days:string[]}).days.includes(d));
   const data=new Map(await Promise.all(ds.map(async d=>[d,await getDay(d)] as const)));
-  const value=recentEvidence(target,calendar,data);if(value)return value;
+  const value=recentEvidence(target,calendar,data);if(value?.post||(!remoteValue&&value))return value;
  }
+ if(remoteValue)return remoteValue;
  return date>='2025-01-03'&&date<='2026-10-12'?historyEvidence(target,await getHistory()):null;
 }
 export default function ContactFlowObservation({code,market,day,date,close,discoveryClose,confirmed,compact=false}:{code:string;market:string|null;day:string;date:string|null;close:number|null;discoveryClose:number|null;confirmed:boolean;compact?:boolean}){
