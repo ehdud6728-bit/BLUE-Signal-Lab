@@ -73,3 +73,25 @@ test('individual only verified positive exact day and market, missing never zero
  assert.equal(linkedFlowContext('2026-01-01',row.code,true,c,stock,sector,price).individual,null);
  assert.equal(linkedFlowContext(stock.day,'ZZZZZZ',true,c,stock,sector,price).individual.any,false);
 });
+
+import {supplementalGeometry} from '../web/src/stock-linked-context.ts';
+test('supplement distinguishes actual nearest boundary, clearing boundary and absorption unknown',()=>{
+ const cloud={upper:110,lower:105,thicknessPct:4.65,upperDistance:10,position:'BELOW'};
+ const supply={low:102,high:108,center:105,shares:1000,relative:80,grade:'강',centerDistance:5,upperDistance:8};
+ const g={cloud,supply,supplyState:'READY',joint:{overlap:true,upper:110,distancePct:10}};
+ const a=supplementalGeometry(g,100,true);
+ assert.equal(a.next.label,'매물 하단');assert.equal(a.next.price,102);assert.equal(a.clearance.price,110);
+ assert.ok(a.supplyText.includes('앞'));assert.ok(a.absorption.includes('미확인'));assert.equal(a.overlap,true);
+ const b=supplementalGeometry({...g,supply:{...supply,low:98}},100,true);assert.equal(b.next.label,'구름 하단');assert.ok(b.supplyText.includes('내부'));
+});
+test('price already above cloud is not a new barrier; edge remains observational',()=>{
+ const a={cloud:{upper:90,lower:80,thicknessPct:1,upperDistance:-10,position:'ABOVE'},supply:null,supplyState:'NO_UPPER_CONCENTRATION',joint:null};
+ const v=supplementalGeometry(a,100,true);assert.equal(v.next,null);assert.ok(v.supplyText.includes('저항 없음은 아님'));
+ const b=supplementalGeometry({...a,cloud:{...a.cloud,upper:100,position:'INSIDE_OR_EDGE'}},100,true);assert.equal(b.next.distancePct,0);
+});
+test('partial data stays partial, provisional and invalid base show no levels',()=>{
+ const g=signalGeometry(fixture(),day,base,true);
+ for(const x of [supplementalGeometry(g,base,false),supplementalGeometry(g,0,true)]){assert.equal(x.next,null);assert.equal(x.clearance,null);assert.equal(x.overlap,null);}
+ const q=supplementalGeometry(signalGeometry({},day,base,true),base,true);assert.equal(q.next,null);assert.ok(q.supplyText.includes('미확인'));
+ const z=supplementalGeometry({...g,cloud:null,joint:null},base,true);assert.ok(z.next);assert.equal(z.overlap,null);
+});
