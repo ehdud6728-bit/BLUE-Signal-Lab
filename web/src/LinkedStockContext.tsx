@@ -23,7 +23,17 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
  const reasons:Record<string,string>={HISTORY_SHORT:'141봉 미만',HISTORY_UNAVAILABLE:'저장 일봉 미확보',OHLCV_INVALID:'가격·거래량 누락 또는 중복',ANCHOR_MISMATCH:'발견일·가격 불일치',PRICE_DISCONTINUITY:'가격 단절 확인 필요',PRICE_BASIS_REVIEW:'수정주가·기업행동 확인 필요',PROFILE_UNAVAILABLE:'과거 매물 추정 불가',NO_CONCENTRATION:'과거 기준 집중 구간 없음',NO_CONTACT:'고정 구간 상단 접촉 없음'};
  const {individual,group,industryPrice}=linkedFlowContext(day,code,confirmed,classification,publishedStockFlowReference,sector,prices);
  const d5=individual?.values.find(x=>x.horizon===5);
- const headline=[cloud?state[cloud.position]:'구름 미확인',supply?'매물 상단 '+pct(supply.upperDistance):supplyState==='NO_UPPER_CONCENTRATION'?'기준 집중구간 없음':'매물 미확인',group?'업종 수급 확인':'업종 수급 미확인',d5?.both?'5일 동반 순매수':d5?.institution||d5?.foreign?'5일 개별 순매수 관측':'5일 개별 수급 미확인'].join(' · ');
+ const shortFacts=[
+  cloud?state[cloud.position]+' · 두께 '+cloud.thicknessPct.toFixed(1)+'%':null,
+  supply?'매물 '+supply.grade+' · 상단 '+pct(supply.upperDistance):supplyState==='NO_UPPER_CONCENTRATION'?'기준 집중구간 없음':null,
+  contact?'접촉 '+contact.count+'봉 · 최대 거래량 '+contact.ratio.toFixed(2)+'배':observation?.status==='NO_CONTACT'?'과거 상단 접촉 없음':observation?.status==='NO_CONCENTRATION'?'과거 집중구간 없음':null,
+  contact?.post?(contact.post.defended?'저점 유지':'저점 이탈')+' · 거래량 '+contact.post.volumeRatio.toFixed(2)+'배':null,
+  d5?.both?'기관·외국인 5일 동반 순매수':d5?.institution||d5?.foreign?'5일 개별 순매수 관측':null
+ ].filter((x):x is string=>x!==null);
+ const compactView=<div className="slc-compact" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+   {shortFacts.length>0?<div className="slc-facts">{shortFacts.map((x,i)=><span key={i}>{x}</span>)}</div>:<small>{confirmed?'보조 분석 자료 미수신':'장중 확정 자료 대기'}</small>}
+   {confirmed&&(!cloud||!observation||!['CONTACT','NO_CONTACT','NO_CONCENTRATION'].includes(observation.status))&&shortFacts.length>0&&<small>일부 차트 근거 부족 · 기술·연구 상세에서 확인</small>}
+  </div>;
  const overview=<div className="slc-supplement">
    <strong>기존 검색 신호 + 보조 관찰</strong>
    <small>{supplement.cloudText}{cloud&&' · 두께 '+cloud.thicknessPct.toFixed(2)+'%'}</small><small>{supplement.supplyText}{supply&&' · 강도 '+supply.grade+' · 상단 '+pct(supply.upperDistance)}</small>
@@ -67,5 +77,5 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
    </section>
    <p className="slc-limit">구조·업종·개별 수급을 나란히 관찰합니다. 자료 부족 또는 가격·수급 방향 차이는 판단 보류이며, 매수/제외/추천 점수로 사용하지 않습니다.</p>
  </div>;
- return <div className="slc-card" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>{overview}{compact?<details><summary>가격·업종·수급 상세 <small>{headline}</small></summary>{content}</details>:content}</div>;
+ return compact?compactView:<div className="slc-card" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>{overview}{content}</div>;
 }
