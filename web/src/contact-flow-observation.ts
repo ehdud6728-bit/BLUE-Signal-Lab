@@ -13,8 +13,13 @@ const actor=(a:unknown[]):a is Actor=>a.length===4&&a.every(int)&&a.reduce<numbe
 const matchMarket=(m:string,t:Target)=>!t.market||!market(t.market)||m===t.market;
 export const validTarget=(t:Target)=>t.confirmed&&code(t.code)&&day(t.date)&&day(t.asof)&&t.date<=t.asof&&pos(t.close);
 export function parseManifest(v:any):string[]|null{
- if(v?.schema!=='BLUE_CONTACT_FLOW_MANIFEST_V1'||!Array.isArray(v.days)||!Array.isArray(v.requested)||v.days.length>20||v.requested.length!==20||!v.requested.every(day)||new Set(v.requested).size!==20||v.requested.some((d:string,i:number)=>i>0&&d<=v.requested[i-1])||!v.days.every((d:unknown)=>day(d)&&v.requested.includes(d))||new Set(v.days).size!==v.days.length)return null;
+ if(v?.schema!=='BLUE_CONTACT_FLOW_MANIFEST_V1'||!Array.isArray(v.days)||!Array.isArray(v.requested)||v.days.length>v.requested.length||v.requested.length<20||v.requested.length>1500||!v.requested.every(day)||new Set(v.requested).size!==v.requested.length||v.requested.some((d:string,i:number)=>i>0&&d<=v.requested[i-1])||!v.days.every((d:unknown)=>day(d)&&v.requested.includes(d))||new Set(v.days).size!==v.days.length)return null;
  return v.requested;
+}
+export function parseRemoteManifest(v:any):{calendar:string[];days:string[];files:Record<string,string>}|null{
+ const calendar=parseManifest(v);
+ if(!calendar||!v.files||typeof v.files!=='object'||Array.isArray(v.files)||Object.keys(v.files).length!==v.days.length||!v.days.every((d:string)=>typeof v.files[d]==='string'&&/^[a-f0-9]{64}$/.test(v.files[d])))return null;
+ return {calendar,days:v.days,files:v.files};
 }
 export function parseDay(v:any,expected:string):Map<string,DayRow>|null{
  if(v?.schema!=='BLUE_CONTACT_FLOW_DAY_V1'||v.source!=='KRX_VIA_PYKRX_1_2_9'||v.date!==expected||!day(expected)||!Array.isArray(v.rows)||!pos(v.eligible)||v.rows.length>v.eligible||!Array.isArray(v.exactChecked)||v.exactChecked.length!==4||new Set(v.exactChecked).size!==4)return null;
