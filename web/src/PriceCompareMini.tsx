@@ -27,7 +27,14 @@ export const quoteWarning=(status:string|null|undefined,reason:string|null|undef
  if(status==='RETRY')return issueLabel[reason||'']||'시세 수집 재시도 예정';
  return null;
 };
-export default function PriceCompareMini({data,baseline,day,prior,lineSeed,cloudSeed,emaSeed,g80,g80Status,loading=false,compact=false,onRequest,requesting=false,requestDisabled=false,requestLabel='↻ 시세 갱신',provisional=false,provisionalContext,observedAt}: {data?:PriceCompare;baseline?:number|null;day:string;prior?:unknown;lineSeed?:unknown;cloudSeed?:unknown;emaSeed?:unknown;g80?:unknown;g80Status?:unknown;loading?:boolean;compact?:boolean;onRequest?:()=>void;requesting?:boolean;requestDisabled?:boolean;requestLabel?:string;provisional?:boolean;provisionalContext?:unknown;observedAt?:string|null}){
+export function SearchPriceHeader({data,baseline,day,provisional=false,loading=false}:{data?:PriceCompare;baseline:number|null;day:string;provisional?:boolean;loading?:boolean}){
+ const latest=!provisional&&data?.day===day&&typeof data.latest_price==='number'&&Number.isFinite(data.latest_price)&&data.latest_price>0&&!!data.latest_day;
+ return <div className="search-price-header" aria-label="발견가와 최근 확인가">
+  <div><small>{provisional?'KIS 잠정 관측가':latest&&data!.latest_day===day?'발견일 관측가':'최근 확인가'}</small><strong>{provisional?cash(baseline):latest?cash(data!.latest_price):'—'}</strong>{!provisional&&<span>{latest&&data!.latest_day!==day?difference(data!.latest_price,baseline):null} <small>{latest?data!.latest_day:loading?'조회 중':'미수집'}</small></span>}</div>
+  <div><small>{provisional?'기준일':'발견가'}</small><strong>{provisional?day:cash(baseline)}</strong>{!provisional&&<small>{day}</small>}</div>
+ </div>;
+}
+export default function PriceCompareMini({data,baseline,day,prior,lineSeed,cloudSeed,emaSeed,g80,g80Status,loading=false,compact=false,onRequest,requesting=false,requestDisabled=false,requestLabel='↻ 시세 갱신',provisional=false,provisionalContext,observedAt,hideLatest=false}: {data?:PriceCompare;baseline?:number|null;day:string;prior?:unknown;lineSeed?:unknown;cloudSeed?:unknown;emaSeed?:unknown;g80?:unknown;g80Status?:unknown;loading?:boolean;compact?:boolean;onRequest?:()=>void;requesting?:boolean;requestDisabled?:boolean;requestLabel?:string;provisional?:boolean;provisionalContext?:unknown;observedAt?:string|null;hideLatest?:boolean}){
  const hasLatest=typeof data?.latest_price==='number'&&data.latest_price>0&&!!data.latest_day;
  const sameDayLatest=hasLatest&&data!.latest_day===data!.day;
  const kstParts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23',weekday:'short'}).formatToParts(new Date());
@@ -43,12 +50,12 @@ export default function PriceCompareMini({data,baseline,day,prior,lineSeed,cloud
  const drawdown=hasLatest&&high.price!==null&&high.price>=data!.latest_price!&&!sameDayLatest?difference(data!.latest_price,high.price):null;
  if(provisional)return <div className={'r1593-compare price-summary-v11'+(compact?' r1593-compare-compact':'')}><small className="price-summary-basis">{received(observedAt)||'수신시각 미확인'} · KIS 잠정 · 확정 수익률 미산정</small><ObservedPriceMiniChart baseline={baseline} today={today} day={day} provisional provisionalContext={provisionalContext}/></div>;
  return <div className={'r1593-compare price-summary-v11'+(compact?' r1593-compare-compact':'')}>
-  <small className="price-summary-basis">발견가 대비 수익률 · 저장 시세</small>
+  {!hideLatest&&<><small className="price-summary-basis">발견가 대비 수익률 · 저장 시세</small>
   <div className="price-summary-grid">
    <div className="price-summary-latest"><span>최근 확인가</span><strong>{hasLatest?cash(data!.latest_price):'—'}</strong><b>{recentReturn??'—'}</b>
     <small>{hasLatest?data!.latest_day:loading?'조회 중':'미수집'}</small>
     {sameDayLatest&&<small>발견일 관측</small>}</div>
-  </div>
+  </div></>}
   <ObservedPriceMiniChart data={data} baseline={baseline} today={today} day={day} prior={prior} lineSeed={lineSeed} cloudSeed={cloudSeed} emaSeed={emaSeed} g80={g80} g80Status={g80Status}/>
   <div className="price-summary-extremes" aria-label="기간 내 관측 최고·최저가, 날짜순">
     {extremes.map(x=><div className="price-summary-extreme" key={x.kind}>
@@ -71,3 +78,4 @@ export default function PriceCompareMini({data,baseline,day,prior,lineSeed,cloud
   </details>
  </div>;
 }
+
