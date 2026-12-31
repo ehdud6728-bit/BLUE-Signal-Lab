@@ -2,7 +2,7 @@ import {validatedContext,contextComparison} from './mini-chart-context';
 import {g80MatchingBars,g80Prior,g80DisplayBars} from './g80-mini-overlay.ts';
 import {BLUE_STATE_MODES,BLUE_STATE_LABELS,blueStateMatches} from './blue-state-filter';
 import {useState} from 'react';
-import {miniCloudPoints} from './mini-ichimoku';
+import {miniCloudPoints,mergeMiniCloud} from './mini-ichimoku';
 import {miniEmaPoints} from './mini-ema224';
 import {miniLineOverlays,type MiniLinePoint,type MiniLineOverlay} from './mini-line-role.mjs';
 import {observedCandleWindow} from './observed-candles';
@@ -33,8 +33,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
  const b30=b30Valid?comparison.flatMap(p=>p.b30===null||g80Bars.some(b=>b.t===p.day)?[]:[{day:p.day,price:p.b30}]):[];
  const archivedCloud=initial?miniCloudPoints(cloudSeed,initial.candles,day,baseline):[];
  const contextCloud=comparison.flatMap(p=>p.upper===null||p.lower===null?[]:[{day:p.day,offset:initial!.candles.find(b=>b.t===p.day)!.offset,upper:p.upper,lower:p.lower}]);
- const cloudAgrees=!archivedCloud.some(a=>{const b=contextCloud.find(p=>p.day===a.day);return b&&(['upper','lower'] as const).some(k=>Math.abs(a[k]-b[k])>Math.max(1e-7,Math.abs(a[k])*1e-9));});
- const cloud=cloudAgrees&&contextCloud.length>=archivedCloud.length?contextCloud:archivedCloud;
+ const {points:cloud,agrees:cloudAgrees}=mergeMiniCloud(archivedCloud,contextCloud);
  const cloudPrices=showCloud?cloud.flatMap(p=>[{day:p.day,price:p.upper},{day:p.day,price:p.lower}]):[];
  const comparisonPrices=[...(showB20?b20:[]),...b30];
  const ema=initial?miniEmaPoints(emaSeed,initial.candles,day,baseline):[];
@@ -76,9 +75,9 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
    <line x1="5" x2={plot.viewWidth-5} y1={plot.zeroY} y2={plot.zeroY} stroke="#a4b1c1" strokeDasharray="3 4"/>
    <rect x={plot.discoveryX-plot.bodyWidth} y="13" width={plot.bodyWidth*2} height={92+extra} rx="3" fill="#dce8ff" opacity=".65"/>
    {showStudyEnd&&<g><title>연구 종료 D+{historicalHorizon} · {studyEnd.t} · 이후는 별도 관찰</title><line x1={studyEnd.x} x2={studyEnd.x} y1="13" y2={105+extra} stroke="#a16b26" strokeDasharray="3 3"/><text x={studyEnd.x} y="11" textAnchor="middle" fontSize="9" fill="#a16b26">D+{historicalHorizon}</text></g>}
-   {cloudCoords.map((p,i)=>{const q=cloudCoords[i-1];return q&&q.offset+1===p.offset?<path key={'cloud-'+p.day} d={`M${q.x} ${gy(q.upper)} L${p.x} ${gy(p.upper)} L${p.x} ${gy(p.lower)} L${q.x} ${gy(q.lower)} Z`} fill="#72c9e6" fillOpacity=".28"/>:null;})}
-   {cloudCoords.map((p,i)=>{const q=cloudCoords[i-1];return q&&q.offset+1===p.offset?<g key={'cloud-edges-'+p.day}><line x1={q.x} x2={p.x} y1={gy(q.upper)} y2={gy(p.upper)} stroke="#58a7c1" strokeWidth=".9"/><line x1={q.x} x2={p.x} y1={gy(q.lower)} y2={gy(p.lower)} stroke="#58a7c1" strokeWidth=".9"/><line x1={q.x} x2={p.x} y1={gy((q.upper+q.lower)/2)} y2={gy((p.upper+p.lower)/2)} stroke="#458ca4" strokeDasharray="2 3" strokeWidth=".8"/></g>:null})}
-   {cloudCoords.map(p=><g key={'cloud-bounds-'+p.day}><title>{p.day} · 일목 구름대 상단 {p.upper.toLocaleString('ko-KR',{maximumFractionDigits:2})}원 · 하단 {p.lower.toLocaleString('ko-KR',{maximumFractionDigits:2})}원</title><line x1={p.x} x2={p.x} y1={gy(p.upper)} y2={gy(p.lower)} stroke="#72c9e6" strokeOpacity=".6" strokeWidth="1.3"/></g>)}
+   {cloudCoords.map((p,i)=>{const q=cloudCoords[i-1];return q&&q.offset+1===p.offset?<path key={'cloud-'+p.day} d={`M${q.x} ${gy(q.upper)} L${p.x} ${gy(p.upper)} L${p.x} ${gy(p.lower)} L${q.x} ${gy(q.lower)} Z`} fill="#72c9e6" fillOpacity=".42"/>:null;})}
+   {cloudCoords.map((p,i)=>{const q=cloudCoords[i-1];return q&&q.offset+1===p.offset?<g key={'cloud-edges-'+p.day}><line x1={q.x} x2={p.x} y1={gy(q.upper)} y2={gy(p.upper)} stroke="#3888aa" strokeWidth="1.25"/><line x1={q.x} x2={p.x} y1={gy(q.lower)} y2={gy(p.lower)} stroke="#3888aa" strokeWidth="1.25"/><line x1={q.x} x2={p.x} y1={gy((q.upper+q.lower)/2)} y2={gy((p.upper+p.lower)/2)} stroke="#458ca4" strokeDasharray="2 3" strokeWidth=".8"/></g>:null})}
+   {cloudCoords.map(p=><g key={'cloud-bounds-'+p.day}><title>{p.day} · 일목 구름대 상단 {p.upper.toLocaleString('ko-KR',{maximumFractionDigits:2})}원 · 하단 {p.lower.toLocaleString('ko-KR',{maximumFractionDigits:2})}원</title><line x1={p.x} x2={p.x} y1={gy(p.upper)} y2={gy(p.lower)} stroke="#58a7c1" strokeOpacity=".65" strokeWidth="1.3"/>{(p.offset===0||cloudCoords.length===1)&&<><circle cx={p.x} cy={gy(p.upper)} r="2" fill="#3888aa"/><circle cx={p.x} cy={gy(p.lower)} r="2" fill="#3888aa"/></>}</g>)}
    {plot.repeatHits.filter(h=>!h.selected).map(h=><g key={h.day}><title>{h.day} · 검색 {h.index}회차 · {h.price.toLocaleString('ko-KR')}원 · {h.signals.join(', ')}</title><line x1={h.x} x2={h.x} y1="13" y2={105+extra} stroke="#bb8619" strokeDasharray="2 3" opacity=".8"/><circle cx={h.x} cy="8" r="3" fill="#bb8619"/></g>)}
    {emaCoords.map((p,i)=>{const q=emaCoords[i-1];return q&&q.offset+1===p.offset?<line key={'ema224-'+p.day} x1={q.x} x2={p.x} y1={gy(q.price)} y2={gy(p.price)} stroke="#414955" strokeWidth="2.1"><title>{p.day} · EMA224 {p.price.toLocaleString('ko-KR',{maximumFractionDigits:2})}원 · {p.history} 저장봉</title></line>:<circle key={'ema224-'+p.day} cx={p.x} cy={gy(p.price)} r="1.7" fill="#414955"/>;})}
    {linePoints.map((p,i)=>{const prev=linePoints[i-1];return prev&&p.offset===prev.offset+1?<line key={'line-'+p.day} x1={prev.x} x2={p.x} y1={prev.y} y2={p.y} stroke={active?.id.startsWith('BB')?'#e99132':color(p.phase)} strokeWidth="2" strokeDasharray={active?.id.startsWith('BB')||p.phase==='AFTER'?'4 2':undefined}/>:null})}
@@ -113,7 +112,7 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
   {g80Points.length>0&&<div className="observed-price-legend"><span style={{color:'#3265d8'}}>┄ 신규 파란점선</span><span style={{color:'#26864b'}}>━ EMA112</span><span style={{color:'#c79526'}}>◆ 도지·짧은 봉</span><span style={{color:'#26864b'}}>● 압축+거래량 감소</span><span>하단 녹색·빨강 수박 후보 · 저장 G80 일치 {g80Points.length}봉 · {provisional?'전일까지 확정 G80만 · 당일 미판정':'검색 판정은 발견일 고정'} · 공구리 미확인</span>{blueLabels.length>0&&<span title={'발견일 '+day+' · 연구용 관찰 · '+blueLabels.join(' · ')}>발견일: {blueLabels.join(' · ')}</span>}</div>}
   {!b30Valid&&<small className="price-summary-same-day">B30 재계산과 저장 연구선 불일치 · 보관선만 표시</small>}
   {!cloudAgrees&&<small className="price-summary-same-day">구름대 원본·확장 이력 불일치 · 기존 보관 구간만 표시</small>}
-  {cloud.length===0&&(!historical||context)&&<small className="price-summary-same-day">구름대 계산 이력 미확보 (52+25 저장봉 필요 · 가격 불일치·단절 시 제외)</small>}
+  {cloud.length===0&&(!historical||context)&&<small className="price-summary-same-day">구름대 아직 미표시 · 상세 이력 수신 후 표시 (77 저장봉 및 가격 일치 필요)</small>}
   {provisional?<small className="price-summary-same-day">수박·파란점선: {g80Points.length?'전일까지 검증된 구간만 표시':'전일 검증 자료 미확보'} · 당일 미판정</small>:!g80Points.length&&<small className="price-summary-same-day">수박·파란점선: {g80Status==='READY'?'차트 가격 기준 불일치':g80Status==='PRICE_BASIS_MISMATCH'?'가격 기준 불일치':g80Status==='HASH_MISMATCH'?'저장 해시 불일치':g80Status==='INVALID'?'저장 자료 형식 불일치':g80Status==='NOT_COLLECTED'?'해당 날짜·종목 자료 미수집':'검증 자료 미확보'}</small>}
   {active&&<div className="observed-line-status">
    <div><span>발견일 역할</span><b>{active.role==='RESISTANCE_BREAK'?'기존 저항 돌파':active.role==='SUPPORT_RECLAIM'?'지지선 회복':active.role==='SUPPORT_REACTION'?'지지 반응':'기준선 관찰'}</b></div>
@@ -132,3 +131,4 @@ export default function ObservedPriceMiniChart({data,baseline,today,day,prior,li
   </details>}
  </figure>;
 }
+
