@@ -1,0 +1,81 @@
+name: BLUE V69 Recent Contact Flow Reference (RESEARCH ONLY)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/v69-absorption-flow-card]
+    paths: ['.github/workflows/blue_v69_recent_flow.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Collect KRX exact-date flow
+        env:
+          PART: ${{ matrix.part }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: python scripts/blue_v69_recent_flow.py "$PART"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_V69_RECENT_FLOW_${{ matrix.part }}
+          path: output/v69/*.json
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: capture
+    if: github.repository == 'ehdud6728-bit/BLUE-Signal-Lab' && github.ref == 'refs/heads/feature/v69-absorption-flow-card'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/v69-absorption-flow-card
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: BLUE_V69_RECENT_FLOW_*
+          path: collected
+          merge-multiple: true
+      - name: Verify artifact and publish only on the research feature branch
+        run: |
+          python - <<'PY'
+          import hashlib,json,pathlib,shutil
+          p=pathlib.Path('collected'); out=pathlib.Path('web/public/contact-flow'); out.mkdir(parents=True,exist_ok=True)
+          manifests=[json.loads((p/f'manifest-{i}.json').read_text()) for i in range(4)]
+          a=sum(manifests,[]); assert len(a)==20 and len({x['date'] for x in a})==20
+          ready=[]
+          for x in a:
+              if 'error' in x: continue
+              f=p/(x['date']+'.json'); assert hashlib.sha256(f.read_bytes()).hexdigest()==x['sha256']
+              r=json.loads(f.read_text()); assert r['schema']=='BLUE_CONTACT_FLOW_DAY_V1' and r['date']==x['date'] and len(r['rows'])==x['rows'] and len(r['exactChecked'])==4
+              assert len({row[0] for row in r['rows']})==len(r['rows'])
+              assert all(len(row)==9 and sum(row[5:])==0 and all(abs(v)<=row[4] for v in row[5:]) for row in r['rows'])
+              shutil.copyfile(f,out/f.name);ready.append(x['date'])
+          assert ready, 'NO_VERIFIED_DAYS'
+          (out/'manifest.json').write_text(json.dumps({'schema':'BLUE_CONTACT_FLOW_MANIFEST_V1','days':sorted(ready),'requested':sorted(x['date'] for x in a),'run':${{ github.run_id }}}))
+          print('V69_VERIFIED_DAYS',len(ready), sorted(ready))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add web/public/contact-flow
+          git commit -m 'V69 verified dated KRX contact-flow reference'
+          git pull --rebase origin feature/v69-absorption-flow-card
+          git push origin HEAD:feature/v69-absorption-flow-card
