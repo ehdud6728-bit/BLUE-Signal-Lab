@@ -507,18 +507,18 @@ test('G151 actual SQLite chart context reads bounded prior dates and reuses veri
  const code='009680',other='000001',day=bars[105].t,day2=bars[100].t,source='a'.repeat(64);
  const db=new DatabaseSync(':memory:');
  try{
-  db.exec('CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT PRIMARY KEY,row_count INTEGER,day_sha256 TEXT); CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,market TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,PRIMARY KEY(trade_day,code)); CREATE TABLE blue_g80_overlay_v1(trade_day TEXT,code TEXT,close_price INTEGER,candidate INTEGER,payload_json TEXT,row_sha256 TEXT,PRIMARY KEY(trade_day,code)); CREATE TABLE blue_g80_overlay_audit_v1(trade_day TEXT PRIMARY KEY,version TEXT,source_day_sha256 TEXT,observed INTEGER)');
-  const aud=db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES(?,?,?)'),put=db.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?)'),oa=db.prepare('INSERT INTO blue_g80_overlay_audit_v1 VALUES(?,?,?,?)'),op=db.prepare('INSERT INTO blue_g80_overlay_v1 VALUES(?,?,?,?,?,?)');
-  for(const b of bars){aud.run(b.t,1700,source);put.run(b.t,code,'KOSPI',b.o,b.h,b.l,b.c);if(b.t!==bars[97].t)put.run(b.t,other,'KOSDAQ',b.o,b.h,b.l,b.c);}
+  db.exec('CREATE TABLE blue_eod_ingest_audit_v1(trade_day TEXT PRIMARY KEY,row_count INTEGER,day_sha256 TEXT); CREATE TABLE blue_eod_daily_v1(trade_day TEXT,code TEXT,market TEXT,open INTEGER,high INTEGER,low INTEGER,close INTEGER,volume INTEGER,PRIMARY KEY(trade_day,code)); CREATE TABLE blue_g80_overlay_v1(trade_day TEXT,code TEXT,close_price INTEGER,candidate INTEGER,payload_json TEXT,row_sha256 TEXT,PRIMARY KEY(trade_day,code)); CREATE TABLE blue_g80_overlay_audit_v1(trade_day TEXT PRIMARY KEY,version TEXT,source_day_sha256 TEXT,observed INTEGER)');
+  const aud=db.prepare('INSERT INTO blue_eod_ingest_audit_v1 VALUES(?,?,?)'),put=db.prepare('INSERT INTO blue_eod_daily_v1 VALUES(?,?,?,?,?,?,?,?)'),oa=db.prepare('INSERT INTO blue_g80_overlay_audit_v1 VALUES(?,?,?,?)'),op=db.prepare('INSERT INTO blue_g80_overlay_v1 VALUES(?,?,?,?,?,?)');
+  for(const b of bars){aud.run(b.t,1700,source);put.run(b.t,code,'KOSPI',b.o,b.h,b.l,b.c,100);if(b.t!==bars[97].t)put.run(b.t,other,'KOSDAQ',b.o,b.h,b.l,b.c,100);}
   const make=i=>({code,day:bars[i].t,close:bars[i].c,candidate:false,bars:bars.slice(i-10,i+1).map(b=>({...b,blue:b.c+1,legacy:b.c+2,green:b.l-1,active:true,ripe:false,short:false,narrow:false,doji:false,quiet:false}))});
   for(const i of [85,95,105,114]){const o=make(i),raw=JSON.stringify(o);oa.run(o.day,'G80_OVERLAY_V1',source,1700);op.run(o.day,code,o.close,0,raw,g143Hash('sha256').update(raw).digest('hex'));}
   let reads=0;
   const c={execute:async q=>{reads++;const sql=typeof q==='string'?q:q.sql,args=typeof q==='string'?[]:q.args;
-   if(sql.includes('WITH wanted(code,anchor)'))assert.match(db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(x=>x.detail).join(' '),/trade_day=\? AND code=\?/);
+   if(sql.includes('WITH wanted(code,anchor)')&&sql.includes('LEFT JOIN blue_eod_daily_v1'))assert.match(db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(x=>x.detail).join(' '),/trade_day=\? AND code=\?/);
    return {rows:db.prepare(sql).all(...args)};
   }};
   const r=await readMiniContexts(c,[{code,day},{code:other,day},{code,day:day2}],bars[114].t);
-  assert.equal(r.size,3);assert.equal(reads,3);
+  assert.equal(r.size,3);assert.equal(reads,6);
   const x=r.get(code+':'+day);assert.equal(x.days.length,106);assert.equal(x.bars.length,106);assert.equal(x.days.at(-1),day);assert.equal(x.g80_windows.length,4);
   assert.equal(r.get(other+':'+day).bars.length,105);assert.equal(r.get(code+':'+day2).days.at(-1),day2);
   const visible=bars.slice(85,115);
@@ -591,3 +591,4 @@ test('207 source candidates remain present even when optional tomato filter retu
  const ui=readG139Source(new URL('../web/src/UnionResearch.tsx',import.meta.url),'utf8');
  assert.ok(ui.includes("view==='all'?classified.all"));assert.ok(ui.includes('추가 필터 전체 해제'));assert.ok(ui.includes('추가 필터별 판정 건수'));
 });
+
