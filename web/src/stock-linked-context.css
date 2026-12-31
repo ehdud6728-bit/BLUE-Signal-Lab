@@ -27,3 +27,12 @@
 .slc-facts{display:flex;flex-wrap:wrap;gap:4px}
 .slc-facts span{font-size:11px;padding:3px 6px;border-radius:5px;background:#8299bb18;overflow-wrap:anywhere}
 .slc-compact>small{display:block;font-size:10px;opacity:.74;margin-top:3px}
+
+/* V69: precise observation dates, no score or recommendation styling. */
+.slc-flow{display:grid;gap:3px;border:1px solid #8299bb35;border-radius:7px;padding:6px 7px;margin:5px 0;min-width:0;font-size:11px;background:#8299bb0b;font-variant-numeric:tabular-nums}
+.slc-flow-heading,.slc-flow-values{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.slc-flow-heading>span{font-size:10px;opacity:.85}
+.slc-flow-values>span{white-space:nowrap;font-weight:650}
+.slc-flow-pos{color:#b91c1c}.slc-flow-neg{color:#1d4ed8}
+.slc-flow-post{display:grid;gap:1px}
+.slc-flow small,.slc-flow-unknown{font-size:10px;opacity:.78;display:block}
