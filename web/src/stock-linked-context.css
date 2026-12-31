@@ -8,3 +8,6 @@
 .slc-grid b {font-weight:650;line-height:1.35;}
 .slc-body p {margin:0;font-size:.82rem;line-height:1.5;}
 .slc-limit {border-top:1px solid #9aaac33d;padding-top:7px;color:inherit;}
+.slc-supplement {display:grid;gap:4px;min-width:0;padding:7px 8px;margin-bottom:7px;border-radius:7px;background:#8299bb12;line-height:1.4;}
+.slc-supplement strong,.slc-supplement b {font-weight:650;}
+.slc-supplement>div {font-size:.82rem;}
