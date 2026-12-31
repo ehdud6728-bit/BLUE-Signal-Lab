@@ -1,3 +1,4 @@
+import {readSupplyContactObservation} from './supply-contact-observation';
 import {signalGeometry,linkedFlowContext,supplementalGeometry} from './stock-linked-context';
 import {publishedStockFlowReference} from './StockFlowReference';
 import {SECTOR_FLOW_REFERENCE} from './sector-flow-data';
@@ -16,6 +17,10 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
  const geometry=signalGeometry(extras,day,referencePrice,confirmed);
  const {cloud,supply,supplyState,joint}=geometry;
  const supplement=supplementalGeometry(geometry,referencePrice,confirmed);
+ const observation=confirmed?readSupplyContactObservation(extras?.supply_contact_observation_v1,day,referencePrice):null;
+ const contact=observation?.contact;
+ const zone=observation?.zone;
+ const reasons:Record<string,string>={HISTORY_SHORT:'141봉 미만',HISTORY_UNAVAILABLE:'저장 일봉 미확보',OHLCV_INVALID:'가격·거래량 누락 또는 중복',ANCHOR_MISMATCH:'발견일·가격 불일치',PRICE_DISCONTINUITY:'가격 단절 확인 필요',PRICE_BASIS_REVIEW:'수정주가·기업행동 확인 필요',PROFILE_UNAVAILABLE:'과거 매물 추정 불가',NO_CONCENTRATION:'과거 기준 집중 구간 없음',NO_CONTACT:'고정 구간 상단 접촉 없음'};
  const {individual,group,industryPrice}=linkedFlowContext(day,code,confirmed,classification,publishedStockFlowReference,sector,prices);
  const d5=individual?.values.find(x=>x.horizon===5);
  const headline=[cloud?state[cloud.position]:'구름 미확인',supply?'매물 상단 '+pct(supply.upperDistance):supplyState==='NO_UPPER_CONCENTRATION'?'기준 집중구간 없음':'매물 미확인',group?'업종 수급 확인':'업종 수급 미확인',d5?.both?'5일 동반 순매수':d5?.institution||d5?.foreign?'5일 개별 순매수 관측':'5일 개별 수급 미확인'].join(' · ');
@@ -25,7 +30,9 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
    {supplement.next&&<div><b>{supplement.next.label} {cash(supplement.next.price)}</b> · {pct(supplement.next.distancePct)}<small>확인된 구간 중 다음 관찰 경계</small></div>}
    {supplement.clearance&&supplement.clearance.price!==supplement.next?.price&&<small>확인된 구간 상단 통과 관찰 {cash(supplement.clearance.price)} ({pct(supplement.clearance.distancePct)})</small>}
    {supplement.overlap!==null&&<small>{supplement.overlap?'구름·매물 중첩 구간 관찰':'구름·매물 비중첩 관찰'}</small>}
-   <small>매집봉·매물 소화: {supplement.absorption}</small>
+   <div><b>매집봉·매물 소화 관찰</b>
+    {contact?<><small>{contact.day.slice(5)} · 거래량 {contact.ratio.toFixed(2)}배 · {contact.highVolume?'고거래량 접촉 후보':'일반 거래량 접촉'}</small><small>이전 상단 {zone&&cash(zone.high)} · 접촉 {contact.count}봉 · {observation&&'above' in observation&&observation.above?'발견일 상단 이상':'발견일 상단 아래'}</small>{contact.post&&<small>접촉 후 거래량 {contact.post.volumeRatio.toFixed(2)}배 · {contact.post.defended?'이전 저점 유지':'이전 저점 이탈'}</small>}</>:<small>{!confirmed?'장중 확정 자료 대기':observation?reasons[observation.status]??'미확인':'상세 일봉 관찰값 미수신'}</small>}
+   </div>
    <small>보조 정보 · 검색 포함/제외 및 추천 순위 유지</small>
  </div>;
  const content=<div className="slc-body">
@@ -38,6 +45,11 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
     {supply&&<small>과거 구간 추정 {supply.shares.toLocaleString('ko-KR')}주 · 최대 구간 대비 {supply.relative.toFixed(1)}% · 기준가 거리 {pct(supply.centerDistance)} · 실제 매도잔량 아님</small>}
     {joint?<p><b>{joint.overlap?'구름대·매물대 중첩':'구름대·매물대 비중첩'}</b> · 두 상단 중 높은 가격 {cash(joint.upper)} ({pct(joint.distancePct)}) · 관찰 가격, 목표가 아님</p>:<small>중첩 판단: 두 구간 확인 필요</small>}
     {cloud&&<small>일목 9·26·52 / 기존 차트 +25 저장봉 기준 · V56 연구(+26 거래일)와 직접 일치 판정하지 않음 · 거래일·수정주가 독립 검증 전</small>}
+   </section>
+   <section><strong>이전 매물대 접촉 이력</strong>
+    {zone&&observation&&'allocationMultiple' in observation&&<><small>기준일 {observation.anchor} · 이전 120봉 추정 · {cash(zone.low)} ~ {cash(zone.high)} · 강도 {zone.grade}</small><small>과거 추정 {zone.volume.toLocaleString('ko-KR')}주 · 이후 구간 배분 거래량 {observation.allocationMultiple.toFixed(2)}배 · 갭 상회 {observation.gapCount}봉</small></>}
+    {contact&&<><small>대표 접촉 {contact.day} · 고가 {cash(contact.high)} · 종가 {cash(contact.close)} · {contact.closePosition==='ABOVE'?'상단 이상':contact.closePosition==='INSIDE'?'구간 내부':'구간 하단 미달'}</small><small>마지막 접촉 {contact.lastDay} · {contact.post?'접촉 후 '+contact.post.bars+'봉 · 접촉봉 저가 '+(contact.post.eventLowHeld?'유지':'이탈'):'후속 3봉 관찰 미충족'}</small>{contact.post&&<small>비교 지지 {cash(contact.post.pre5Low)} · 후속 최저 {cash(contact.post.low)}</small>}</>}
+    <small>발견일 이전 20개 저장봉 기준으로 과거 구간을 고정하고, 이후 발견일까지 관찰합니다. 거래량 2배는 연구용 후보 기준입니다. 배분 거래량은 일봉 가격범위 균등 추정이며 실제 매집·매도잔량·소화율이 아닙니다. 거래일 연속성·기업행동 독립 검증 전.</small>
    </section>
    <section><strong>{classification.industry??'업종 미확인'} · 업종과 개별 수급 비교</strong>
     <small>분류 기준 {classification.asof??'미확인'} · 테마 {classification.labels.length?classification.labels.join(' · '):'미확인'}</small>

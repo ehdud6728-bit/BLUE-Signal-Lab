@@ -53,3 +53,17 @@ export function miniCloudPoints(seed:unknown,visible:unknown,day:string,baseline
  }
  return out;
 }
+
+
+/** Extend a stored cloud only when overlapping values agree; never erase known points. */
+type CloudBounds={day:string;offset:number;upper:number;lower:number};
+export function mergeMiniCloud(archived:CloudBounds[],expanded:CloudBounds[]){
+ if(!archived.length)return {points:expanded,agrees:true};
+ if(!expanded.length)return {points:archived,agrees:true};
+ const common=archived.flatMap(a=>{const b=expanded.find(p=>p.day===a.day);return b?[[a,b] as const]:[];});
+ if(!common.length||common.some(([a,b])=>a.offset!==b.offset||(['upper','lower'] as const).some(k=>Math.abs(a[k]-b[k])>Math.max(1e-7,Math.abs(a[k])*1e-9))))return {points:archived,agrees:false};
+ const byDay=new Map(expanded.map(p=>[p.day,p]));for(const p of archived)byDay.set(p.day,p);
+ const points=[...byDay.values()].sort((a,b)=>a.offset-b.offset);
+ if(points.some((p,i)=>i>0&&(points[i-1].offset>=p.offset||points[i-1].day>=p.day)))return {points:archived,agrees:false};
+ return {points,agrees:true};
+}

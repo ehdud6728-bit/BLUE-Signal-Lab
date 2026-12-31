@@ -27,7 +27,7 @@ function setup({partial=false,backendError=false,wrongSource=false,additionalDay
   const candles=(price)=>Array.from({length:180},(_,i)=>{
     const t=new Date(Date.parse(day+'T00:00:00Z')+(i-179)*86400000).toISOString().slice(0,10);
     const c=i===179?price:price+Math.round(300*Math.sin(i*Math.PI/5)+3*(i-179));
-    return {t,o:c,h:c+1,l:c-1,c};
+    return {t,o:c,h:c+1,l:c-1,c,v:1000};
   });
   const make=(code,price,names,extras,up)=>JSON.stringify({trade_day:day,code,
     run_id:'blue_market_20261118',signal_names:names,close_price:price,
@@ -458,6 +458,10 @@ test('ordinary basic page omits optional DB work without changing page identity'
  assert.ok(base.items.every(x=>!x.extras.rhythm_observation_v1&&!x.extras.audited_candle_features&&!x.extras.stock_card_classification&&!x.extras.observed_prior_closes_v1&&!x.extras.observed_discovery_candles_v1));
  const e=setup({largeUniverse:true,rhythmCharts:true}),full=await tursoResearchSearch(env,new URLSearchParams({...query,page_evidence:'1'}),e.factory);
  assert.equal(full.page_evidence,true);assert.equal(full.ai_count,null);
+ assert.ok(base.items.every(x=>!x.extras.supply_contact_observation_v1));
+ assert.ok(full.items.every(x=>x.extras.supply_contact_observation_v1?.day===x.day&&x.extras.supply_contact_observation_v1?.close===x.close_price));
+ assert.ok(full.items.every(x=>['CONTACT','NO_CONTACT','NO_CONCENTRATION'].includes(x.extras.supply_contact_observation_v1.status)));
+ assert.ok(full.items.every(x=>x.extras.observed_cloud_seed_v1?.day===x.day));
  assert.deepEqual(full.items.map(x=>[x.code,x.day,x.close_price,x.signals]),base.items.map(x=>[x.code,x.day,x.close_price,x.signals]));
  assert.ok(full.items.every(x=>x.extras.rhythm_observation_v1&&x.extras.audited_candle_features&&x.extras.observed_prior_closes_v1?.length===3));
  // A daily published recommendation snapshot can introduce an extended candidate.
@@ -714,3 +718,4 @@ test('AI count-only query does not read chart payloads or page details and agree
   await assert.rejects(()=>tursoResearchSearch(env,q,setup().factory),InvalidResearchQuery);
  }
 });
+
