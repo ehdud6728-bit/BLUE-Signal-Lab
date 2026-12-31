@@ -3,7 +3,7 @@ import type {MiniCandle} from './observed-candles.ts';
 export const CONTEXT_PRIOR=106;
 export const MINI_TARGET=30;
 export const MINI_AFTER=9;
-export type MiniChartContext={basis:'AUDITED_CONTEXT_V1';day:string;days:string[];bars:MiniCandle[];g80_windows?:unknown[]};
+export type MiniChartContext={basis:'AUDITED_CONTEXT_V1';day:string;days:string[];bars:MiniCandle[];g80_windows?:unknown[];card_context_v1?:{day:string;close:number;extras:Record<string,unknown>}};
 const iso=(d:unknown):d is string=>typeof d==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
 const validMiniCandle=(b:MiniCandle)=>!!b&&iso(b.t)&&[b.o,b.h,b.l,b.c].every(x=>typeof x==='number'&&Number.isFinite(x)&&x>0)&&b.h>=Math.max(b.o,b.l,b.c)&&b.l<=Math.min(b.o,b.h,b.c);
 const same=(a:MiniCandle,b:MiniCandle)=>a.t===b.t&&a.o===b.o&&a.h===b.h&&a.l===b.l&&a.c===b.c;
@@ -73,3 +73,4 @@ export function contextComparison(p:ChartContext,visible:(MiniCandle&{offset:num
  }
  return displayComparisonLines(seed,visible.map(b=>b.t));
 }
+

@@ -188,7 +188,12 @@ test('main search requests published KIS snapshot before missing EOD fast path',
   assert.match(web,/setRows\(live\.items\.map/);
   assert.doesNotMatch(web,/<TursoProvisionalPatterns\b/);
   assert.match(web,/className="stock-card"/);
-  assert.match(web,/r\.provisional\?'KIS 관측가':'발견일 종가'/);
+  const header=readFileSync(new URL('../web/src/PriceCompareMini.tsx',import.meta.url),'utf8');
+  const priceHeader=header.slice(header.indexOf('export function SearchPriceHeader'),header.indexOf('export default function PriceCompareMini'));
+  assert.match(web,/<SearchPriceHeader[^>]+baseline=\{r\.close_price\}[^>]+provisional=\{r\.provisional\}/);
+  assert.match(priceHeader,/provisional\?'KIS 잠정 관측가'/);
+  assert.match(priceHeader,/const latest=!provisional&&/);
+  assert.match(priceHeader,/\{!provisional&&<span>\{latest&&data!\.latest_day!==day\?difference/);
   assert.match(web,/canBasket=\(r:Signal\)=>\(!r\.provisional\|\|/);
   assert.match(web,/kind:'KIS_PROVISIONAL',observedAt/);
   assert.match(web,/rows\.some\(r=>r\.provisional\)/);

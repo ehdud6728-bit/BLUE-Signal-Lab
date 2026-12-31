@@ -82,9 +82,12 @@ test('G125 compact search card keeps pricing, basket and evidence reachable, wit
  for(const [body,marker] of [[desk,'<details className="blue-pc-stock-research"'],[mobile,'<details className="search-card-more"']]){
   const i=body.indexOf(marker);assert.ok(i>0);
   const basic=body.slice(0,i),more=body.slice(i);
-  for(const component of ['PriceCompareMini','StockCardClassification','RotationSearchCard'])assert.ok(basic.includes('<'+component));
+  for(const component of ['SearchPriceHeader','PriceCompareMini','StockCardClassification'])assert.ok(basic.includes('<'+component));
   assert.match(basic,/<StockCardClassification[^>]+ compact\/>/);
-  assert.match(basic,/<RotationSearchCard[^>]+ compact\/>/);
+  assert.ok(!basic.includes('<RotationSearchCard'));assert.ok(more.includes('<RotationSearchCard'));
+  assert.ok(basic.indexOf('<SearchPriceHeader')<basic.indexOf('<PriceCompareMini'));
+  assert.match(basic,/<SearchPriceHeader[^>]+baseline=\{r\.close_price\}[^>]+provisional=\{r\.provisional\}/);
+  if(body===mobile)assert.ok(basic.indexOf('<SearchPriceHeader')<basic.indexOf('<StockCardClassification'));
   assert.match(basic,/quickBasket\(r\)/);
   assert.match(basic,/patternEvidenceBlock\(r\)/);
   for(const component of ['RhythmCardSummary','MovingAverageSummary','WeeklyPatternCard','StockResearchReference','ExploratorySearchTip']){

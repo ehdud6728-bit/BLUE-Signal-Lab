@@ -19,7 +19,7 @@ export default function StockCardClassification({code,name,day,extras,strength=n
    const strong=matches[0];
    return <div className="stock-classification search-card-context" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
      <div className="stock-classification-line">
-      <span className="stock-classification-industry">{c.industry??'업종 미확인'}{c.asof&&c.asof!==day?' · 이전':''}</span>
+      {c.industry&&<span className="stock-classification-industry">{c.industry}{c.asof&&c.asof!==day?' · 이전':''}</span>}
       {visible.map(t=><span className={'stock-classification-tag'+(t.event?' stock-classification-event':'')} key={t.key}>{t.label}{t.event?' · 보도':t.key.startsWith('business:')?' · 사업 참고':''}</span>)}
       {count>2&&<small>+{count-2}</small>}
      </div>
@@ -27,7 +27,6 @@ export default function StockCardClassification({code,name,day,extras,strength=n
        {news?<a className="stock-classification-tag stock-strength-tag" href={news.url} target="_blank" rel="noreferrer">{news.label} · 당일 보도</a>:strong&&<span className="stock-classification-tag stock-strength-tag" title="현재 수신 자료 · 실제 거래일 미확인">현재 동일명 지수 {strong.label} +{strong.change.toFixed(2)}%</span>}
        {matches.length>1&&<small>+{matches.length-1}개</small>}
      </div>}
-     <StockFlowCard code={code} day={day} confirmed={flowConfirmed} compact/>
      {referencePrice!==undefined&&<LinkedStockContext code={code} day={day} referencePrice={referencePrice} extras={extras} classification={c} currentMatches={matches} receiptDay={strength?.receiptDay} confirmed={flowConfirmed} compact/>}
    </div>;
  }
