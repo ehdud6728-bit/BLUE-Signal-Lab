@@ -1,3 +1,4 @@
+import ContactFlowObservation from './ContactFlowObservation';
 import {readSupplyContactObservation} from './supply-contact-observation';
 import {signalGeometry,linkedFlowContext,supplementalGeometry} from './stock-linked-context';
 import {publishedStockFlowReference} from './StockFlowReference';
@@ -23,6 +24,7 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
  const reasons:Record<string,string>={HISTORY_SHORT:'141봉 미만',HISTORY_UNAVAILABLE:'저장 일봉 미확보',OHLCV_INVALID:'가격·거래량 누락 또는 중복',ANCHOR_MISMATCH:'발견일·가격 불일치',PRICE_DISCONTINUITY:'가격 단절 확인 필요',PRICE_BASIS_REVIEW:'수정주가·기업행동 확인 필요',PROFILE_UNAVAILABLE:'과거 매물 추정 불가',NO_CONCENTRATION:'과거 기준 집중 구간 없음',NO_CONTACT:'고정 구간 상단 접촉 없음'};
  const {individual,group,industryPrice}=linkedFlowContext(day,code,confirmed,classification,publishedStockFlowReference,sector,prices);
  const d5=individual?.values.find(x=>x.horizon===5);
+ const contactFlow=(small:boolean)=><ContactFlowObservation code={code} market={classification.market} day={day} date={contact?.day??null} close={contact?.close??null} discoveryClose={referencePrice} confirmed={confirmed} compact={small}/>;
  const shortFacts=[
   cloud?state[cloud.position]+' · 두께 '+cloud.thicknessPct.toFixed(1)+'%':null,
   supply?'추정 매물 '+supply.grade+' · 상단 '+cash(supply.high)+' (발견가 대비 '+pct(supply.upperDistance)+')':supplyState==='NO_UPPER_CONCENTRATION'?'기준 집중구간 없음':null,
@@ -32,6 +34,7 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
  ].filter((x):x is string=>x!==null);
  const compactView=<div className="slc-compact" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
    {shortFacts.length>0?<div className="slc-facts">{shortFacts.map((x,i)=><span key={i}>{x}</span>)}</div>:<small>{confirmed?'보조 분석 자료 미수신':'장중 확정 자료 대기'}</small>}
+   {contactFlow(true)}
    {confirmed&&(!cloud||!observation||!['CONTACT','NO_CONTACT','NO_CONCENTRATION'].includes(observation.status))&&shortFacts.length>0&&<small>일부 차트 근거 부족 · 기술·연구 상세에서 확인</small>}
   </div>;
  const overview=<div className="slc-supplement">
@@ -42,6 +45,7 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
    {supplement.overlap!==null&&<small>{supplement.overlap?'구름·매물 중첩 구간 관찰':'구름·매물 비중첩 관찰'}</small>}
    <div><b>매집봉·매물 소화 관찰</b>
     {contact?<><small>{contact.day.slice(5)} · 거래량 {contact.ratio.toFixed(2)}배 · {contact.highVolume?'고거래량 접촉 후보':'일반 거래량 접촉'}</small><small>이전 상단 {zone&&cash(zone.high)} · 접촉 {contact.count}봉 · {observation&&'above' in observation&&observation.above?'발견일 상단 이상':'발견일 상단 아래'}</small>{contact.post&&<small>접촉 후 거래량 {contact.post.volumeRatio.toFixed(2)}배 · {contact.post.defended?'이전 저점 유지':'이전 저점 이탈'}</small>}</>:<small>{!confirmed?'장중 확정 자료 대기':observation?reasons[observation.status]??'미확인':'상세 일봉 관찰값 미수신'}</small>}
+    {contactFlow(false)}
    </div>
    <small>보조 정보 · 검색 포함/제외 및 추천 순위 유지</small>
  </div>;

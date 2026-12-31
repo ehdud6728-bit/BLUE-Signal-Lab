@@ -1,0 +1,25 @@
+name: BLUE V69 Contact Flow Card Validation
+on:
+  pull_request:
+    paths: ['web/src/**', 'web/public/contact-flow/**', 'tests/test_contact_flow_observation.mjs', '.github/workflows/blue_v69_card_test.yml']
+  push:
+    branches: [feature/v69-absorption-flow-card]
+    paths: ['.github/workflows/blue_v69_card_test.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --experimental-strip-types tests/test_contact_flow_observation.mjs
+      - run: npm install --no-package-lock
+        working-directory: web
+      - run: npm run build
+        working-directory: web
