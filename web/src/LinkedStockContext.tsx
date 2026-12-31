@@ -24,7 +24,7 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
  const reasons:Record<string,string>={HISTORY_SHORT:'141봉 미만',HISTORY_UNAVAILABLE:'저장 일봉 미확보',OHLCV_INVALID:'가격·거래량 누락 또는 중복',ANCHOR_MISMATCH:'발견일·가격 불일치',PRICE_DISCONTINUITY:'가격 단절 확인 필요',PRICE_BASIS_REVIEW:'수정주가·기업행동 확인 필요',PROFILE_UNAVAILABLE:'과거 매물 추정 불가',NO_CONCENTRATION:'과거 기준 집중 구간 없음',NO_CONTACT:'고정 구간 상단 접촉 없음'};
  const {individual,group,industryPrice}=linkedFlowContext(day,code,confirmed,classification,publishedStockFlowReference,sector,prices);
  const d5=individual?.values.find(x=>x.horizon===5);
- const contactFlow=(small:boolean)=>contact?<ContactFlowObservation code={code} market={classification.market} day={day} date={contact.day} close={contact.close} confirmed={confirmed} compact={small}/>:null;
+ const contactFlow=(small:boolean)=><ContactFlowObservation code={code} market={classification.market} day={day} date={contact?.day??null} close={contact?.close??null} discoveryClose={referencePrice} confirmed={confirmed} compact={small}/>;
  const shortFacts=[
   cloud?state[cloud.position]+' · 두께 '+cloud.thicknessPct.toFixed(1)+'%':null,
   supply?'추정 매물 '+supply.grade+' · 상단 '+cash(supply.high)+' (발견가 대비 '+pct(supply.upperDistance)+')':supplyState==='NO_UPPER_CONCENTRATION'?'기준 집중구간 없음':null,
