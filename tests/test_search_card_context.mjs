@@ -22,6 +22,10 @@ test('wrong code, day, price or provisional never borrows evidence',()=>{
  assert.deepEqual(searchCardContext({...row,provisional:true},data),{});
  const v=searchCardContext({...row,close_price:101},data);assert.deepEqual(v,{});
 });
+test('missing or invalid discovery price never attaches supplemental evidence',()=>{
+ const extras={marker:'unchanged'};
+ for(const close_price of [null,0,-1,NaN,Infinity])assert.deepEqual(searchCardContext({...row,close_price,extras},data),extras);
+});
 test('original valid contact wins; no temporary replacement of excluded corporate action status',()=>{
  const original={...obs,contact:{...obs.contact,ratio:9}};
  assert.equal(searchCardContext({...row,extras:{supply_contact_observation_v1:original}},data).supply_contact_observation_v1.contact.ratio,9);
