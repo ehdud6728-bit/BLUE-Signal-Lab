@@ -1,7 +1,8 @@
-name: BLUE V70 Contact Flow Refresh
+name: BLUE V71 Priority Contact Flow Refresh
 on:
   schedule:
-    - cron: '40 10 * * 1-5'
+    # 00:40 KST Tue-Sat, after the previous evening's audited EOD/G80 save.
+    - cron: '40 15 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
@@ -10,10 +11,10 @@ on:
         options: [daily, backfill]
         default: backfill
   push:
-    branches: [main, feature/v70-contact-flow-refresh]
+    branches: [main, feature/v71-contact-flow-priority]
     paths: ['.github/workflows/blue_v70_contact_refresh.yml']
   pull_request:
-    paths: ['scripts/blue_v70_contact_refresh.py', 'tests/test_contact_flow_refresh.py', '.github/workflows/blue_v70_contact_refresh.yml']
+    paths: ['scripts/blue_v70_contact_refresh.py', 'tests/test_contact_flow_refresh.py', 'tools/turso/contact-flow-priority.mjs', 'tests/test_contact_flow_priority.mjs', '.github/workflows/blue_v70_contact_refresh.yml']
 permissions:
   contents: read
 concurrency:
@@ -30,6 +31,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: python tests/test_contact_flow_refresh.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/test_contact_flow_priority.mjs
   capture:
     needs: test
     if: github.event_name != 'pull_request' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
@@ -49,6 +54,18 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated Turso read client
+        working-directory: app/tools/turso
+        run: npm install --no-audit --no-fund --ignore-scripts --no-package-lock
+      - name: Read audited search priorities (runner-only; optional)
+        continue-on-error: true
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: node app/tools/turso/contact-flow-priority.mjs priority-private.json
       - name: Collect and verify append-only changes
         env:
           MODE: ${{ inputs.mode || (github.event_name == 'schedule' && 'daily' || 'backfill') }}
@@ -56,7 +73,7 @@ jobs:
           KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
           KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
           KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
-        run: python app/scripts/blue_v70_contact_refresh.py --source data/web/public/contact-flow --output collected --mode "$MODE" --limit 80 --run "$GITHUB_RUN_ID"
+        run: python app/scripts/blue_v70_contact_refresh.py --source data/web/public/contact-flow --output collected --mode "$MODE" --priority priority-private.json --limit 120 --run "$GITHUB_RUN_ID"
       - uses: actions/upload-artifact@v4
         with:
           name: BLUE_V70_CONTACT_FLOW
@@ -106,5 +123,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add web/public/contact-flow
           if git diff --cached --quiet; then echo 'No verified changes'; exit 0; fi
-          git commit -m 'V70 append-only dated KRX flow refresh'
+          git commit -m 'V71 prioritized append-only dated KRX flow refresh'
           git push origin HEAD:data/contact-flow
