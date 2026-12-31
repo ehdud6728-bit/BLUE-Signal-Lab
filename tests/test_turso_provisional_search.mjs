@@ -193,7 +193,7 @@ test('main search requests published KIS snapshot before missing EOD fast path',
   assert.match(web,/<SearchPriceHeader[^>]+baseline=\{r\.close_price\}[^>]+provisional=\{r\.provisional\}/);
   assert.match(priceHeader,/provisional\?'KIS 잠정 관측가'/);
   assert.match(priceHeader,/const latest=!provisional&&/);
-  assert.match(priceHeader,/\{!provisional&&<span>\{latest&&data!\.latest_day!==day\?difference/);
+  assert.match(priceHeader,/className="search-price-value"><strong>[^<]*<\/strong>\{!provisional&&latest&&data!\.latest_day!==day\?difference/);
   assert.match(web,/canBasket=\(r:Signal\)=>\(!r\.provisional\|\|/);
   assert.match(web,/kind:'KIS_PROVISIONAL',observedAt/);
   assert.match(web,/rows\.some\(r=>r\.provisional\)/);

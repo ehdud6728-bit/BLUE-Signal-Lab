@@ -98,3 +98,15 @@ test('G125 compact search card keeps pricing, basket and evidence reachable, wit
  }
  assert.match(mobile,/<details className="search-card-more" onClick=\{e=>e.stopPropagation\(\)\} onKeyDown=\{e=>e.stopPropagation\(\)\}/);
 });
+
+test('V66 search price return is adjacent, signed and readable, with narrow-width fallback',()=>{
+ const mini=readFileSync(new URL('../web/src/PriceCompareMini.tsx',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../web/src/stock-linked-context.css',import.meta.url),'utf8');
+ const header=mini.slice(mini.indexOf('export function SearchPriceHeader'),mini.indexOf('export default function PriceCompareMini'));
+ assert.match(header,/className="search-price-value"><strong>[^<]*<\/strong>\{!provisional&&latest&&data!\.latest_day!==day\?difference/);
+ assert.match(mini,/pct>0\?'r1593-delta-up':pct<0\?'r1593-delta-down':'r1593-delta-flat'/);
+ assert.match(css,/\.search-price-value\{[^}]*display:flex[^}]*align-items:baseline[^}]*flex-wrap:wrap/);
+ assert.match(css,/\.search-price-value>\.r1593-delta\{[^}]*font-weight:800/);
+ assert.match(css,/\.search-price-value>\.r1593-delta-up\{color:#b91c1c\}/);
+ assert.match(css,/\.search-price-value>\.r1593-delta-down\{color:#1d4ed8\}/);
+});
