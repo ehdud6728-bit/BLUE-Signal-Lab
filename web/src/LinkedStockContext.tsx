@@ -1,4 +1,4 @@
-import {signalGeometry,linkedFlowContext} from './stock-linked-context';
+import {signalGeometry,linkedFlowContext,supplementalGeometry} from './stock-linked-context';
 import {publishedStockFlowReference} from './StockFlowReference';
 import {SECTOR_FLOW_REFERENCE} from './sector-flow-data';
 import {SECTOR_PRICE_REFERENCE} from './sector-price-data';
@@ -13,10 +13,21 @@ const krw=(v:number|null)=>v===null?'미확인':(v>0?'+':'')+(v/1e8).toLocaleStr
 const state:Record<string,string>={ABOVE:'구름 위',BELOW:'구름 아래',INSIDE_OR_EDGE:'구름 내부·경계'};
 type Props={code:string;day:string;referencePrice:number|null;extras?:Record<string,unknown>;confirmed:boolean;classification:{market:string|null;industry:string|null;asof:string|null;labels:string[]};currentMatches:readonly {market:string;code:string;kind:string;label:string;change:number;relative:number}[];receiptDay?:string;compact?:boolean};
 export default function LinkedStockContext({code,day,referencePrice,extras,confirmed,classification,currentMatches,receiptDay,compact=false}:Props){
- const {cloud,supply,supplyState,joint}=signalGeometry(extras,day,referencePrice,confirmed);
+ const geometry=signalGeometry(extras,day,referencePrice,confirmed);
+ const {cloud,supply,supplyState,joint}=geometry;
+ const supplement=supplementalGeometry(geometry,referencePrice,confirmed);
  const {individual,group,industryPrice}=linkedFlowContext(day,code,confirmed,classification,publishedStockFlowReference,sector,prices);
  const d5=individual?.values.find(x=>x.horizon===5);
  const headline=[cloud?state[cloud.position]:'구름 미확인',supply?'매물 상단 '+pct(supply.upperDistance):supplyState==='NO_UPPER_CONCENTRATION'?'기준 집중구간 없음':'매물 미확인',group?'업종 수급 확인':'업종 수급 미확인',d5?.both?'5일 동반 순매수':d5?.institution||d5?.foreign?'5일 개별 순매수 관측':'5일 개별 수급 미확인'].join(' · ');
+ const overview=<div className="slc-supplement">
+   <strong>기존 검색 신호 + 보조 관찰</strong>
+   <small>{supplement.cloudText}{cloud&&' · 두께 '+cloud.thicknessPct.toFixed(2)+'%'}</small><small>{supplement.supplyText}{supply&&' · 강도 '+supply.grade+' · 상단 '+pct(supply.upperDistance)}</small>
+   {supplement.next&&<div><b>{supplement.next.label} {cash(supplement.next.price)}</b> · {pct(supplement.next.distancePct)}<small>확인된 구간 중 다음 관찰 경계</small></div>}
+   {supplement.clearance&&supplement.clearance.price!==supplement.next?.price&&<small>확인된 구간 상단 통과 관찰 {cash(supplement.clearance.price)} ({pct(supplement.clearance.distancePct)})</small>}
+   {supplement.overlap!==null&&<small>{supplement.overlap?'구름·매물 중첩 구간 관찰':'구름·매물 비중첩 관찰'}</small>}
+   <small>매집봉·매물 소화: {supplement.absorption}</small>
+   <small>보조 정보 · 검색 포함/제외 및 추천 순위 유지</small>
+ </div>;
  const content=<div className="slc-body">
    <small>신호일 {day} · {confirmed?'확정 기록 기준':'장중 · 확정 구조/마감 후 수급 표시 보류'}</small>
    <section><strong>가격 구조</strong>
@@ -44,5 +55,5 @@ export default function LinkedStockContext({code,day,referencePrice,extras,confi
    </section>
    <p className="slc-limit">구조·업종·개별 수급을 나란히 관찰합니다. 자료 부족 또는 가격·수급 방향 차이는 판단 보류이며, 매수/제외/추천 점수로 사용하지 않습니다.</p>
  </div>;
- return compact?<details className="slc-card" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}><summary>구름·매물·수급 관찰 <small>{headline}</small></summary>{content}</details>:<div className="slc-card"><strong>구름·매물·업종·수급 연결 관찰</strong>{content}</div>;
+ return <div className="slc-card" onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>{overview}{compact?<details><summary>가격·업종·수급 상세 <small>{headline}</small></summary>{content}</details>:content}</div>;
 }
