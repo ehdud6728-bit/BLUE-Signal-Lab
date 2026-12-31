@@ -30,7 +30,7 @@ export const quoteWarning=(status:string|null|undefined,reason:string|null|undef
 export function SearchPriceHeader({data,baseline,day,provisional=false,loading=false}:{data?:PriceCompare;baseline:number|null;day:string;provisional?:boolean;loading?:boolean}){
  const latest=!provisional&&data?.day===day&&typeof data.latest_price==='number'&&Number.isFinite(data.latest_price)&&data.latest_price>0&&!!data.latest_day;
  return <div className="search-price-header" aria-label="발견가와 최근 확인가">
-  <div><small>{provisional?'KIS 잠정 관측가':latest&&data!.latest_day===day?'발견일 관측가':'최근 확인가'}</small><strong>{provisional?cash(baseline):latest?cash(data!.latest_price):'—'}</strong>{!provisional&&<span>{latest&&data!.latest_day!==day?difference(data!.latest_price,baseline):null} <small>{latest?data!.latest_day:loading?'조회 중':'미수집'}</small></span>}</div>
+  <div><small>{provisional?'KIS 잠정 관측가':latest&&data!.latest_day===day?'발견일 관측가':'최근 확인가'}</small><div className="search-price-value"><strong>{provisional?cash(baseline):latest?cash(data!.latest_price):'—'}</strong>{!provisional&&latest&&data!.latest_day!==day?difference(data!.latest_price,baseline):null}</div>{!provisional&&<small>{latest?data!.latest_day:loading?'조회 중':'미수집'}</small>}</div>
   <div><small>{provisional?'기준일':'발견가'}</small><strong>{provisional?day:cash(baseline)}</strong>{!provisional&&<small>{day}</small>}</div>
  </div>;
 }
