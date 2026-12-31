@@ -1,0 +1,68 @@
+name: BLUE V60 Historical Sector and Theme Context (RESEARCH ONLY)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/blue_v60*'
+      - '.github/workflows/blue_v60_historical_context.yml'
+  pull_request:
+    paths:
+      - 'scripts/blue_v60*'
+      - '.github/workflows/blue_v60_historical_context.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blue-v60-context-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/blue_v60_context.py --test
+          python scripts/blue_v60_theme_probe.py --test
+  capture:
+    needs: tests
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'ehdud6728-bit/BLUE-Signal-Lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: ['2025', '2026', 'theme']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pandas numpy requests 'pykrx==1.2.9'
+      - name: Read-only dated source
+        env:
+          PART: ${{ matrix.part }}
+          KRX_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+          KRX_DATA_ID: ${{ secrets.KRX_DATA_ID || secrets.KRX_ID }}
+          KRX_DATA_PW: ${{ secrets.KRX_DATA_PW || secrets.KRX_PW }}
+        run: |
+          case "$PART" in
+            2025|2026) python scripts/blue_v60_context.py --part "$PART" ;;
+            theme) python scripts/blue_v60_theme_probe.py ;;
+            *) exit 2 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BLUE_V60_CONTEXT_${{ matrix.part }}
+          path: output/v60-*.json
+          if-no-files-found: error
+          retention-days: 14
